@@ -1,0 +1,17 @@
+PHPUnit 11.5.0 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.3.0
+
+R                                                                   1 / 1 (100%)
+
+Time: 00:00.008, Memory: 8.00 MB
+
+There was 1 risky test:
+
+1) PHPUnit\TestFixture\NothingTest::testNothing
+This test did not perform any assertions
+
+/app/tests/end-to-end/_files/NothingTest.php:16
+
+OK, but there were issues!
+Tests: 1, Assertions: 0, Risky: 1.

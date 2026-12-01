@@ -1,0 +1,23 @@
+PHPUnit 11.5.0 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.3.0
+Configuration: /app/tests/end-to-end/_files/registered-failure-type/phpunit.xml
+
+FF                                                                  2 / 2 (100%)
+
+Time: 00:00.012, Memory: 8.00 MB
+
+There were 2 failures:
+
+1) PHPUnit\TestFixture\RegisteredFailureType\RegisteredFailureTypeTest::testFailsWithoutPerformingAssertions
+RuntimeException: message
+
+/app/tests/end-to-end/_files/registered-failure-type/RegisteredFailureTypeTest.php:19
+
+2) PHPUnit\TestFixture\RegisteredFailureType\RegisteredFailureTypeTest::testFailsAfterPerformingAssertion
+RuntimeException: message
+
+/app/tests/end-to-end/_files/registered-failure-type/RegisteredFailureTypeTest.php:26
+
+FAILURES!
+Tests: 2, Assertions: 1, Failures: 2.

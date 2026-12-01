@@ -1,0 +1,82 @@
+
+ RUN  v5.1.2 /app/vit
+
+ ❯ sub/broken.test.js (0 test)
+ ❯ sub/top.test.js (2 tests | 1 failed) 5ms
+   × top level fails 4ms
+ ❯ math.test.js (3 tests | 2 failed) 10ms
+   ❯ Math (3)
+     × subtracts numbers 6ms
+     ❯ nested (1)
+       × multiplies 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  sub/broken.test.js [ sub/broken.test.js ]
+Error: Cannot find module './missing' imported from /app/vit/sub/broken.test.js
+ ❯ sub/broken.test.js:1:1
+      1| import nope from "./missing";
+       | ^
+      2| import { test } from "vitest";
+      3| test('never', () => {});
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  math.test.js > Math > subtracts numbers
+AssertionError: expected 1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ 1
+
+ ❯ math.test.js:4:51
+      2| describe('Math', () => {
+      3|   test('adds', () => { expect(1 + 1).toBe(2); });
+      4|   test('subtracts numbers', () => { expect(2 - 1).toBe(3); });
+       |                                                   ^
+      5|   describe('nested', () => {
+      6|     it('multiplies', () => { expect(2 * 2).toBe(5); });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  math.test.js > Math > nested > multiplies
+AssertionError: expected 4 to be 5 // Object.is equality
+
+- Expected
++ Received
+
+- 5
++ 4
+
+ ❯ math.test.js:6:44
+      4|   test('subtracts numbers', () => { expect(2 - 1).toBe(3); });
+      5|   describe('nested', () => {
+      6|     it('multiplies', () => { expect(2 * 2).toBe(5); });
+       |                                            ^
+      7|   });
+      8| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  sub/top.test.js > top level fails
+Error: boom
+ ❯ sub/top.test.js:2:39
+      1| import { test } from "vitest";
+      2| test('top level fails', () => { throw new Error('boom'); });
+       |                                       ^
+      3| test('ok', () => {});
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed | 2 passed (5)
+   Start at  10:19:25
+   Duration  204ms (transform 52%, import 21%, worker 14%, tests 13%)
+
