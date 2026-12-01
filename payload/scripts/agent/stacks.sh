@@ -17,8 +17,10 @@
 #              dep:<npm package>     it's in package.json
 #              script:<name>         package.json has that script
 #              composer:<package>    composer.json requires it (require or require-dev)
-#              contains:<file>:<text>  the file exists and contains the text; the
-#                                    file can be a glob (phpunit.xml* is either file)
+#              contains:<file>:<text>  the file exists and contains the text (no
+#                                    spaces). <file> can be a comma list: the first
+#                                    one that exists is read, as PHPUnit picks
+#                                    phpunit.xml over phpunit.xml.dist
 #              always                always holds
 #              -                     a recommendation row
 #   tool     the name shown; on a detect row, the stack's name.
@@ -47,15 +49,15 @@ laravel|lint|-|Pint|vendor/bin/pint --test|composer require laravel/pint --dev
 laravel|types|composer:phpstan/phpstan|PHPStan|vendor/bin/phpstan analyse|
 laravel|types|composer:larastan/larastan|Larastan|vendor/bin/phpstan analyse|
 laravel|types|-|Larastan|vendor/bin/phpstan analyse|composer require larastan/larastan --dev, then add a phpstan.neon that includes vendor/larastan/larastan/extension.neon
-laravel|unit|composer:pestphp/pest contains:phpunit.xml*:name="Unit"|Pest|vendor/bin/pest --testsuite=Unit|
+laravel|unit|composer:pestphp/pest contains:phpunit.xml,phpunit.xml.dist:name="Unit"|Pest|vendor/bin/pest --testsuite=Unit|
 laravel|unit|composer:pestphp/pest|Pest|vendor/bin/pest|
 laravel|unit|-|Pest|vendor/bin/pest --testsuite=Unit|composer require pestphp/pest --dev --with-all-dependencies && vendor/bin/pest --init
-laravel|unit|composer:phpunit/phpunit contains:phpunit.xml*:name="Unit"|PHPUnit|vendor/bin/phpunit --testsuite=Unit|
+laravel|unit|composer:phpunit/phpunit contains:phpunit.xml,phpunit.xml.dist:name="Unit"|PHPUnit|vendor/bin/phpunit --testsuite=Unit|
 laravel|unit|composer:phpunit/phpunit|PHPUnit|vendor/bin/phpunit|
-laravel|integration|composer:pestphp/pest contains:phpunit.xml*:name="Feature"|Pest|vendor/bin/pest --testsuite=Feature|
+laravel|integration|composer:pestphp/pest contains:phpunit.xml,phpunit.xml.dist:name="Feature"|Pest|vendor/bin/pest --testsuite=Feature|
 laravel|integration|composer:pestphp/pest|Pest||
 laravel|integration|-|Pest|vendor/bin/pest --testsuite=Feature|composer require pestphp/pest --dev --with-all-dependencies && vendor/bin/pest --init
-laravel|integration|composer:phpunit/phpunit contains:phpunit.xml*:name="Feature"|PHPUnit|vendor/bin/phpunit --testsuite=Feature|
+laravel|integration|composer:phpunit/phpunit contains:phpunit.xml,phpunit.xml.dist:name="Feature"|PHPUnit|vendor/bin/phpunit --testsuite=Feature|
 laravel|integration|composer:phpunit/phpunit|PHPUnit||
 laravel|e2e|dep:@playwright/test|Playwright|auto|
 laravel|e2e|composer:pestphp/pest-plugin-browser|the Pest browser plugin||
@@ -95,11 +97,14 @@ _stack_holds() {
       file:*) [ -e "${c#file:}" ] || return 1 ;;
       dep:*) grep -qs "\"${c#dep:}\"" package.json || return 1 ;;
       script:*) jq -e --arg s "${c#script:}" '.scripts[$s] != null' package.json >/dev/null 2>&1 || return 1 ;;
-      composer:*) jq -e --arg p "${c#composer:}" '(.require // {}) + (."require-dev" // {}) | has($p)' \
+      composer:*) jq -e --arg p "${c#composer:}" 'any((.require, ."require-dev") | objects; has($p))' \
                     composer.json >/dev/null 2>&1 || return 1 ;;
-      contains:*)
+      contains:*)   # the first existing file of the comma list holds the text
         c="${c#contains:}"; found=false
-        for f in ${c%%:*}; do grep -qsF -- "${c#*:}" "$f" && found=true; done
+        for f in $(printf '%s' "${c%%:*}" | tr ',' ' '); do
+          [ -e "$f" ] || continue
+          grep -qF -- "${c#*:}" "$f" && found=true; break
+        done
         $found || return 1 ;;
       *) return 1 ;;
     esac

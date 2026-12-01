@@ -251,6 +251,14 @@ check "Laravel with PHPUnit only: recommends Pest, with its install command" '[ 
 # The suites can be in phpunit.xml.dist instead.
 mv phpunit.xml phpunit.xml.dist; doc
 check "Laravel: suites in phpunit.xml.dist count too" 'has "UNIT_CMD=\"vendor/bin/phpunit --testsuite=Unit\"" && has "INTEGRATION_CMD=\"vendor/bin/phpunit --testsuite=Feature\""'
+# PHPUnit reads phpunit.xml over phpunit.xml.dist: the .dist suites don't count then.
+echo '<phpunit><testsuites><testsuite name="All"><directory>tests</directory></testsuite></testsuites></phpunit>' > phpunit.xml; doc
+check "Laravel: phpunit.xml wins over phpunit.xml.dist" 'has "UNIT_CMD=\"vendor/bin/phpunit\"" && no INTEGRATION_CMD'
+rm phpunit.xml
+# composer.json can write an empty require as [] (PHP's json_encode).
+echo '{"require":[],"require-dev":{"phpunit/phpunit":"^11.0"}}' > composer.json; doc
+check "Laravel: an empty require written as [] still finds PHPUnit in require-dev" 'has "UNIT_CMD=\"vendor/bin/phpunit --testsuite=Unit\""'
+echo '{"require-dev":{"phpunit/phpunit":"^11.0"}}' > composer.json
 rm phpunit.xml.dist
 # #155 AC-2: no Unit or Feature suite: unit runs everything, integration has no command.
 echo '<phpunit><testsuites><testsuite name="All"><directory>tests</directory></testsuite></testsuites></phpunit>' > phpunit.xml; doc
