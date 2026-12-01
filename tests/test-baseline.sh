@@ -70,6 +70,14 @@ printf '/app/tests/c.test.js\tabs\n' > "$T/branch"; printf '/app/tests/c.test.js
 baseline_compare "$T/branch" "$T/base" "$T/changed" > "$T/out.txt" 2>&1
 check "compare: an absolute file that ends in a changed path counts as touched" 'grep -qx "touched${TAB}/app/tests/c.test.js${TAB}abs" "$T/out.txt"'
 
+# ---------- AC-8: the agents' words ----------
+A="$ROOT/payload/.github/agents"
+: > "$T/out.txt"
+check "verifier: PRE-EXISTING lines become '- pre-existing:' gaps; never runs the waiver" 'grep -q "^- every \`PRE-EXISTING\` line run-checks.sh printed, as \"- pre-existing: " "$A/verifier.agent.md" && grep -q "never run \`waive-failure.sh\` yourself" "$A/verifier.agent.md"'
+check "reviewer: pre-existing failures aren't findings" 'grep -q "\`- pre-existing:\` Gap lines .* they aren.t findings" "$A/reviewer.agent.md"'
+check "shipper: the mr.md template has a Pre-existing failures section" 'awk "/^## mr.md template/,/^## In an auto run/" "$A/shipper.agent.md" | grep -q "^## Pre-existing failures$"'
+check "the guide, the glossary and ADR 0008" 'grep -q "pre-existing failure" "$ROOT/payload/docs/agent-pipeline.md" && grep -q "^\*\*Pre-existing failure\*\*:" "$ROOT/GLOSSARY.md" && ls "$ROOT"/docs/adr/0008-*.md > /dev/null'
+
 # ---------- AC-2 to AC-7: run-checks.sh <task> all, in a scratch repo ----------
 # runner.sh stands in for a test runner. It prints a Vitest FAIL line for each
 # "<file>|<name>" line in the tracked failing.txt, exits 1 when there are any,

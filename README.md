@@ -17,7 +17,8 @@ stopping only where a decision is yours:
 2. **Plan** the work in small slices, listing the files each one touches.
 3. **Build** one slice at a time, then **verify** it with your project's own
    lint, type check and tests. No Playwright in the project? e2e is skipped and
-   recorded as a gap, not a failure (ADR 0005).
+   recorded as a gap, not a failure (ADR 0005). A test that already fails on
+   your base branch, in a file the task didn't change, is a gap too (ADR 0008).
 4. **Review** the code in depth. For each finding you decide: fix it, park it as
    tech debt (kept on your machine) or skip it.
 5. **Capture evidence:** a screenshot (with Playwright) or a short note for
@@ -406,6 +407,7 @@ tests/test-portability.sh   # checks the scripts use nothing newer than macOS's 
 tests/test-forge.sh         # checks forge-lib.sh, the only code that runs glab, against the shared fake glab (tests/lib/fake-glab)
 tests/test-duo-round.sh     # checks duo-round-lib.sh: review.json, the round rule, and review-triage.md against the review-responder's template
 tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, refusals, parked debt, MR reviews, --finished (and --list)
+tests/test-baseline.sh      # checks pre-existing failures: the test output parsers on real samples, and the base-branch run in a scratch repo
 ```
 
 The pipeline itself lives in `payload/`. Bump `VERSION`, tag a release
