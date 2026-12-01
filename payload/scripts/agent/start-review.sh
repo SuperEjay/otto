@@ -8,17 +8,18 @@
 # A ClickUp id given here is stored and wins over one found later; a run
 # without one keeps the stored id.
 #
-# Dependencies: when the worktree's lockfiles match the main checkout's, its
-# node_modules is a link to the main checkout's. When they differ (the MR
-# changes one), INSTALL_CMD installs them fresh in the worktree, once per
-# lockfile version; the log goes to .work/mr-<iid>/logs/install.log.
+# Dependencies (deps-lib.sh): when the worktree's lockfiles match the main
+# checkout's, its node_modules and vendor are links to the main checkout's.
+# When they differ (the MR changes one), INSTALL_CMD installs them fresh in the
+# worktree, once per lockfile version; the log goes to
+# .work/mr-<iid>/logs/install.log.
 #
 # --done runs cleanup-task.sh mr-<iid>: once the MR is merged or closed, it
 # removes the review worktree (and the dependencies installed there) and
 # .work/mr-<iid>/.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
-source "$(dirname "$0")/evidence-lib.sh"   # sha256
+source "$(dirname "$0")/deps-lib.sh"
 
 USAGE="usage: start-review.sh <mr-iid> [clickup-task-id] | start-review.sh <mr-iid> --done"
 IID="${1:?$USAGE}"
@@ -70,40 +71,13 @@ mv "$DIR/mr.json.tmp" "$DIR/mr.json"
 state_set_target_branch "$TASK" "$TARGET"
 [ -z "$CLICKUP_ID" ] || state_set_clickup_id "$TASK" "$CLICKUP_ID"
 
-# ---------- dependencies ----------
-LOCKFILES="package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml bun.lock bun.lockb"
-# _locks <dir>: one checksum over the lockfiles in <dir> (a missing one counts too).
-_locks() {
-  local f
-  for f in $LOCKFILES; do echo "== $f"; if [ -f "$1/$f" ]; then cat "$1/$f"; fi; done | sha256 /dev/stdin | cut -c1-16
-}
-STAMP="$DIR/installed-lock"   # the lockfiles' checksum at the last install
+# ---------- dependencies (deps-lib.sh) ----------
 mkdir -p "$DIR/logs"
-WT_LOCKS="$(_locks "$WT")"
-if [ "$WT_LOCKS" = "$(_locks "$REPO_ROOT")" ]; then
-  rm -f "$STAMP"
-  if [ -d "$REPO_ROOT/node_modules" ]; then
-    [ -L "$WT/node_modules" ] || rm -rf "$WT/node_modules"
-    ln -sfn "$REPO_ROOT/node_modules" "$WT/node_modules"
-    DEPS="linked from the main checkout"
-  else
-    DEPS="none (the main checkout has no node_modules)"
-  fi
-elif [ -z "$INSTALL_CMD" ]; then
-  DEPS="not installed (the MR changes a lockfile and INSTALL_CMD is empty)"
-elif [ "$(cat "$STAMP" 2>/dev/null)" = "$WT_LOCKS" ]; then
-  DEPS="installed (unchanged since the last run)"
-else
-  [ -L "$WT/node_modules" ] && rm -f "$WT/node_modules"
-  LOG="$DIR/logs/install.log"
-  if ! (cd "$WT" && CI=1 bash -c "$INSTALL_CMD") > "$LOG" 2>&1; then
-    rm -f "$STAMP"
-    echo "The MR changes a lockfile, and INSTALL_CMD failed in the review worktree. See ${LOG#"$REPO_ROOT"/}." >&2
-    tail -n "$FAIL_TAIL_LINES" "$LOG" | sed 's/^/      /' >&2
-    exit 1
-  fi
-  echo "$WT_LOCKS" > "$STAMP"
-  DEPS="installed with INSTALL_CMD (the MR changes a lockfile)"
+LOG="$DIR/logs/install.log"
+if ! DEPS="$(deps_prepare "$WT" "$LOG" "$DIR/installed-lock")"; then
+  echo "The MR changes a lockfile, and INSTALL_CMD failed in the review worktree. See ${LOG#"$REPO_ROOT"/}." >&2
+  tail -n "$FAIL_TAIL_LINES" "$LOG" | sed 's/^/      /' >&2
+  exit 1
 fi
 
 DRAFT=""; [ "$(jq -r '.draft' "$DIR/mr.json")" = true ] && DRAFT=" (draft)"

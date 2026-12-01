@@ -77,6 +77,27 @@ MR also needs the evidence approved at that same commit. All three rules (right
 branch, verified commit, evidence approved at it) are the **ship gate**, in one
 file: `scripts/agent/ship-gate.sh`.
 
+**Tests that already fail on the base branch** don't block the task (ADR 0008).
+When only `unit`, `integration` or `e2e` fail in a full run, `run-checks.sh`
+runs those checks again on the merge-base with `origin/<BASE_BRANCH>`, in a
+temporary worktree in `.git/pipeline-baselines/<id>` (removed afterwards). It
+links your `node_modules/` and `vendor/` there when the lockfiles match
+(`INSTALL_CMD` otherwise) and copies your untracked `.env` and `.env.testing`.
+Then it compares failing test names (Jest, Vitest, PHPUnit and Pest output):
+
+- A test that fails on both, in a file this branch didn't change, is a
+  **pre-existing failure**. When every failure is one, the run still prints
+  `VERIFIED <sha> (N pre-existing failures, see verification.md)`. The
+  verifier lists each one under `## Gaps` as `- pre-existing: …`, so you see
+  them at the pre-ship stop, and the MR description lists them too.
+- A new failure, or one in a test file this branch changed, blocks as before.
+- When it can't compare (no test names in the output, no `origin/<BASE_BRANCH>`,
+  the install or the base run fails), everything blocks, and the message points
+  to the waiver, `scripts/agent/waive-failure.sh`, which only you can run.
+
+`lint` and `types` are never compared, and an MR review never runs this. The
+logs are `.work/<id>/logs/baseline.log` and `logs/baseline-<check>.log`.
+
 Each stage writes one file into `.work/<task-id>/`, and the next stage reads it.
 **Moving between stages:** in an auto run, the **pipeline** agent does it for
 you (see "Daily use: auto run"). In manual mode, the fallback, every agent ends
@@ -448,7 +469,7 @@ in the git folder, where your test runner and linter don't see it. Its work
 folder is `.work/mr-<iid>/`.
 
 Dependencies: when the MR's lockfiles match yours, the worktree's
-`node_modules` is a link to your checkout's. When the MR changes a lockfile,
+`node_modules` and `vendor` are links to your checkout's. When the MR changes a lockfile,
 `INSTALL_CMD` (default `npm ci`) installs them fresh in the worktree, once per
 lockfile version.
 

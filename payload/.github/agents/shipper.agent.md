@@ -38,6 +38,11 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 ## How to test
 Steps a reviewer can follow by hand.
 
+## Pre-existing failures
+Only when verification.md's `## Gaps` has `- pre-existing:` lines: "These tests
+already fail on <BASE_BRANCH> and aren't changed by this MR:", then one line
+each, as written there. Leave the section out when there are none.
+
 ## Code review
 From code-review.md: "Pre-merge review: <x> findings fixed." Don't mention
 parked debt or skipped findings, and never copy anything from tech-debt.md:

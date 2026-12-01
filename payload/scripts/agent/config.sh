@@ -42,11 +42,28 @@ fi
 
 task_dir() { echo "$WORK_DIR/$1"; }
 
+# _git_common_dir: the repo's git folder (the main checkout's .git).
+_git_common_dir() { (cd "$REPO_ROOT" && cd "$(git rev-parse --git-common-dir)" && pwd); }
+
 # review_worktree <task>: the MR review's worktree (ADR 0003). It lives in the
 # git folder, where test runners and linters run in the checkout can't see it.
-review_worktree() {
-  local gitdir; gitdir="$(cd "$REPO_ROOT" && cd "$(git rev-parse --git-common-dir)" && pwd)"
-  echo "$gitdir/pipeline-reviews/$1"
+review_worktree() { echo "$(_git_common_dir)/pipeline-reviews/$1"; }
+
+# baseline_worktree <task>: the temporary worktree where failing test checks
+# run again on the base branch (ADR 0008), next to the review worktrees.
+baseline_worktree() { echo "$(_git_common_dir)/pipeline-baselines/$1"; }
+
+# check_cmd <check>: the command configured for a run-checks.sh check, empty
+# when it isn't configured. Status 1 for an unknown check.
+check_cmd() {
+  case "$1" in
+    lint)        printf '%s' "$LINT_CMD" ;;
+    types)       printf '%s' "$TYPECHECK_CMD" ;;
+    unit)        printf '%s' "$UNIT_CMD" ;;
+    integration) printf '%s' "$INTEGRATION_CMD" ;;
+    e2e)         printf '%s' "$E2E_CMD" ;;
+    *)           return 1 ;;
+  esac
 }
 
 require() {

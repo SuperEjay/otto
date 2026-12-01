@@ -1,0 +1,26 @@
+
+   FAIL  Tests\Unit\ExampleTest
+  ⨯ fail example
+  ✓ pass example
+
+  ────────────────────────────────────────────────────────────────────────────
+   FAILED  Tests\Unit\ExampleTest > fail example
+  Failed asserting that true is false.
+
+  at tests/LaravelApp/tests/Unit/ExampleTest.php:15
+     11▕ {
+     12▕     #[Group('fail')]
+     13▕     public function test_fail_example()
+     14▕     {
+  ➜  15▕         $this->assertFalse(true);
+     16▕     }
+     17▕ 
+     18▕     #[Group('todo')]
+     19▕     public function test_todo_example()
+
+  1   tests/LaravelApp/tests/Unit/ExampleTest.php:15
+
+
+  Tests:    1 failed, 1 passed (2 assertions)
+  Duration: 0.08s
+

@@ -1,0 +1,84 @@
+FAIL jest/sub/broken.test.js
+  ● Test suite failed to run
+
+    Jest encountered an unexpected token
+
+    Jest failed to parse a file. This happens e.g. when your code or its dependencies use non-standard JavaScript syntax, or when Jest is not configured to support such syntax.
+
+    Out of the box Jest supports Babel, which will be used to transform your files into valid JS based on your Babel configuration.
+
+    By default "node_modules" folder is ignored by transformers.
+
+    Here's what you can do:
+     • If you are trying to use TypeScript, see https://jestjs.io/docs/getting-started#using-typescript
+     • To have some of your "node_modules" files transformed, you can specify a custom "transformIgnorePatterns" in your config.
+     • If you need a custom transformation, specify a "transform" option in your config.
+     • If you simply want to mock your non-JS modules (e.g. binary assets) you can stub them out with the "moduleNameMapper" config option.
+
+    You'll find more details and examples of these config options in the docs:
+    https://jestjs.io/docs/configuration
+    For information about custom transformations, see:
+    https://jestjs.io/docs/code-transformation
+
+    Details:
+
+    /app/jest/sub/broken.test.js:1
+    import nope from './missing';
+    ^^^^^^
+
+    SyntaxError: Cannot use import statement outside a module
+
+      at ModuleExecutor.compile (../node_modules/jest-runtime/build/index.js:3081:44)
+
+FAIL jest/sub/top.test.js
+  ● top level fails
+
+    boom
+
+    > 1 | test('top level fails', () => { throw new Error('boom'); });
+        |                                       ^
+      2 | test('ok', () => {});
+      3 |
+
+      at Object.<anonymous> (sub/top.test.js:1:39)
+
+FAIL jest/math.test.js
+  ● Math › subtracts numbers
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 1
+
+      1 | describe('Math', () => {
+      2 |   test('adds', () => { expect(1 + 1).toBe(2); });
+    > 3 |   test('subtracts numbers', () => { expect(2 - 1).toBe(3); });
+        |                                                   ^
+      4 |   describe('nested', () => {
+      5 |     it('multiplies', () => { expect(2 * 2).toBe(5); });
+      6 |   });
+
+      at Object.toBe (math.test.js:3:51)
+
+  ● Math › nested › multiplies
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 5
+    Received: 4
+
+      3 |   test('subtracts numbers', () => { expect(2 - 1).toBe(3); });
+      4 |   describe('nested', () => {
+    > 5 |     it('multiplies', () => { expect(2 * 2).toBe(5); });
+        |                                            ^
+      6 |   });
+      7 | });
+      8 |
+
+      at Object.toBe (math.test.js:5:44)
+
+Test Suites: 3 failed, 3 total
+Tests:       3 failed, 2 passed, 5 total
+Snapshots:   0 total
+Time:        0.695 s
+Ran all test suites.
