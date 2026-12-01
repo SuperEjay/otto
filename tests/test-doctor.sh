@@ -291,6 +291,56 @@ check "stacks.sh says how to add a stack" 'grep -q "^# To add a stack" "$ROOT/pa
 check "stacks.sh: an empty probe holds under set -u" 'bash -uc "source \"$ROOT/payload/scripts/agent/stacks.sh\"; _stack_holds \"\" && _stack_holds \"  \""'
 check "stacks.sh: arrays expand the bash 3.2-safe way under set -u" '! grep -qE "in \"\\\$\{[a-z]+\[@\]\}\"" "$ROOT/payload/scripts/agent/stacks.sh"'
 
+# ---------- BASE_BRANCH from origin's default branch (#156) ----------
+BB="$ROOT/payload/scripts/agent/base-branch.sh"
+detect() { (cd "$T/proj" && bash -c "source \"$BB\"; detect_base_branch"); }
+bbline() { grep -E '^INFO +BASE_BRANCH="' "$T/out.txt"; }
+bbwarn() { grep -E '^WARN +BASE_BRANCH' "$T/out.txt"; }
+
+# AC-3: no remote at all.
+check "no remote: detects main" '[ "$(detect)" = main ]'
+doc
+check "no remote: doctor prints BASE_BRANCH=\"main\" with the hint, no warning" 'bbline | grep -qF "BASE_BRANCH=\"main\"   (origin'"'"'s default branch; change it in .agent.env if your MRs target another branch, e.g. develop)" && ! bbwarn'
+check "the BASE_BRANCH line comes before the test tooling section" '! tooling | grep -q "BASE_BRANCH"'
+
+# An origin whose default branch is develop, with only develop on it.
+git init -q --bare -b develop "$T/origin.git"
+git remote add origin "$T/origin.git"
+git push -q origin HEAD:develop 2>/dev/null
+git fetch -q origin && git remote set-head origin -a >/dev/null 2>&1
+
+# AC-1: origin/HEAD is set.
+check "origin/HEAD -> origin/develop: detects develop" '[ "$(detect)" = develop ]'
+check "the helper prints only the branch name" '[ "$(detect | wc -l | tr -d " ")" = 1 ]'
+
+# AC-4: BASE_BRANCH=main (the example's) where origin has only develop.
+snapshot > "$T/before"
+doc
+check "BASE_BRANCH=main, origin has only develop: WARN naming develop" 'bbwarn | grep -q "main" && bbwarn | grep -q "BASE_BRANCH=develop"'
+check "the missing base branch is a WARN, not a FAIL" '! grep -qE "^FAIL +BASE_BRANCH" "$T/out.txt"'
+check "doctor prints the detected develop" 'bbline | grep -qF "BASE_BRANCH=\"develop\""'
+check "the base branch checks change no file" 'snapshot | cmp -s - "$T/before"'
+echo 'BASE_BRANCH=develop' >> .agent.env
+doc
+check "BASE_BRANCH=develop, which origin has: no warning" '! bbwarn && line PASS "BASE_BRANCH develop is on origin"'
+
+# AC-2: no origin/HEAD ref, so only ls-remote answers.
+git symbolic-ref --delete refs/remotes/origin/HEAD
+check "no origin/HEAD, ls-remote answers: detects develop" '[ "$(detect)" = develop ]'
+git update-ref -d refs/remotes/origin/develop
+doc
+check "BASE_BRANCH=develop with no local origin/develop: ls-remote finds it, no warning" '! bbwarn && line PASS "BASE_BRANCH develop is on origin"'
+
+# Offline (origin unreachable) with no origin/HEAD: main, silently.
+git remote set-url origin "$T/gone.git"
+check "origin unreachable, no origin/HEAD: detects main" '[ "$(detect)" = main ]'
+check "origin unreachable: detection prints no error" '[ -z "$(cd "$T/proj" && bash -c "source \"$BB\"; detect_base_branch" 2>&1 >/dev/null)" ]'
+doc
+check "origin unreachable: no warning, no FAIL about BASE_BRANCH" '! bbwarn && ! grep -qE "^FAIL +BASE_BRANCH" "$T/out.txt"'
+git remote remove origin; cp .agent.env.example .agent.env
+check "base-branch.sh runs under set -u" 'bash -uc "cd \"$T/proj\"; source \"$BB\"; detect_base_branch" >/dev/null'
+check "base-branch.sh: installed as a pipeline file, executable in git" '[ "$(git -C "$ROOT" ls-files -s payload/scripts/agent/base-branch.sh | cut -d" " -f1)" = 100755 ]'
+
 # ---------- it's a pipeline script ----------
 check "installed as a pipeline file, executable in git" '[ "$(git -C "$ROOT" ls-files -s payload/scripts/agent/doctor.sh | cut -d" " -f1)" = 100755 ]'
 check "runs on bash 3.2: no bash 4 features" '! grep -nE "(declare|local) -A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)\}" "$ROOT/payload/scripts/agent/doctor.sh"'

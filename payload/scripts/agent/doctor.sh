@@ -141,6 +141,22 @@ if [ "${#finished_tasks[@]}" -gt 0 ]; then
   fi
 fi
 
+# ---------- the base branch (base-branch.sh, #156) ----------
+# Origin's default branch, to paste into .agent.env, and a WARN when the
+# configured BASE_BRANCH isn't on origin. Silent when it can't tell (offline).
+source "$(dirname "$0")/base-branch.sh"
+detected_base="$(detect_base_branch)"
+result INFO "BASE_BRANCH=\"$detected_base\"   (origin's default branch; change it in .agent.env if your MRs target another branch, e.g. develop)"
+base="$(bash -c 'source scripts/agent/config.sh >/dev/null 2>&1; printf "%s" "$BASE_BRANCH"' 2>/dev/null)"
+base="${base:-main}"
+base_branch_on_origin "$base"
+case $? in
+  0) result PASS "BASE_BRANCH $base is on origin" ;;
+  1) hint=""
+     [ "$detected_base" != "$base" ] && hint=". Set BASE_BRANCH=$detected_base in .agent.env (origin's default branch)"
+     result WARN "BASE_BRANCH is $base, but origin has no $base branch: tasks would branch from it and MRs target it$hint" ;;
+esac
+
 # ---------- test tooling per stack (stacks.sh) ----------
 # The commands for this project's stack, or the tools to install: advice only.
 source "$(dirname "$0")/stacks.sh"
