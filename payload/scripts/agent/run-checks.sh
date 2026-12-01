@@ -6,6 +6,12 @@
 # changes, it records HEAD in .work/<task-id>/verified-head. create-mr.sh and
 # push-branch.sh only push that exact commit. A failing full run clears it.
 #
+# When only test checks (unit, integration, e2e) fail in a full run, they run
+# again on the merge-base with origin/$BASE_BRANCH in a temporary worktree
+# (baseline-lib.sh, ADR 0008). When every failing test also fails there, and
+# the branch didn't change its file, the run counts as passed and prints one
+# PRE-EXISTING line per test. Exit 0 then.
+#
 # The full output of each check goes to .work/<task-id>/logs/<check>.log.
 # Only one line per check plus the failing lines is printed, so an agent's
 # context gets the verdict instead of thousands of lines of test output.
@@ -16,6 +22,8 @@
 set -uo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/ship-gate.sh"
+source "$(dirname "$0")/deps-lib.sh"
+source "$(dirname "$0")/baseline-lib.sh"
 
 TASK="${1:?usage: run-checks.sh <task-id> [checks...]}"
 shift
@@ -33,28 +41,19 @@ expand() {
   esac
 }
 
-cmd_for() {
-  case "$1" in
-    lint)        printf '%s' "$LINT_CMD" ;;
-    types)       printf '%s' "$TYPECHECK_CMD" ;;
-    unit)        printf '%s' "$UNIT_CMD" ;;
-    integration) printf '%s' "$INTEGRATION_CMD" ;;
-    e2e)         printf '%s' "$E2E_CMD" ;;
-    *)           return 1 ;;
-  esac
-}
-
 strip_ansi() { sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g'; }
 
 FAIL_PATTERN='(FAIL|✗|✕|×|[Ee]rror|AssertionError|Expected|Received|failed|panicked|Traceback)'
 
 overall=0
 ran=" "
+failed_tests=""     # unit, integration, e2e: compared with the base branch (ADR 0008)
+other_failed=false  # lint, types, or an unknown check: never compared
 for group in "$@"; do
   for check in $(expand "$group"); do
     ran="$ran$check "
-    if ! cmd="$(cmd_for "$check")"; then
-      echo "ERROR unknown check: $check"; overall=2; continue
+    if ! cmd="$(check_cmd "$check")"; then
+      echo "ERROR unknown check: $check"; overall=2; other_failed=true; continue
     fi
     if [ -z "$cmd" ]; then
       echo "SKIP  $check (no command configured)"; continue
@@ -70,6 +69,7 @@ for group in "$@"; do
       echo "PASS  $check (${secs}s)"
     else
       [ "$overall" -eq 0 ] && overall=1
+      case "$check" in unit|integration|e2e) failed_tests="$failed_tests $check" ;; *) other_failed=true ;; esac
       echo "FAIL  $check (exit $code, ${secs}s). Full log: ${log#"$REPO_ROOT"/}"
       hits="$(grep -nE "$FAIL_PATTERN" "$log" | head -n "$FAIL_TAIL_LINES")"
       if [ -n "$hits" ]; then
@@ -84,5 +84,14 @@ done
 full=true
 for c in lint types unit integration e2e; do case "$ran" in *" $c "*) ;; *) full=false ;; esac; done
 if $REVIEW; then echo "CHECKED $(git -C "$CHECK_DIR" rev-parse HEAD)"
-elif $full; then gate_record_run "$TASK" "$overall"; fi
+elif $full; then
+  # Only test checks failed: run them again on the base branch. When every
+  # failure is pre-existing there, the run counts as passed (ADR 0008).
+  pre=0
+  if [ "$overall" -eq 1 ] && ! $other_failed && [ -n "$failed_tests" ]; then
+    # shellcheck disable=SC2086
+    if baseline_check "$TASK" $failed_tests; then overall=0; pre="$BASELINE_PREEXISTING"; fi
+  fi
+  gate_record_run "$TASK" "$overall" "$pre"
+fi
 exit "$overall"
