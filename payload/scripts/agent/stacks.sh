@@ -10,21 +10,33 @@
 # shows that command and no recommendation.
 #
 # One row per line, fields split by "|":  stack | check | probe | tool | command | install
-#   check    detect, or install, lint, types, unit, integration, e2e.
+#   check    detect, or install, lint, types, unit, integration, e2e, start, url.
+#            start and url are EVIDENCE_START_CMD and EVIDENCE_BASE_URL.
 #   probe    space-separated conditions, all of which must hold:
-#              file:<path>   the path exists       dep:<npm package>   it's in package.json
-#              always        always holds          -                   a recommendation row
+#              file:<path>           the path exists
+#              dep:<npm package>     it's in package.json
+#              script:<name>         package.json has that script
+#              composer:<package>    composer.json requires it (require or require-dev)
+#              contains:<file>:<text>  the file exists and contains the text (no
+#                                    spaces). <file> can be a comma list: the first
+#                                    one that exists is read, as PHPUnit picks
+#                                    phpunit.xml over phpunit.xml.dist
+#              always                always holds
+#              -                     a recommendation row
 #   tool     the name shown; on a detect row, the stack's name.
-#   command  what goes in .agent.env. On an e2e row, "auto" means run-checks.sh
-#            finds it by itself (Playwright, config.sh), and empty means the team
-#            sets E2E_CMD by hand.
+#   command  what goes in .agent.env. {pm} is the tool of the stack's install
+#            row that holds (npm, pnpm, yarn or bun, from the lockfile). An empty
+#            command on a row that holds means the check gets no line. On an e2e
+#            row, "auto" means run-checks.sh finds it by itself (Playwright,
+#            config.sh), and empty means the team sets E2E_CMD by hand.
 #   install  how to install a recommended tool (recommendation rows only).
 #
 # The first stack whose detect row holds wins, so a more specific stack comes
 # first (a Laravel project has a package.json too). Per check, rows are in order
 # of preference: the first row whose probe holds is used, and the recommendation
 # rows above it are printed as recommended. When no row holds, every
-# recommendation row is printed, the first one as the pick.
+# recommendation row is printed, the first one as the pick; a check with no
+# rows at all prints nothing.
 #
 # To add a stack: add its detect row above any stack it overlaps, then its rows
 # for each check. No code changes.
@@ -32,38 +44,68 @@ STACKS_TABLE='
 laravel|detect|file:composer.json file:artisan|Laravel (composer.json, artisan)||
 laravel|install|file:package-lock.json|Composer and npm|composer install && npm ci|
 laravel|install|always|Composer|composer install|
-laravel|lint|file:vendor/bin/pint|Pint|vendor/bin/pint --test|
+laravel|lint|composer:laravel/pint|Pint|vendor/bin/pint --test|
 laravel|lint|-|Pint|vendor/bin/pint --test|composer require laravel/pint --dev
-laravel|types|file:vendor/bin/phpstan|PHPStan|vendor/bin/phpstan analyse|
+laravel|types|composer:phpstan/phpstan|PHPStan|vendor/bin/phpstan analyse|
+laravel|types|composer:larastan/larastan|Larastan|vendor/bin/phpstan analyse|
 laravel|types|-|Larastan|vendor/bin/phpstan analyse|composer require larastan/larastan --dev, then add a phpstan.neon that includes vendor/larastan/larastan/extension.neon
-laravel|unit|file:vendor/bin/pest|Pest|vendor/bin/pest --testsuite=Unit|
+laravel|unit|composer:pestphp/pest contains:phpunit.xml,phpunit.xml.dist:name="Unit"|Pest|vendor/bin/pest --testsuite=Unit|
+laravel|unit|composer:pestphp/pest|Pest|vendor/bin/pest|
 laravel|unit|-|Pest|vendor/bin/pest --testsuite=Unit|composer require pestphp/pest --dev --with-all-dependencies && vendor/bin/pest --init
-laravel|unit|file:vendor/bin/phpunit|PHPUnit|vendor/bin/phpunit --testsuite=Unit|
-laravel|integration|file:vendor/bin/pest|Pest|vendor/bin/pest --testsuite=Feature|
+laravel|unit|composer:phpunit/phpunit contains:phpunit.xml,phpunit.xml.dist:name="Unit"|PHPUnit|vendor/bin/phpunit --testsuite=Unit|
+laravel|unit|composer:phpunit/phpunit|PHPUnit|vendor/bin/phpunit|
+laravel|integration|composer:pestphp/pest contains:phpunit.xml,phpunit.xml.dist:name="Feature"|Pest|vendor/bin/pest --testsuite=Feature|
+laravel|integration|composer:pestphp/pest|Pest||
 laravel|integration|-|Pest|vendor/bin/pest --testsuite=Feature|composer require pestphp/pest --dev --with-all-dependencies && vendor/bin/pest --init
-laravel|integration|file:vendor/bin/phpunit|PHPUnit|vendor/bin/phpunit --testsuite=Feature|
+laravel|integration|composer:phpunit/phpunit contains:phpunit.xml,phpunit.xml.dist:name="Feature"|PHPUnit|vendor/bin/phpunit --testsuite=Feature|
+laravel|integration|composer:phpunit/phpunit|PHPUnit||
 laravel|e2e|dep:@playwright/test|Playwright|auto|
-laravel|e2e|file:vendor/pestphp/pest-plugin-browser|the Pest browser plugin||
+laravel|e2e|composer:pestphp/pest-plugin-browser|the Pest browser plugin||
 laravel|e2e|-|the Pest browser plugin||composer require pestphp/pest-plugin-browser --dev && npm install playwright@latest && npx playwright install, then set E2E_CMD to the command that runs your browser tests (screenshots go to tests/Browser/Screenshots)
 laravel|e2e|-|Playwright|auto|npm i -D @playwright/test && npx playwright install (run-checks.sh then finds it by itself)
+laravel|start|script:build|artisan serve|npm run build && php artisan serve|
+laravel|start|always|artisan serve|php artisan serve|
+laravel|url|always|artisan serve|http://127.0.0.1:8000|
 node|detect|file:package.json|Node (package.json)||
+node|install|file:pnpm-lock.yaml|pnpm|pnpm install --frozen-lockfile|
+node|install|file:yarn.lock|yarn|yarn install --frozen-lockfile|
+node|install|file:bun.lockb|bun|bun install --frozen-lockfile|
+node|install|file:bun.lock|bun|bun install --frozen-lockfile|
 node|install|always|npm|npm ci|
-node|lint|always|npm|npm run lint --silent|
-node|types|always|TypeScript|npx tsc --noEmit|
-node|unit|always|npm|npm run test:unit --silent|
-node|integration|always|npm|npm run test:integration --silent|
+node|lint|script:lint|lint script|{pm} run lint|
+node|types|script:typecheck|typecheck script|{pm} run typecheck|
+node|types|script:type-check|type-check script|{pm} run type-check|
+node|types|file:tsconfig.json|TypeScript|npx tsc --noEmit|
+node|unit|script:test:unit|test:unit script|{pm} run test:unit|
+node|unit|script:test|test script|{pm} run test|
+node|integration|script:test:integration|test:integration script|{pm} run test:integration|
 node|e2e|dep:@playwright/test|Playwright|auto|
 node|e2e|-|Playwright|auto|npm i -D @playwright/test && npx playwright install (run-checks.sh then finds it by itself)
+node|start|script:dev|dev script|{pm} run dev|
+node|start|script:start|start script|{pm} start|
+node|url|dep:vite|Vite|http://localhost:5173|
+node|url|always|default|http://localhost:3000|
 '
 
 # _stack_holds <probe>: every condition in the probe holds here.
 _stack_holds() {
-  local c
-  for c in $1; do
+  local c conds f found
+  read -r -a conds <<<"$1"   # split on spaces without globbing
+  for c in ${conds[@]+"${conds[@]}"}; do   # bash 3.2-safe when empty, under set -u
     case "$c" in
       always) ;;
       file:*) [ -e "${c#file:}" ] || return 1 ;;
       dep:*) grep -qs "\"${c#dep:}\"" package.json || return 1 ;;
+      script:*) jq -e --arg s "${c#script:}" '.scripts[$s] != null' package.json >/dev/null 2>&1 || return 1 ;;
+      composer:*) jq -e --arg p "${c#composer:}" 'any((.require, ."require-dev") | objects; has($p))' \
+                    composer.json >/dev/null 2>&1 || return 1 ;;
+      contains:*)   # the first existing file of the comma list holds the text
+        c="${c#contains:}"; found=false
+        for f in $(printf '%s' "${c%%:*}" | tr ',' ' '); do
+          [ -e "$f" ] || continue
+          grep -qF -- "${c#*:}" "$f" && found=true; break
+        done
+        $found || return 1 ;;
       *) return 1 ;;
     esac
   done
@@ -99,11 +141,18 @@ EOF
     return 0
   fi
   echo "test tooling: $name. Paste the lines you want into .agent.env (nothing is written or installed for you)"
-  local check key set_v used_t used_cmd recs
-  for check in install lint types unit integration e2e; do
+  local check key set_v used_t used_cmd recs pm=""
+  # {pm}: the tool of the stack's install row that holds.
+  while IFS='|' read -r s c p t cmd inst; do
+    [ "$s" = "$stack" ] && [ "$c" = install ] && [ "$p" != - ] && _stack_holds "$p" && { pm="$t"; break; }
+  done <<EOF
+$STACKS_TABLE
+EOF
+  for check in install lint types unit integration e2e start url; do
     case "$check" in
       install) key=INSTALL_CMD ;; lint) key=LINT_CMD ;; types) key=TYPECHECK_CMD ;;
       unit) key=UNIT_CMD ;; integration) key=INTEGRATION_CMD ;; e2e) key=E2E_CMD ;;
+      start) key=EVIDENCE_START_CMD ;; url) key=EVIDENCE_BASE_URL ;;
     esac
     if set_v="$(_stack_set "$key")"; then
       echo "  $key is set in .agent.env: ${set_v:-(empty, so $check is skipped)}"
@@ -113,6 +162,7 @@ EOF
     used_t=""; used_cmd=""; recs=""
     while IFS='|' read -r s c p t cmd inst; do
       [ "$s" = "$stack" ] && [ "$c" = "$check" ] || continue
+      cmd="${cmd//\{pm\}/$pm}"
       if [ "$p" = - ]; then recs="$recs$t|$cmd|$inst
 "
       elif _stack_holds "$p"; then used_t="$t"; used_cmd="$cmd"; break
@@ -128,6 +178,8 @@ EOF
 _stack_print() {
   local check="$1" key="$2" used_t="$3" used_cmd="$4" recs="$5" first=true t cmd inst
   if [ -n "$used_t" ]; then
+    # A row that holds with no command: nothing to run or recommend for this check.
+    [ "$check" != e2e ] && [ -z "$used_cmd" ] && return 0
     if [ "$check" != e2e ]; then echo "  $key=\"$used_cmd\""
     elif [ "$used_cmd" = auto ]; then echo "  e2e: $used_t, which run-checks.sh finds by itself (no E2E_CMD line needed)"
     else echo "  e2e: $used_t is installed: set E2E_CMD to the command that runs your browser tests"

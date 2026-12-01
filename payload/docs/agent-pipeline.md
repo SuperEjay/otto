@@ -126,11 +126,26 @@ admin policy that blocks MCP servers doesn't affect any of this.
    another runner, or `E2E_CMD=` to always skip it.
    - **Which commands:** `doctor.sh` (step 8, and the end of the installer's
      output) prints a "test tooling" section for your project's stack: an
-     `.agent.env` line per check, and the tool to install where one is missing.
-     It covers **Node** (`package.json`) and **Laravel** (`composer.json` and
-     `artisan`): Pest, else PHPUnit, for unit and integration (Pest
-     recommended), Pint for lint, Larastan for types, and the Pest browser
-     plugin for e2e, with Playwright as the alternative. It only advises:
+     `.agent.env` line per check (evidence's `EVIDENCE_START_CMD` and
+     `EVIDENCE_BASE_URL` included), and the tool to install where one is
+     missing. It reads `package.json` scripts and `composer.json`, so it works
+     on a fresh clone without `node_modules/` or `vendor/`.
+     - **Node** (`package.json`): the package manager comes from the lockfile
+       (pnpm, yarn, bun, else npm). It runs your `lint`, `typecheck` (or
+       `type-check`, else `npx tsc --noEmit` with a `tsconfig.json`),
+       `test:unit` (else `test`) and `test:integration` scripts, and starts
+       evidence with `dev` (else `start`) on port 5173 with Vite, else 3000.
+       A check with no script gets no line.
+     - **Laravel** (`composer.json` and `artisan`): Pest, else PHPUnit, for
+       unit and integration (Pest recommended), with `--testsuite=Unit` or
+       `Feature` only when `phpunit.xml` defines that suite (no Unit suite:
+       unit runs everything; no Feature suite: no integration line). Pint for
+       lint, Larastan for types, and the Pest browser plugin for e2e, with
+       Playwright as the alternative. Evidence runs `php artisan serve` on
+       `http://127.0.0.1:8000`, after `npm run build` when there's a `build`
+       script.
+
+     It only advises:
      it never writes `.agent.env` or installs anything. A check whose
      `.agent.env` line differs from `.agent.env.example` shows your command
      instead. Another stack gets "set the commands in `.agent.env` by hand".
