@@ -81,8 +81,9 @@ file: `scripts/agent/ship-gate.sh`.
 When only `unit`, `integration` or `e2e` fail in a full run, `run-checks.sh`
 runs those checks again on the merge-base with `origin/<BASE_BRANCH>`, in a
 temporary worktree in `.git/pipeline-baselines/<id>` (removed afterwards). It
-links your `node_modules/` and `vendor/` there when the lockfiles match
-(`INSTALL_CMD` otherwise) and copies your untracked `.env` and `.env.testing`.
+reuses your `node_modules/` and `vendor/` there when the lockfiles match
+(`INSTALL_CMD` otherwise; see "Dependencies" under MR review) and copies your
+untracked `.env` and `.env.testing`.
 Then it compares failing test names (Jest, Vitest, PHPUnit and Pest output):
 
 - A test that fails on both, in a file this branch didn't change, is a
@@ -489,7 +490,10 @@ in the git folder, where your test runner and linter don't see it. Its work
 folder is `.work/mr-<iid>/`.
 
 Dependencies: when the MR's lockfiles match yours, the worktree's
-`node_modules` and `vendor` are links to your checkout's. When the MR changes a lockfile,
+`node_modules` is a link to your checkout's. Its `vendor` is a folder of its own:
+the package folders in it are links to yours, and Composer's files
+(`vendor/composer/`, `vendor/bin/`, `vendor/autoload.php`) are copies, so the
+app's classes load from the worktree, not from your checkout. When the MR changes a lockfile,
 `INSTALL_CMD` (default `npm ci`) installs them fresh in the worktree, once per
 lockfile version.
 

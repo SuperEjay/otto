@@ -9,7 +9,8 @@
 # without one keeps the stored id.
 #
 # Dependencies (deps-lib.sh): when the worktree's lockfiles match the main
-# checkout's, its node_modules and vendor are links to the main checkout's.
+# checkout's, its node_modules is a link to the main checkout's, and its vendor
+# a folder of its own whose packages are links (see deps-lib.sh).
 # When they differ (the MR changes one), INSTALL_CMD installs them fresh in the
 # worktree, once per lockfile version; the log goes to
 # .work/mr-<iid>/logs/install.log.
