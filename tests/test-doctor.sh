@@ -149,47 +149,118 @@ tooling() { sed -n '/test tooling/,$p' "$T/out.txt"; }
 doc
 check "unknown stack: one line, set the commands by hand" 'line INFO "test tooling: unknown stack: set the commands in \.agent\.env by hand" && [ "$(grep -c "test tooling" "$T/out.txt")" -eq 1 ]'
 
-# AC-1: Node. .agent.env is the example's copy, so no check counts as set.
+# has <line>: the section prints that line (after "INFO    "). no <KEY>: it prints no KEY= line.
+has() { tooling | grep -qF "INFO    $1"; }
+no() { ! tooling | grep -q "$1="; }
+
+# #131 AC-1, #155: Node. .agent.env is the example's copy, so no check counts as set.
+# A package.json without scripts: only install and the URL have something to say.
 echo '{"name":"app"}' > package.json; doc
 check "Node: the section names the stack" 'line INFO "test tooling: Node \(package\.json\)"'
-for l in 'INSTALL_CMD="npm ci"' 'LINT_CMD="npm run lint --silent"' 'TYPECHECK_CMD="npx tsc --noEmit"' \
-         'UNIT_CMD="npm run test:unit --silent"' 'INTEGRATION_CMD="npm run test:integration --silent"'; do
-  check "Node: prints $l" 'tooling | grep -qF "INFO    $l"'
+check "Node without a lockfile: install is npm ci" 'has "INSTALL_CMD=\"npm ci\""'
+for k in LINT_CMD TYPECHECK_CMD UNIT_CMD INTEGRATION_CMD EVIDENCE_START_CMD; do
+  check "Node without scripts or tsconfig: no $k line (#155)" 'no $k'
 done
+check "Node without vite: the URL is port 3000 (#155)" 'has "EVIDENCE_BASE_URL=\"http://localhost:3000\""'
 check "Node without @playwright/test: recommends Playwright, with its install commands" 'line INFO " +e2e: none found\. Recommended: Playwright: npm i -D @playwright/test && npx playwright install"'
 check "a recommendation is never a WARN or FAIL" '[ $rc -eq 0 ] && ! tooling | grep -qE "^(WARN|FAIL)"'
 echo '{"devDependencies":{"@playwright/test":"^1.50.0"}}' > package.json; doc
 check "Node with @playwright/test: no recommendation, found by itself" '! tooling | grep -q "ecommended" && line INFO " +e2e: Playwright, which run-checks\.sh finds by itself"'
-rm package.json
 
-# AC-2: Laravel (composer.json + artisan) with only Pest. It has a package.json
-# too, as Laravel apps do: Laravel wins over Node.
-echo '{"name":"app"}' > package.json; echo '{}' > composer.json; touch artisan
-mkdir -p vendor/bin; touch vendor/bin/pest; doc
+# #155 AC-4: pnpm, scripts lint, typecheck, test and dev, and vite.
+cat > package.json <<'EOF'
+{"scripts":{"lint":"eslint .","typecheck":"tsc","test":"vitest","dev":"vite"},"devDependencies":{"vite":"^6.0.0"}}
+EOF
+touch pnpm-lock.yaml; doc
+for l in 'INSTALL_CMD="pnpm install --frozen-lockfile"' 'LINT_CMD="pnpm run lint"' 'TYPECHECK_CMD="pnpm run typecheck"' \
+         'UNIT_CMD="pnpm run test"' 'EVIDENCE_START_CMD="pnpm run dev"' 'EVIDENCE_BASE_URL="http://localhost:5173"'; do
+  check "Node with pnpm: prints $l" 'has "$l"'
+done
+check "Node without a test:integration script: no integration line" 'no INTEGRATION_CMD'
+rm pnpm-lock.yaml
+# The other lockfiles set the package manager too; test:unit beats test; start without dev.
+cat > package.json <<'EOF'
+{"scripts":{"type-check":"tsc","test":"jest","test:unit":"jest unit","test:integration":"jest int","start":"node server.js"}}
+EOF
+touch yarn.lock; doc
+for l in 'INSTALL_CMD="yarn install --frozen-lockfile"' 'TYPECHECK_CMD="yarn run type-check"' 'UNIT_CMD="yarn run test:unit"' \
+         'INTEGRATION_CMD="yarn run test:integration"' 'EVIDENCE_START_CMD="yarn start"'; do
+  check "Node with yarn: prints $l" 'has "$l"'
+done
+rm yarn.lock
+for f in bun.lockb bun.lock; do
+  touch $f; doc
+  check "Node with $f: bun" 'has "INSTALL_CMD=\"bun install --frozen-lockfile\"" && has "UNIT_CMD=\"bun run test:unit\""'
+  rm $f
+done
+doc
+check "Node without a lockfile: npm runs the scripts" 'has "UNIT_CMD=\"npm run test:unit\"" && has "EVIDENCE_START_CMD=\"npm start\""'
+# AC-5: types falls back to tsc only with a tsconfig.json.
+echo '{"name":"app"}' > package.json; touch tsconfig.json; doc
+check "Node with tsconfig.json and no typecheck script: tsc" 'has "TYPECHECK_CMD=\"npx tsc --noEmit\""'
+rm tsconfig.json package.json
+
+# #131 AC-2, #155 AC-1: Laravel (composer.json + artisan) with only Pest, and no
+# vendor/ (a fresh clone). It has a package.json too: Laravel wins over Node.
+cat > composer.json <<'EOF'
+{"require":{"laravel/framework":"^11.0"},"require-dev":{"pestphp/pest":"^3.0"}}
+EOF
+echo '{"name":"app"}' > package.json; touch artisan
+cat > phpunit.xml <<'EOF'
+<phpunit><testsuites>
+  <testsuite name="Unit"><directory>tests/Unit</directory></testsuite>
+  <testsuite name="Feature"><directory>tests/Feature</directory></testsuite>
+</testsuites></phpunit>
+EOF
+doc
 check "Laravel: the section names the stack, not Node" 'line INFO "test tooling: Laravel \(composer\.json, artisan\)" && ! grep -q "Node" "$T/out.txt"'
-check "Laravel with Pest: unit runs Pest" 'tooling | grep -qF "INFO    UNIT_CMD=\"vendor/bin/pest --testsuite=Unit\""'
-check "Laravel with Pest: integration runs Pest" 'tooling | grep -qF "INFO    INTEGRATION_CMD=\"vendor/bin/pest --testsuite=Feature\""'
+check "Laravel with Pest: unit runs Pest's Unit suite" 'has "UNIT_CMD=\"vendor/bin/pest --testsuite=Unit\""'
+check "Laravel with Pest: integration runs Pest's Feature suite" 'has "INTEGRATION_CMD=\"vendor/bin/pest --testsuite=Feature\""'
 check "Laravel with Pest: Pest isn't recommended" '! tooling | grep -q "Recommended: Pest\|recommended: Pest"'
-check "Laravel without Pint: recommends it, with its install command" 'tooling | grep -qF "INFO    LINT_CMD=\"vendor/bin/pint --test\"   (recommended: Pint, not installed: composer require laravel/pint --dev)"'
-check "Laravel without PHPStan: recommends Larastan, with its install command" 'tooling | grep -qF "INFO    TYPECHECK_CMD=\"vendor/bin/phpstan analyse\"   (recommended: Larastan, not installed: composer require larastan/larastan --dev"'
+check "Laravel without Pint: recommends it, with its install command" 'has "LINT_CMD=\"vendor/bin/pint --test\"   (recommended: Pint, not installed: composer require laravel/pint --dev)"'
+check "Laravel without PHPStan: recommends Larastan, with its install command" 'has "TYPECHECK_CMD=\"vendor/bin/phpstan analyse\"   (recommended: Larastan, not installed: composer require larastan/larastan --dev"'
 check "Laravel without e2e: recommends the Pest browser plugin first, with its install commands" 'line INFO " +e2e: none found\. Recommended: the Pest browser plugin: composer require pestphp/pest-plugin-browser --dev && npm install playwright@latest && npx playwright install"'
 check "Laravel without e2e: Playwright as the alternative" 'line INFO " +or Playwright: npm i -D @playwright/test && npx playwright install"'
 check "Laravel: never suggests Dusk" '! grep -qi "dusk" "$T/out.txt"'
-check "Laravel without package-lock.json: install is composer install" 'tooling | grep -qF "INFO    INSTALL_CMD=\"composer install\""'
-touch package-lock.json; doc
-check "Laravel with package-lock.json: install adds npm ci" 'tooling | grep -qF "INFO    INSTALL_CMD=\"composer install && npm ci\""'
-touch vendor/bin/pint vendor/bin/phpstan; doc
-check "Laravel with Pint and PHPStan: no recommendation for them" 'tooling | grep -qF "INFO    LINT_CMD=\"vendor/bin/pint --test\"" && tooling | grep -qF "INFO    TYPECHECK_CMD=\"vendor/bin/phpstan analyse\"" && ! tooling | grep -q "Pint,\|Larastan"'
+check "Laravel without package-lock.json: install is composer install" 'has "INSTALL_CMD=\"composer install\""'
+# AC-3: no build script: artisan serve alone.
+check "Laravel without a build script: start is artisan serve" 'has "EVIDENCE_START_CMD=\"php artisan serve\""'
+check "Laravel: the URL is artisan serve's" 'has "EVIDENCE_BASE_URL=\"http://127.0.0.1:8000\""'
+touch package-lock.json; echo '{"scripts":{"build":"vite build","dev":"vite"}}' > package.json; doc
+check "Laravel with package-lock.json: install adds npm ci" 'has "INSTALL_CMD=\"composer install && npm ci\""'
+check "Laravel with a build script: build, then artisan serve" 'has "EVIDENCE_START_CMD=\"npm run build && php artisan serve\""'
+cat > composer.json <<'EOF'
+{"require-dev":{"pestphp/pest":"^3.0","laravel/pint":"^1.0","phpstan/phpstan":"^2.0"}}
+EOF
+doc
+check "Laravel with Pint and PHPStan: no recommendation for them" 'has "LINT_CMD=\"vendor/bin/pint --test\"" && has "TYPECHECK_CMD=\"vendor/bin/phpstan analyse\"" && ! tooling | grep -q "Pint,\|Larastan"'
+cat > composer.json <<'EOF'
+{"require-dev":{"pestphp/pest":"^3.0","laravel/pint":"^1.0","larastan/larastan":"^3.0","pestphp/pest-plugin-browser":"^4.0"}}
+EOF
+doc
+check "Laravel with Larastan: PHPStan runs it" 'has "TYPECHECK_CMD=\"vendor/bin/phpstan analyse\"" && ! tooling | grep -q "recommended: Larastan"'
+check "Laravel with the Pest browser plugin: set E2E_CMD yourself" 'line INFO " +e2e: the Pest browser plugin is installed"'
 echo '{"devDependencies":{"@playwright/test":"^1.50.0"}}' > package.json; doc
 check "Laravel with @playwright/test: found by itself, nothing recommended" 'line INFO " +e2e: Playwright, which run-checks\.sh finds by itself" && ! tooling | grep -q "ecommended"'
 echo '{"name":"app"}' > package.json
 
-# AC-3: Laravel with only PHPUnit: PHPUnit is used, and Pest recommended.
-rm vendor/bin/pest; touch vendor/bin/phpunit; doc
-check "Laravel with PHPUnit only: unit and integration run PHPUnit" 'tooling | grep -qF "INFO    UNIT_CMD=\"vendor/bin/phpunit --testsuite=Unit\"" && tooling | grep -qF "INFO    INTEGRATION_CMD=\"vendor/bin/phpunit --testsuite=Feature\""'
+# #131 AC-3, #155 AC-1: only PHPUnit in composer.json, no vendor/: PHPUnit, Pest recommended.
+echo '{"require-dev":{"phpunit/phpunit":"^11.0"}}' > composer.json; doc
+check "Laravel with PHPUnit only: unit and integration run PHPUnit" 'has "UNIT_CMD=\"vendor/bin/phpunit --testsuite=Unit\"" && has "INTEGRATION_CMD=\"vendor/bin/phpunit --testsuite=Feature\""'
 check "Laravel with PHPUnit only: recommends Pest, with its install command" '[ "$(tooling | grep -cF "recommended: Pest: composer require pestphp/pest --dev")" -eq 2 ]'
-rm vendor/bin/phpunit; doc
-check "Laravel with neither: recommends Pest and prints its command" 'tooling | grep -qF "INFO    UNIT_CMD=\"vendor/bin/pest --testsuite=Unit\"   (recommended: Pest, not installed:"'
+# The suites can be in phpunit.xml.dist instead.
+mv phpunit.xml phpunit.xml.dist; doc
+check "Laravel: suites in phpunit.xml.dist count too" 'has "UNIT_CMD=\"vendor/bin/phpunit --testsuite=Unit\"" && has "INTEGRATION_CMD=\"vendor/bin/phpunit --testsuite=Feature\""'
+rm phpunit.xml.dist
+# #155 AC-2: no Unit or Feature suite: unit runs everything, integration has no command.
+echo '<phpunit><testsuites><testsuite name="All"><directory>tests</directory></testsuite></testsuites></phpunit>' > phpunit.xml; doc
+check "Laravel without a Unit suite: unit runs the whole suite" 'has "UNIT_CMD=\"vendor/bin/phpunit\""'
+check "Laravel without a Feature suite: no integration line" 'no INTEGRATION_CMD'
+echo '{"require-dev":{"pestphp/pest":"^3.0"}}' > composer.json; doc
+check "Laravel with Pest and no suites: unit runs all of Pest, no integration line" 'has "UNIT_CMD=\"vendor/bin/pest\"" && no INTEGRATION_CMD'
+rm phpunit.xml
+echo '{}' > composer.json; doc
+check "Laravel with neither: recommends Pest and prints its command" 'has "UNIT_CMD=\"vendor/bin/pest --testsuite=Unit\"   (recommended: Pest, not installed:"'
 
 # AC-4: a command .agent.env sets (to other than the example's value) wins.
 # The example's Node defaults, as install.sh copies them, don't count as set.
@@ -202,7 +273,7 @@ check "TYPECHECK_CMD set to empty: shown as skipped, no Larastan" 'line INFO " +
 check "UNIT_CMD at the example's Node value: not counted as set, Pest recommended" '! grep -q "UNIT_CMD is set" "$T/out.txt" && tooling | grep -q "UNIT_CMD=\"vendor/bin/pest"'
 check "the section changes no file (.agent.env included)" 'snapshot | cmp -s - "$T/before"'
 cp .agent.env.example .agent.env
-rm -rf vendor composer.json artisan package.json package-lock.json
+rm -rf composer.json artisan package.json package-lock.json
 
 # AC-7: the stacks live in one table in stacks.sh, which says how to add one.
 check "doctor.sh names no stack's tools: they're all in stacks.sh" '! grep -qiE "composer|artisan|pest|phpunit|pint|larastan" "$ROOT/payload/scripts/agent/doctor.sh"'

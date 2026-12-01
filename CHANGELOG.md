@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Renamed to Otto.** The repo moves to `SuperEjay/otto`, and the README's install and update commands and the installer's default `PIPELINE_REPO` now point there. GitHub redirects the old `copilot-delivery-pipeline` URLs, so commands from older releases keep working. Nothing changes in an installed project: the `pipeline` agent, `.github/agent-pipeline.manifest` and `docs/agent-pipeline.md` keep their names.
+- **Doctor's test tooling reads your scripts.** `stacks.sh` now detects commands from `package.json` scripts and `composer.json` instead of `vendor/bin` files, so a fresh clone gets the right lines (#155). Node uses the lockfile's package manager (pnpm, yarn, bun or npm) and prints only the checks you have a script for. Laravel finds Pest, PHPUnit, Pint and PHPStan/Larastan in `composer.json`, and adds `--testsuite=Unit`/`Feature` only when `phpunit.xml` defines that suite. It also suggests `EVIDENCE_START_CMD` and `EVIDENCE_BASE_URL` (Vite's port 5173, or `php artisan serve` on 8000, after `npm run build` when there's a build script). New probe types `script:`, `composer:` and `contains:`, and a `{pm}` placeholder, are described at the top of `stacks.sh`. Still recommend-only: nothing is written to `.agent.env`.
 
 ## v2.6.1
 
