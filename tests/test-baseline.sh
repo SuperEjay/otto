@@ -76,6 +76,10 @@ A="$ROOT/payload/.github/agents"
 check "verifier: PRE-EXISTING lines become '- pre-existing:' gaps; never runs the waiver" 'grep -q "^- every \`PRE-EXISTING\` line run-checks.sh printed, as \"- pre-existing: " "$A/verifier.agent.md" && grep -q "never run \`waive-failure.sh\` yourself" "$A/verifier.agent.md"'
 check "reviewer: pre-existing failures aren't findings" 'grep -q "\`- pre-existing:\` Gap lines .* they aren.t findings" "$A/reviewer.agent.md"'
 check "shipper: the mr.md template has a Pre-existing failures section" 'awk "/^## mr.md template/,/^## In an auto run/" "$A/shipper.agent.md" | grep -q "^## Pre-existing failures$"'
+check "#163 verifier: WAIVED lines become '- waived:' gaps" 'grep -q "^- every \`WAIVED\` line run-checks.sh printed, as \"- waived: " "$A/verifier.agent.md"'
+check "#163 reviewer: waived failures aren't findings" 'grep -q "\`- waived:\` Gap lines" "$A/reviewer.agent.md"'
+check "#163 shipper: the Pre-existing failures section lists waived ones with their reasons" 'grep -A4 "^## Pre-existing failures" "$A/shipper.agent.md" | grep -q "\`- waived:\`"'
+check "#163 the guide, the glossary and ADR 0008 name the waiver" 'grep -q "waive-failure.sh <task-id>" "$ROOT/payload/docs/agent-pipeline.md" && grep -q "^\*\*Waiver\*\*:" "$ROOT/GLOSSARY.md" && grep -q "waive-failure.sh" "$ROOT"/docs/adr/0008-*.md'
 check "the guide, the glossary and ADR 0008" 'grep -q "pre-existing failure" "$ROOT/payload/docs/agent-pipeline.md" && grep -q "^\*\*Pre-existing failure\*\*:" "$ROOT/GLOSSARY.md" && ls "$ROOT"/docs/adr/0008-*.md > /dev/null'
 
 # ---------- AC-2 to AC-7: run-checks.sh <task> all, in a scratch repo ----------
@@ -97,7 +101,7 @@ case "$(head -n 1 failing.txt)" in
   NONAMES) echo "1 test failed"; exit 1 ;;
 esac
 n=0
-while IFS='|' read -r f name; do [ -n "$f" ] || continue; echo " FAIL  $f > $name"; n=$((n + 1)); done < failing.txt
+while IFS='|' read -r f name; do [ -n "$f$name" ] || continue; echo " FAIL  $f > $name"; n=$((n + 1)); done < failing.txt
 [ "$n" -eq 0 ]
 EOF
 printf '.work/\n.agent.env\n.env\nnode_modules/\nvendor/\n' > .gitignore
@@ -158,6 +162,70 @@ scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\n' composer.lock   # t
 check "AC-5: the install in the base worktree fails: blocks, points to the waiver" '[ $rc -eq 1 ] && [ ! -f $W/verified-head ] && grep -q "^BASELINE  can.t compare" "$T/out.txt" && grep -qi "install" "$T/out.txt" && grep -q "$WAIVE" "$T/out.txt"'
 check "AC-7: the base worktree is gone after a failed install too" 'untouched'
 env_with
+
+# ---------- #163: waive-failure.sh, the user's waiver ----------
+# waive <args>: waive-failure.sh T1 <args>, in a terminal (script gives it one).
+waive() { script -qec "$S/waive-failure.sh T1 $(printf '%q ' "$@")" /dev/null > "$T/waive.txt" 2>&1; wrc=$?; }
+rerun() { : > "$OUT/ran-in"; $S/run-checks.sh T1 all > "$T/out.txt" 2>&1; rc=$?; }
+WF=$W/waivers
+cmd_for() { printf 'scripts/agent/waive-failure.sh T1 %s "<reason>"' "$1"; }
+
+scenario '' 'tests/b.test.js|B new\n'
+check "a NEW failure's message doesn't suggest waiving it" '[ $rc -eq 1 ] && ! grep -q "waive-failure" "$T/out.txt"'
+rm -f $WF
+$S/waive-failure.sh T1 unit "x" < /dev/null > "$T/waive.txt" 2>&1; wrc=$?
+check "the waiver needs a terminal" '[ $wrc -ne 0 ] && [ ! -e $WF ] && grep -q "needs a person" "$T/waive.txt"'
+waive unit; check "the waiver needs a reason" '[ $wrc -ne 0 ] && [ ! -e $WF ] && grep -qi "reason" "$T/waive.txt"'
+waive unit "   "; check "a blank reason isn't one" '[ $wrc -ne 0 ] && [ ! -e $WF ]'
+waive lint "it was red already"; check "lint can't be waived" '[ $wrc -ne 0 ] && [ ! -e $WF ] && grep -q "lint" "$T/waive.txt"'
+waive types "it was red already"; check "types can't be waived" '[ $wrc -ne 0 ] && [ ! -e $WF ]'
+waive "tests/b.test.js > B new" "flaky since the upgrade"
+check "the waiver records HEAD, the key and the reason" '[ $wrc -eq 0 ] && [ "$(cut -f1-3 $WF)" = "$(git rev-parse HEAD)${TAB}tests/b.test.js > B new${TAB}flaky since the upgrade" ] && grep -q "$(git rev-parse --short HEAD)" "$T/waive.txt"'
+waive "tests/b.test.js > B new" "flaky since the PHP upgrade"
+check "waiving the same test again at HEAD replaces it" '[ "$(wc -l < $WF)" -eq 1 ] && grep -q "PHP upgrade" $WF'
+rerun
+check "AC-1: a waived failure at HEAD: VERIFIED, listed as waived, the base isn't run" '[ $rc -eq 0 ] && verified && grep -q "^VERIFIED $(git rev-parse --short HEAD) (1 waived, see verification.md)" "$T/out.txt" && grep -q "^WAIVED        unit: tests/b.test.js > B new (flaky since the PHP upgrade)" "$T/out.txt" && [ "$(wc -l < "$OUT/ran-in")" -eq 1 ]'
+git commit -qm next --allow-empty; rerun
+check "AC-1: after a new commit the waiver no longer counts" '[ $rc -eq 1 ] && [ ! -f $W/verified-head ] && grep -q "^NEW           unit: tests/b.test.js > B new" "$T/out.txt" && ! grep -q "^WAIVED" "$T/out.txt"'
+
+scenario '' 'tests/b.test.js|B new\ntests/c.test.js|C new\n'
+waive "tests/b.test.js > B new" "known"; rerun
+check "AC-2: an unwaived new failure still blocks beside a waived one" '[ $rc -eq 1 ] && [ ! -f $W/verified-head ] && grep -q "^WAIVED        unit: tests/b.test.js > B new (known)" "$T/out.txt" && grep -q "^NEW           unit: tests/c.test.js > C new" "$T/out.txt" && [ "$(wc -l < "$OUT/ran-in")" -eq 2 ]'
+
+scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\ntests/b.test.js|B new\n'
+waive "tests/b.test.js > B new" "known"; rerun
+check "a pre-existing and a waived failure: VERIFIED with both counted" '[ $rc -eq 0 ] && verified && grep -q "^VERIFIED $(git rev-parse --short HEAD) (1 pre-existing failure, 1 waived, see verification.md)" "$T/out.txt" && grep -q "^PRE-EXISTING  unit: tests/a.test.js > A old" "$T/out.txt"'
+
+scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\n' tests/a.test.js
+waive "tests/a.test.js > A old" "I changed it, it still needs the API"; rerun
+check "a TOUCHED failure can be waived too (the user's call)" '[ $rc -eq 0 ] && verified && grep -q "^WAIVED        unit: tests/a.test.js > A old" "$T/out.txt"'
+
+scenario '' 'NONAMES\n'
+check "no test names: the message gives the exact command for the whole check" '[ $rc -eq 1 ] && grep -qF "$(cmd_for unit)" "$T/out.txt"'
+waive unit "the runner prints no names"; rerun
+check "a whole-check waiver with no names: VERIFIED, the base isn't run" '[ $rc -eq 0 ] && verified && grep -q "^WAIVED        unit: (the whole check) (the runner prints no names)" "$T/out.txt" && grep -q "(1 waived, see" "$T/out.txt" && [ "$(wc -l < "$OUT/ran-in")" -eq 1 ]'
+
+scenario '' 'tests/b.test.js|B new\ntests/c.test.js|C new\n'
+waive unit "the whole suite is broken upstream"; rerun
+check "a whole-check waiver with names lists each test" '[ $rc -eq 0 ] && verified && grep -q "^WAIVED        unit: tests/b.test.js > B new (the whole suite" "$T/out.txt" && grep -q "^WAIVED        unit: tests/c.test.js > C new (the whole suite" "$T/out.txt" && grep -q "(2 waived, see" "$T/out.txt"'
+
+scenario '' '|No file here\n'
+check "UNKNOWN: the message gives the exact command for that test" '[ $rc -eq 1 ] && grep -q "^UNKNOWN       unit: No file here" "$T/out.txt" && grep -qF "$(cmd_for "'"'"'No file here'"'"'")" "$T/out.txt"'
+waive "No file here" "no file in the output"; rerun
+check "UNKNOWN, waived by its name: VERIFIED" '[ $rc -eq 0 ] && verified'
+
+scenario 'CRASH\n' 'tests/a.test.js|A old\n'
+check "the base crashes: the message gives the exact command" '[ $rc -eq 1 ] && grep -qF "$(cmd_for unit)" "$T/out.txt"'
+
+scenario '' "tests/q.test.js|it's \\\\Weird\\\\ \"x\"\n"
+waive "tests/q.test.js > it's \\Weird\\ \"x\"" "quotes and backslashes"; rerun
+check "a name with quotes and backslashes matches exactly" '[ $rc -eq 0 ] && verified'
+
+git checkout -q feature/T1; mkdir -p $W; printf 'BRANCH=feature/other\n' > $W/state.env
+waive unit "wrong branch"
+check "the waiver refuses when not on the task's branch" '[ $wrc -ne 0 ] && grep -q "feature/other" "$T/waive.txt"'
+rm -f $W/state.env $WF
+
 git update-ref -d refs/remotes/origin/main
 scenario_nobase() { : > "$OUT/ran-in"; HEAD_BEFORE="$(git rev-parse HEAD)"; $S/run-checks.sh T1 all > "$T/out.txt" 2>&1; rc=$?; }
 printf 'tests/a.test.js|A old\n' > failing.txt; git commit -qam "fail" --allow-empty; scenario_nobase

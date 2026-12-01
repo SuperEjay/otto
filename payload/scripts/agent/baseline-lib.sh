@@ -13,13 +13,22 @@
 #                                 main checkout's untracked .env and
 #                                 .env.testing and its dependencies (deps-lib.sh).
 #                                 Logs: logs/baseline.log, logs/baseline-<check>.log.
-#                                 Prints one PRE-EXISTING, NEW, TOUCHED or
-#                                 UNKNOWN line per failing test. Status 0 when
-#                                 every failure is pre-existing, with their
-#                                 number in BASELINE_PREEXISTING; 1 otherwise,
-#                                 also when it can't compare (no test names, no
-#                                 merge-base, setup failed, the base run crashed),
-#                                 which points to the waiver.
+#                                 The user's waivers at HEAD come first (#163):
+#                                 a waived check or test prints WAIVED and isn't
+#                                 compared; when every failure is waived the base
+#                                 isn't run. Then one PRE-EXISTING, NEW, TOUCHED
+#                                 or UNKNOWN line per failing test. Status 0 when
+#                                 every failure is pre-existing or waived, with
+#                                 their numbers in BASELINE_PREEXISTING and
+#                                 BASELINE_WAIVED; 1 otherwise, also when it can't
+#                                 compare (no test names, no merge-base, setup
+#                                 failed, the base run crashed). Can't compare and
+#                                 UNKNOWN print the exact waive-failure.sh command.
+#
+#   waiver_add <task> <key> <reason>
+#                                 waive-failure.sh's write: <key> (a check, or a
+#                                 test's label) waived at HEAD.
+#   waivers_at_head <task>        the waivers that count now, "<key><TAB><reason>".
 #
 #   baseline_parse <log> [root]   the failing tests in a test run's output, one
 #                                 "<file><TAB><name>" line each, sorted, no
@@ -148,20 +157,111 @@ _baseline_remove() {
   git -C "$REPO_ROOT" worktree prune
 }
 
-BASELINE_WAIVER="If they aren't this branch's doing, the user can waive them with scripts/agent/waive-failure.sh (the user runs it, not an agent)."
+# ---------- waivers (#163) ----------
+# .work/<task>/waivers holds one "<sha><TAB><key><TAB><reason><TAB><UTC time>"
+# line per waiver. Only lines for HEAD count, so a new commit cancels them.
+waiver_file() { echo "$(task_dir "$1")/waivers"; }
+
+# waiver_add <task> <key> <reason>: waive <key> at HEAD, replacing an earlier
+# waiver of the same key at HEAD. waive-failure.sh calls it; nothing else should.
+waiver_add() {
+  local f head reason
+  f="$(waiver_file "$1")"; head="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  reason="$(printf '%s' "$3" | tr '\t\n' '  ')"
+  mkdir -p "$(dirname "$f")"
+  if [ -f "$f" ]; then
+    HEAD_SHA="$head" KEY="$2" awk -F'\t' '!($1 == ENVIRON["HEAD_SHA"] && $2 == ENVIRON["KEY"])' "$f" > "$f.tmp"
+  else
+    : > "$f.tmp"
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$head" "$2" "$reason" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$f.tmp"
+  mv "$f.tmp" "$f"
+}
+
+# waivers_at_head <task>: the waivers that count now, "<key><TAB><reason>" each.
+waivers_at_head() {
+  local f; f="$(waiver_file "$1")"
+  [ -f "$f" ] || return 0
+  HEAD_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD)" awk -F'\t' 'BEGIN { OFS = "\t" } $1 == ENVIRON["HEAD_SHA"] { print $2, $3 }' "$f"
+}
+
+# _baseline_waiver <waivers> <key>: the reason <key> is waived, status 1 when it isn't.
+_baseline_waiver() {
+  KEY="$2" awk -F'\t' '$1 == ENVIRON["KEY"] { r = $2; found = 1 } END { if (found) print r; exit !found }' "$1"
+}
+
+# _baseline_split <waivers> <parsed>: each failing test as "waived<TAB><file><TAB><name><TAB><reason>"
+# when its label ("<file> > <name>", or "<name>" with no file) is waived, else "keep<TAB><file><TAB><name>".
+_baseline_split() {
+  awk -F'\t' 'BEGIN { OFS = "\t" }
+    FILENAME == ARGV[1] { w[$1] = $2; next }
+    $0 == "" { next }
+    { label = ($1 == "") ? $2 : ($1 " > " $2)
+      if (label in w) print "waived", $1, $2, w[label]; else print "keep", $1, $2 }' "$1" "$2"
+}
+
+# _baseline_waive_cmd <task> <key>: the command line the user runs, <key> quoted for the shell.
+_baseline_waive_cmd() {
+  local key
+  case "$2" in
+    *[!A-Za-z0-9_./:-]*|'') key="'$(printf '%s' "$2" | sed "s/'/'\\\\''/g")'" ;;
+    *) key="$2" ;;
+  esac
+  printf '  scripts/agent/waive-failure.sh %s %s "<reason>"\n' "$1" "$key"
+}
+
+BASELINE_WAIVER="If they aren't this branch's doing, the user can waive them, at this commit, with the command below (the user runs it, not an agent). A single test can be waived instead of a whole check: give its label as printed after \"<check>: \"."
 
 baseline_check() {
   local task="$1"; shift
-  local logs out wt mb="" short base="$BASE_BRANCH" check cmd blog code why="" deps res kind file name label
-  local US=$'\037'
-  BASELINE_PREEXISTING=0
+  local logs out wt mb="" short base="$BASE_BRANCH" check cmd blog code why="" deps res kind file name label reason parsed
+  local US=$'\037' waivers compare="" cmds=""
+  BASELINE_PREEXISTING=0; BASELINE_WAIVED=0
   logs="$(task_dir "$task")/logs"; mkdir -p "$logs"
   out="$logs/baseline.log"; : > "$out"
   wt="$(baseline_worktree "$task")"
+  res="$logs/baseline-result.txt"
+  waivers="$logs/waivers-at-head.txt"; waivers_at_head "$task" > "$waivers"
 
+  # The user's waivers first (#163): a whole check, then single tests by
+  # label. Only what's left is compared, so the base isn't run at all when
+  # every failure is waived.
   for check in "$@"; do
-    if [ -z "$(baseline_parse "$logs/$check.log" "$REPO_ROOT")" ]; then why="no test names could be read from the $check output"; break; fi
+    parsed="$(baseline_parse "$logs/$check.log" "$REPO_ROOT")"
+    if reason="$(_baseline_waiver "$waivers" "$check")"; then
+      if [ -z "$parsed" ]; then
+        echo "WAIVED        $check: (the whole check) ($reason)"; BASELINE_WAIVED=$((BASELINE_WAIVED + 1))
+      else
+        while IFS="$US" read -r file name; do
+          echo "WAIVED        $check: ${file:+$file > }$name ($reason)"; BASELINE_WAIVED=$((BASELINE_WAIVED + 1))
+        done < <(printf '%s\n' "$parsed" | tr '\t' "$US")
+      fi
+      continue
+    fi
+    if [ -z "$parsed" ]; then
+      [ -n "$why" ] || why="no test names could be read from the $check output"
+      cmds="$cmds$(_baseline_waive_cmd "$task" "$check")"$'\n'
+      continue
+    fi
+    printf '%s\n' "$parsed" > "$res.in"
+    : > "$res.$check.branch"
+    while IFS="$US" read -r kind file name reason; do
+      if [ "$kind" = waived ]; then
+        echo "WAIVED        $check: ${file:+$file > }$name ($reason)"; BASELINE_WAIVED=$((BASELINE_WAIVED + 1))
+      else
+        printf '%s\t%s\n' "$file" "$name" >> "$res.$check.branch"
+      fi
+    done < <(_baseline_split "$waivers" "$res.in" | tr '\t' "$US")
+    if [ -s "$res.$check.branch" ]; then compare="$compare $check"; fi
   done
+  rm -f "$res.in"
+  if [ -z "$why" ] && [ -z "$compare" ]; then
+    echo "BASELINE  every failure is waived at this commit, so $base isn't run."
+    return 0
+  fi
+  # shellcheck disable=SC2086
+  set -- $compare
+
   if [ -z "$why" ] && ! mb="$(git -C "$REPO_ROOT" merge-base HEAD "origin/$base" 2>> "$out")"; then
     why="no merge-base with origin/$base (fetch it?)"
   fi
@@ -201,29 +301,35 @@ baseline_check() {
   if [ -n "$mb" ] || [ -d "$wt" ]; then _baseline_remove "$wt"; fi
   trap - EXIT
   if [ -n "$why" ]; then
+    for check in "$@"; do cmds="$cmds$(_baseline_waive_cmd "$task" "$check")"$'\n'; rm -f "$res.$check.branch"; done
     echo "BASELINE  can't compare with $base: $why. These failures block as usual. $BASELINE_WAIVER"
+    printf '%s' "$cmds"
     return 1
   fi
 
-  res="$logs/baseline-result.txt"
   git -C "$REPO_ROOT" diff --name-only "$mb" > "$res.changed"
   for check in "$@"; do
-    baseline_parse "$logs/$check.log" "$REPO_ROOT" > "$res.branch"
     baseline_parse "$logs/baseline-$check.log" "$wt" > "$res.base"
-    baseline_compare "$res.branch" "$res.base" "$res.changed" | sed "s/^/$check	/"
+    baseline_compare "$res.$check.branch" "$res.base" "$res.changed" | sed "s/^/$check	/"
+    rm -f "$res.$check.branch"
   done | tr '\t' "$US" > "$res"
-  rm -f "$res.changed" "$res.branch" "$res.base"
+  rm -f "$res.changed" "$res.base"
 
-  local blocked=false unknown=false
+  local blocked=false
+  cmds=""
   while IFS="$US" read -r check kind file name; do
     label="$check: ${file:+$file > }$name"
     case "$kind" in
       pre-existing) echo "PRE-EXISTING  $label (also fails on $base at $short)"; BASELINE_PREEXISTING=$((BASELINE_PREEXISTING + 1)) ;;
       new)          echo "NEW           $label (doesn't fail on $base)"; blocked=true ;;
       touched)      echo "TOUCHED       $label (its file changed on this branch)"; blocked=true ;;
-      *)            echo "UNKNOWN       $label (the output doesn't say its file, so it can't be compared)"; blocked=true; unknown=true ;;
+      *)            echo "UNKNOWN       $label (the output doesn't say its file, so it can't be compared)"; blocked=true
+                    cmds="$cmds$(_baseline_waive_cmd "$task" "$name")"$'\n' ;;
     esac
   done < "$res"
-  if $unknown; then echo "BASELINE  can't compare every failure with $base. $BASELINE_WAIVER"; fi
+  if [ -n "$cmds" ]; then
+    echo "BASELINE  can't compare every failure with $base. $BASELINE_WAIVER"
+    printf '%s' "$cmds"
+  fi
   ! $blocked
 }
