@@ -17,7 +17,7 @@
 # Run via curl:       curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/TAG/install.sh | bash
 set -euo pipefail
 
-PIPELINE_VERSION="v2.6.1"
+PIPELINE_VERSION="v2.7.0"
 PIPELINE_REPO="${PIPELINE_REPO:-SuperEjay/otto}"
 MANIFEST=".github/agent-pipeline.manifest"
 UPDATE_FROM="v1.2.0"         # --update refuses an older install (ADR 0002)

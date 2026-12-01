@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## v2.7.0
+
+**Otto, and fewer things that block for no good reason.** The pipeline is now called Otto and lives at `SuperEjay/otto`. A test that already fails on the base branch no longer blocks shipping, and when Otto can't prove that, you can waive the failure yourself with a reason. A fresh install writes a `.agent.env` with the commands detected for your project, and doctor detects your base branch. `/start-task` says which files make the tree dirty and how to set them aside.
+
+**Not yet tried for real** (only checked with the tests):
+- The base-branch comparison and `waive-failure.sh` on a real project. The PHPUnit and Pest parsers have only seen sample output from those projects' own test fixtures. The first real check is a failing run on a Laravel/Statamic project.
+- The seeded `.agent.env` and the base-branch detection on a fresh install in a real Node or Laravel project.
+- From v2.6.x, still: the MR assignee and `/cleanup` against a real GitLab, a full auto run in a project without Playwright, and the gap-checker agent in VS Code.
+
+### Upgrading to v2.7.0
+
+1. From v2.6.1 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.7.0: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.7.0/install.sh | bash -s -- --update`. The old `copilot-delivery-pipeline` URLs still redirect.
+2. Merge each `<file>.new` it reports. The `verifier`, `reviewer` and `shipper` agents changed (pre-existing and waived failures), and so did the pipeline instructions (agents never waive a failure). New scripts: `base-branch.sh`, `baseline-lib.sh`, `deps-lib.sh` and `waive-failure.sh`.
+3. No new `.agent.env` settings, and your existing `.agent.env` isn't touched. To see what doctor would now detect (`BASE_BRANCH`, test commands from your `package.json` scripts or `composer.json`), run `scripts/agent/doctor.sh`.
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit), fully quit and reopen VS Code.
+
+Tasks in progress carry on. A task's next full `run-checks.sh <id> all` compares failing tests with the base branch.
+
+### Changes
 
 - **Waive a failure Otto can't compare.** When the base-branch comparison can't run, or can't read a failure's name or file, the failure blocked with no way through, even when you knew it was there before (#163). The new `scripts/agent/waive-failure.sh <id> <check-or-test> "<reason>"`, which only you run in your own terminal, waives a whole `unit`, `integration` or `e2e` check, or one test by the exact label `run-checks.sh` printed. `lint` and `types` can't be waived, and a reason is required. A waiver counts only at the current commit: any new commit cancels it. A full run then prints `WAIVED … (<reason>)` for each one, skips the base run when every failure is waived, and records `VERIFIED <sha> (N waived, see verification.md)`. The verifier lists them as `- waived:` gaps (counted at the pre-ship stop), the reviewer doesn't raise them, and the MR's "Pre-existing failures" section lists them with your reasons. The can't-compare message now prints the exact command. The guard denies agents the script and the waiver file, `.work/<id>/waivers`.
 - **Renamed to Otto.** The repo moves to `SuperEjay/otto`, and the README's install and update commands and the installer's default `PIPELINE_REPO` now point there. GitHub redirects the old `copilot-delivery-pipeline` URLs, so commands from older releases keep working. Nothing changes in an installed project: the `pipeline` agent, `.github/agent-pipeline.manifest` and `docs/agent-pipeline.md` keep their names.
