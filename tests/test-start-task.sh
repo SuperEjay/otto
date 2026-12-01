@@ -93,10 +93,23 @@ printf '#!/usr/bin/env bash\n[ "$1" = ls-remote ] && { echo "fatal: could not re
 PATH="$T/gitfail:$PATH" $S/start-task.sh T16 --branch feat/local > "$T/out.txt" 2>&1; rc=$?
 check "origin can't be asked about the branch: refused, says so, no state" '[ $rc -ne 0 ] && grep -qi "origin" "$T/out.txt" && [ ! -f .work/T16/state.env ] && [ "$(git branch --show-current)" = main ]'
 
-echo dirty >> a.txt
+# ---------- a dirty tree (#161): refused, naming each file and how to set it aside ----------
+echo notes > "my notes.txt"; git add "my notes.txt"; git commit -qm notes; git push -q origin main
+echo dirty >> a.txt; git add a.txt; echo dirty >> "my notes.txt"
 start T6 --branch feat/mine
-check "uncommitted changes: refused" '[ $rc -ne 0 ] && grep -q "uncommitted changes" "$T/out.txt" && [ ! -f .work/T6/state.env ]'
-git checkout -q a.txt
+check "uncommitted changes: refused, no branch switch, no task folder" '[ $rc -eq 1 ] && grep -q "uncommitted changes" "$T/out.txt" && [ "$(git branch --show-current)" = main ] && [ ! -d .work/T6 ]'
+check "each dirty file is listed with its state" 'grep -Eq "staged +a\.txt$" "$T/out.txt" && grep -Eq "modified +my notes\.txt$" "$T/out.txt"'
+check "it prints the stash line for those files, paths quoted, and the pop reminder" 'grep -qF "git stash push -- '"'"'a.txt'"'"' '"'"'my notes.txt'"'"'" "$T/out.txt" && grep -q "git stash pop" "$T/out.txt"'
+check "no .gitignore among them: no commit-it-on-its-own line" '! grep -q "on its own" "$T/out.txt"'
+git reset -q; git checkout -q -- a.txt "my notes.txt"
+echo "*.log" >> .gitignore
+start T6 usual
+check "a dirty .gitignore: refused, told to commit it on its own first" '[ $rc -eq 1 ] && grep -Eq "modified +\.gitignore$" "$T/out.txt" && grep -q "\.gitignore.*on its own" "$T/out.txt" && [ ! -d .work/T6 ]'
+git checkout -q -- .gitignore
+git mv "my notes.txt" notes.txt
+start T6 usual
+check "a staged rename: plain git stash push (a path that left the index can't be named)" '[ $rc -eq 1 ] && grep -Eq "^  git stash push$" "$T/out.txt"'
+git mv notes.txt "my notes.txt"
 
 # ---------- --mr: your own open MR ----------
 remote_branch feat/mr7 1; mr 7 feat/mr7

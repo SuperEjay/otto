@@ -288,7 +288,10 @@ if $LOCAL; then
   fi
 else
   # On update, replace the block's lines, so an older install gets the ones added since.
+  gi_before="$(cat .gitignore 2>/dev/null || true)"
   put_block .gitignore "$gi_lines_file"
+  # /start-task refuses a dirty tree, and this change makes it one (#161).
+  [ "$(cat .gitignore)" = "$gi_before" ] || warn ".gitignore changed: commit it before your first /start-task"
 fi
 rm -f "$gi_lines_file"
 
