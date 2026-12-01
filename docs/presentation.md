@@ -4,7 +4,7 @@ How Otto delivers and reviews work, as of v2.7.0. This
 is the team presentation written out as a document, one section per slide. The
 speaker notes are under each slide's **Notes**.
 
-Status as of 2026-11-26.
+Status as of 2026-12-01.
 
 ---
 
@@ -105,14 +105,18 @@ ambiguous. The two safety stops mean it can never spin.
 3. A new MR needs the evidence approved at that same commit.
 
 All three rules live in one script, `scripts/agent/ship-gate.sh`. A commit added
-after verification can't slip out.
+after verification can't slip out. From v2.7, a test that already fails on the
+base branch, or one you waive, doesn't block.
 
 <details><summary>Notes</summary>
 
 When the full check suite passes on a clean tree, that commit is recorded as
 `verified-head`. The push and MR scripts refuse to push any other commit, so a
 commit added after verification can't be pushed until it's verified again. All
-of it sits in one file, so it's easy to audit.
+of it sits in one file, so it's easy to audit. Since v2.7, verified means no
+failure this branch introduced or touched: a test that also fails on the base
+branch, in a file the branch didn't change, is let through and listed in the
+MR, and so is a failure you waive yourself, with a reason, for that one commit.
 
 </details>
 
@@ -122,7 +126,7 @@ of it sits in one file, so it's easy to audit.
 
 | | |
 |---|---|
-| **A guard on every tool call** | A hook blocks secrets, destructive git, raw pushes and edits to the pipeline itself. |
+| **A guard on every tool call** | A hook blocks secrets, destructive git, raw pushes, edits to the pipeline, and approvals or waivers that are yours. |
 | **Publishing needs you** | Anything that publishes outside your machine asks for your confirmation first. |
 | **Tech debt stays local** | Parked findings go to `.work/<task>/tech-debt.md` and are sent nowhere unless you choose. |
 | **Token-conscious** | Condensed test output, a file handoff between stages, and re-reviews of new commits only. |
@@ -258,7 +262,30 @@ and hand-off to the pipeline agent.
 
 ---
 
-## 11. How it's built: test-first, decided in the open
+## 11. New in v2.7: Otto, and failures that aren't yours don't block
+
+| | |
+|---|---|
+| **Renamed to Otto** | The repo is now `SuperEjay/otto`. Old links redirect; installed files keep their names. |
+| **Old failures don't block** | A test that also fails on the base branch, in a file the branch didn't change, is let through and listed in the MR ([ADR 0008](adr/0008-the-ship-gate-allows-test-failures-that-already-happen-on-the-base-branch.md)). |
+| **You can waive a failure** | When Otto can't compare, you run `waive-failure.sh` with a reason. It counts for that commit only, and agents can't run it. |
+| **Smarter setup** | Install fills in a new `.agent.env` from detection ([ADR 0007](adr/0007-install-seeds-a-new-agent-env-from-detection.md)), doctor finds your base branch, and `/start-task` names the files that make the tree dirty. |
+
+<details><summary>Notes</summary>
+
+A test that was already failing before the task started used to block shipping,
+and the agents looped on a failure the ticket couldn't fix. Now, when only test
+checks fail in a full run, Otto runs them again on the base branch in a
+temporary worktree. A new failure, or one in a test file the branch changed,
+still blocks, and lint and types are never compared. The base-branch comparison
+and the waiver haven't been tried on a real project yet; a Laravel project is
+the first real check.
+
+</details>
+
+---
+
+## 12. How it's built: test-first, decided in the open
 
 | 1,758 | 7 | 14 |
 |---|---|---|
@@ -269,20 +296,20 @@ fail before the fix.
 
 ---
 
-## 12. Where it stands: v2.7.0 is out; v3 moves to the Copilot harness
+## 13. Where it stands: v2.7.0 is out; v3 moves to the Copilot harness
 
 | Status | What |
 |---|---|
-| ✅ **Done** | v2.1.0 to v2.6.0 released: MR review, adopting your own work, applied suggestions, UI work without Playwright, gap checks, and cleanup of finished tasks. v2.6.0 fixes the planner saving its plan in an auto run (tried on a real run) and goes back to the v2.4.0 stops. v2.6.1 assigns the MR to you. v2.7.0 renames it to Otto, lets tests that already fail on the base branch through (or ones you waive), and fills in `.agent.env` on install. `/review-mr` has been tried on a real GitLab MR, and it works. Pinned models are confirmed on a paid plan (#67). |
-| 🔶 **In progress** | First real runs: a task in a project without Playwright, and gap-checker in VS Code. |
+| ✅ **Done** | v2.1.0 to v2.7.0 released: MR review, adopting your own work, applied suggestions, UI work without Playwright, gap checks, and cleanup of finished tasks. v2.6.0 fixes the planner saving its plan in an auto run (tried on a real run) and goes back to the v2.4.0 stops. v2.6.1 assigns the MR to you. v2.7.0 renames it to Otto, lets tests that already fail on the base branch through (or ones you waive), and fills in `.agent.env` on install. `/review-mr` has been tried on a real GitLab MR, and it works. Pinned models are confirmed on a paid plan (#67). |
+| 🔶 **In progress** | First real runs: base-branch failures and the waiver on a Laravel project, a task in a project without Playwright, and gap-checker in VS Code. |
 | ➡️ **Next** | `/cleanup` on real tasks, and the v3 spike (#151): VS Code is removing the Local harness the auto run uses in February 2027, so v3 moves to the Copilot harness, aiming for mid-January 2027. |
 
 ---
 
-## 13. What I'd like from the team: help prove it on real work
+## 14. What I'd like from the team: help prove it on real work
 
 1. **An MR to review.** `/review-mr` works on real GitLab: point it at your open MRs and tell me what it missed.
-2. **A small task.** Run one ticket through the delivery route, ideally in a project without Playwright, try the gap-checker agent at the pre-ship stop, run `/cleanup` once its MR is merged, and note where it stopped.
+2. **A small task.** Run one ticket through the delivery route, ideally in a project where a test already fails on main, or one without Playwright, try the gap-checker agent at the pre-ship stop, run `/cleanup` once its MR is merged, and note where it stopped.
 3. **Your feedback.** Which stops are worth keeping, and which can go.
 
 Questions?
