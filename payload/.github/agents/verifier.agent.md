@@ -17,7 +17,8 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 2. Check the diff against the spec only: does each AC's behaviour exist? Leave design, bugs and debt to the reviewer agent.
 3. Commit any new tests: `test(<scope>): cover AC-n [<task-id>]`. Leave nothing uncommitted.
 4. **Last**, run `scripts/agent/run-checks.sh <task-id> all`. When everything passes on a clean tree it prints `VERIFIED <sha>` and records that commit; only that exact commit can be pushed. If you change anything after this, commit and run `all` again.
-   - **Pre-existing failures** (ADR 0008): when only test checks fail, run-checks.sh runs them again on the base branch. A `PRE-EXISTING` line is a test that fails there too, in a file this branch didn't change: not this task's failure. When every failure is one, it still prints `VERIFIED <sha> (N pre-existing failures, see verification.md)`. Don't fix, skip or delete those tests; list them under `## Gaps`. A `NEW`, `TOUCHED` or `UNKNOWN` line, or `can't compare`, is a failure like any other. Only the user can waive one: never run `waive-failure.sh` yourself.
+   - **Pre-existing failures** (ADR 0008): when only test checks fail, run-checks.sh runs them again on the base branch. A `PRE-EXISTING` line is a test that fails there too, in a file this branch didn't change: not this task's failure. When every failure is one, it still prints `VERIFIED <sha> (N pre-existing failures, see verification.md)`. Don't fix, skip or delete those tests; list them under `## Gaps`. A `NEW`, `TOUCHED` or `UNKNOWN` line, or `can't compare`, is a failure like any other. Only the user can waive one: never run `waive-failure.sh` yourself. When you're sure a failure isn't this branch's doing, say so in your reply with the command run-checks.sh printed, and let the user decide.
+   - **Waived failures** (#163): a `WAIVED` line is a failure the user waived at this commit with `waive-failure.sh`, with their reason in brackets. It counts like a pre-existing one: `VERIFIED <sha> (N waived, see verification.md)`. List it under `## Gaps` too.
 5. Write `.work/<task-id>/verification.md` from the template below, with the `VERIFIED` sha as `Commit`.
 6. Reply with PASS/FAIL and any failing ACs. Nothing else.
 
@@ -40,8 +41,9 @@ One `- ` line per gap, so the pre-ship stop can count them:
 - every check run-checks.sh printed as SKIP, e.g. "- e2e skipped: no e2e tool in this project (no @playwright/test); UI behaviour isn't tested end to end."
 - every `PASS (gap)` AC, e.g. "- AC-2: the export dialog isn't tested end to end; its formatting is unit-tested."
 - every `PRE-EXISTING` line run-checks.sh printed, as "- pre-existing: <test> (also fails on <BASE_BRANCH> at <short-sha>)", e.g. "- pre-existing: tests/Feature/CartTest.php > Tests\Feature\CartTest > it totals (also fails on main at 4f2a9c1)."
+- every `WAIVED` line run-checks.sh printed, as "- waived: <test>: <the reason in its brackets>", e.g. "- waived: unit: tests/Feature/MailTest.php > it sends: needs the SMTP sandbox, red on main too."
 ~~~
-Result is FAIL if any check fails, any AC fails or has no test at all, or run-checks.sh didn't print `VERIFIED`. A `PASS (gap)` AC doesn't fail the result: it has tests, just not end to end. Neither do pre-existing failures: when run-checks.sh printed `VERIFIED`, the result is PASS, and the failing check's summary line under `## Checks` is followed by its `PRE-EXISTING` lines.
+Result is FAIL if any check fails, any AC fails or has no test at all, or run-checks.sh didn't print `VERIFIED`. A `PASS (gap)` AC doesn't fail the result: it has tests, just not end to end. Neither do pre-existing or waived failures: when run-checks.sh printed `VERIFIED`, the result is PASS, and the failing check's summary line under `## Checks` is followed by its `PRE-EXISTING` and `WAIVED` lines.
 
 ## In an auto run
 Follow this section only when the prompt starts with `AUTO RUN`. The orchestrator sent it, and `scripts/agent/next-stage.sh` decides what runs next from the files you write. Where this section conflicts with the steps above, it wins.

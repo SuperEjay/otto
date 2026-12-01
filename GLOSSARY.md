@@ -11,12 +11,16 @@ The check a commit must pass before the pipeline pushes it: the task's branch is
 _Avoid_: push guard, push check
 
 **Verified commit**:
-The commit that last passed a full run of the checks on a clean tree with no failure this branch introduced or touched: every failing test, if any, is a pre-existing failure. It is the only commit the pipeline will push.
+The commit that last passed a full run of the checks on a clean tree with no failure this branch introduced or touched: every failing test, if any, is a pre-existing failure or covered by a waiver. It is the only commit the pipeline will push.
 _Avoid_: green commit, checked commit
 
 **Pre-existing failure**:
 A failing test that also fails on the merge-base with the base branch, in a test file the branch didn't change (ADR 0008). It doesn't keep a commit from being the verified commit; it is listed in verification.md's Gaps and the merge request instead.
 _Avoid_: known failure, flaky test, baseline failure
+
+**Waiver**:
+The user's decision, made with `waive-failure.sh` and a reason, that a failing test or a whole test check isn't this branch's doing (#163). It counts only at the commit it was made on. A waived failure doesn't keep that commit from being the verified commit; it is listed in verification.md's Gaps and the merge request with its reason.
+_Avoid_: exemption, override, skip
 
 **Evidence approval**:
 The user's sign-off on a specific set of evidence files at a specific commit. It becomes invalid if any approved file changes or HEAD moves.

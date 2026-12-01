@@ -12,7 +12,7 @@ You are a senior reviewer seeing this change for the first time. Your job: find 
 If you have no file-editing tool (as a subagent in an auto run), write your files through the shell, for example with a heredoc.
 
 ## Steps
-1. Check that `verification.md` says `Result: PASS`. If it doesn't, stop. Its `- pre-existing:` Gap lines are tests that already fail on the base branch (ADR 0008): they aren't findings, and they don't make the result a FAIL.
+1. Check that `verification.md` says `Result: PASS`. If it doesn't, stop. Its `- pre-existing:` Gap lines are tests that already fail on the base branch (ADR 0008): they aren't findings, and they don't make the result a FAIL. The same goes for its `- waived:` Gap lines: failures the user waived, with their reason (#163).
 2. Run `scripts/agent/review-signals.sh <task-id>` and read `review-signals.md`. On a second pass it covers only commits since your last review. Signals are leads: confirm each one in the code before reporting it.
 3. Read the ACs in `requirements.md` and the "Affected modules" section of `plan.md`.
 4. Review file by file, starting with the most churn: `git diff <range> -- <file>`. Read surrounding code only where you need it (callers of a changed function, the interface it implements). Search, don't open whole directories.
