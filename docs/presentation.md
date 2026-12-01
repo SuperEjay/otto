@@ -1,6 +1,6 @@
 # From ClickUp task to reviewed merge request
 
-How Otto delivers and reviews work, as of v2.7.0. This
+How Otto delivers and reviews work, as of v2.7.1. This
 is the team presentation written out as a document, one section per slide. The
 speaker notes are under each slide's **Notes**.
 
@@ -287,20 +287,20 @@ the first real check.
 
 ## 12. How it's built: test-first, decided in the open
 
-| 1,758 | 7 | 14 |
+| 1,763 | 7 | 15 |
 |---|---|---|
-| automated checks across 18 test scripts, all passing on main | architecture decision records: the [auto run](adr/0001-auto-run-through-an-orchestrator-and-subagents.md), [making it the main path](adr/0002-v2-auto-run-is-the-main-path.md), [MR review](adr/0003-mr-review-a-second-route.md), [adopting a branch or MR](adr/0004-a-task-can-adopt-an-existing-branch-or-mr.md), [live checks never feed the ship gate](adr/0005-a-live-browser-check-never-feeds-the-ship-gate.md), [install seeds `.agent.env` from detection](adr/0007-install-seeds-a-new-agent-env-from-detection.md), and [base-branch failures don't block shipping](adr/0008-the-ship-gate-allows-test-failures-that-already-happen-on-the-base-branch.md) | releases so far, from v1.0.0 to v2.7.0, each tagged on GitHub |
+| automated checks across 18 test scripts, all passing on main | architecture decision records: the [auto run](adr/0001-auto-run-through-an-orchestrator-and-subagents.md), [making it the main path](adr/0002-v2-auto-run-is-the-main-path.md), [MR review](adr/0003-mr-review-a-second-route.md), [adopting a branch or MR](adr/0004-a-task-can-adopt-an-existing-branch-or-mr.md), [live checks never feed the ship gate](adr/0005-a-live-browser-check-never-feeds-the-ship-gate.md), [install seeds `.agent.env` from detection](adr/0007-install-seeds-a-new-agent-env-from-detection.md), and [base-branch failures don't block shipping](adr/0008-the-ship-gate-allows-test-failures-that-already-happen-on-the-base-branch.md) | releases so far, from v1.0.0 to v2.7.1, each tagged on GitHub |
 
 Every change lands on its own branch, test first, with each new test proven to
 fail before the fix.
 
 ---
 
-## 13. Where it stands: v2.7.0 is out; v3 moves to the Copilot harness
+## 13. Where it stands: v2.7.1 is out; v3 moves to the Copilot harness
 
 | Status | What |
 |---|---|
-| ✅ **Done** | v2.1.0 to v2.7.0 released: MR review, adopting your own work, applied suggestions, UI work without Playwright, gap checks, and cleanup of finished tasks. v2.6.0 fixes the planner saving its plan in an auto run (tried on a real run) and goes back to the v2.4.0 stops. v2.6.1 assigns the MR to you. v2.7.0 renames it to Otto, lets tests that already fail on the base branch through (or ones you waive), and fills in `.agent.env` on install. `/review-mr` has been tried on a real GitLab MR, and it works. Pinned models are confirmed on a paid plan (#67). |
+| ✅ **Done** | v2.1.0 to v2.7.1 released: MR review, adopting your own work, applied suggestions, UI work without Playwright, gap checks, and cleanup of finished tasks. v2.6.0 fixes the planner saving its plan in an auto run (tried on a real run) and goes back to the v2.4.0 stops. v2.6.1 assigns the MR to you. v2.7.0 renames it to Otto, lets tests that already fail on the base branch through (or ones you waive), and fills in `.agent.env` on install. v2.7.1 makes a Laravel base-branch run and MR review load their own app code, not your checkout's. `/review-mr` has been tried on a real GitLab MR, and it works. Pinned models are confirmed on a paid plan (#67). |
 | 🔶 **In progress** | First real runs: base-branch failures and the waiver on a Laravel project, a task in a project without Playwright, and gap-checker in VS Code. |
 | ➡️ **Next** | `/cleanup` on real tasks, and the v3 spike (#151): VS Code is removing the Local harness the auto run uses in February 2027, so v3 moves to the Copilot harness, aiming for mid-January 2027. |
 

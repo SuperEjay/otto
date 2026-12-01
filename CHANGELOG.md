@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## v2.7.1
+
+**A Laravel base-branch run and MR review test the right code.** In v2.7.0, on a Laravel project, the base-branch run and an MR review loaded the app's classes from your checkout, so a regression in app code could be called `PRE-EXISTING` and ship as `VERIFIED` (#168). Laravel projects on v2.7.0 should update. Node projects weren't affected.
+
+**Not yet tried for real** (only checked with the tests, which stand in for PHP):
+- The fix on a real Laravel project: a deliberate regression in app code on a task branch must show `NEW` after `run-checks.sh <id> all`.
+- From v2.7.0, still: the base-branch comparison and `waive-failure.sh` on a real project, and the seeded `.agent.env` and base-branch detection on a fresh install.
+
+### Upgrading to v2.7.1
+
+1. From v2.7.0 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.7.1: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.7.1/install.sh | bash -s -- --update`.
+2. Only `scripts/agent/deps-lib.sh`, `scripts/agent/baseline-lib.sh`, `scripts/agent/start-review.sh` and `docs/agent-pipeline.md` changed. If you'd changed one of them, merge its `.new` file. No agent or skill changed.
+3. No new `.agent.env` settings.
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit). No need to restart VS Code: the scripts are read on each run.
+5. On a Laravel project, run `scripts/agent/run-checks.sh <id> all` again on any task whose `VERIFIED` line listed pre-existing failures. An MR review started on v2.7.0 sets up its `vendor/` again on its next `start-review.sh` run.
+
+### Changes
 
 - **A Laravel base-branch run and MR review use their own app code.** Since v2.7.0, `vendor/` in the base worktree and the MR review worktree was a link to your checkout's (#168). Composer's autoloader finds the project from its own path with symlinks resolved, so the app's classes loaded from your checkout: in the base-branch run, a regression in app code also failed "on the base" and was let through as `PRE-EXISTING`, and an MR review tested your checkout's code instead of the MR's. Now `vendor/` there is a folder of its own: each package folder is a link to yours, and `vendor/composer/`, `vendor/bin/` and `vendor/autoload.php` are copies. Before an install (a lockfile differs) the package links are removed, so it never writes into your checkout. `node_modules/` is still one link. If you ran v2.7.0 on a Laravel project, run `run-checks.sh <id> all` again on any task whose `VERIFIED` line listed pre-existing failures.
 
