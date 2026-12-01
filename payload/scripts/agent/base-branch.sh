@@ -5,7 +5,8 @@
 #
 # doctor.sh prints the pick next to its test tooling section (install.sh shows
 # it through doctor.sh) and warns when the configured BASE_BRANCH isn't on
-# origin. It never writes .agent.env (#156). Run both from inside the project.
+# origin. install.sh writes the pick into a .agent.env it creates (ADR 0007).
+# Nothing here writes a file. Run both from inside the project.
 
 # Network calls never prompt for credentials, so doctor and install can't hang.
 _bb_git_remote() { GIT_TERMINAL_PROMPT=0 git "$@" </dev/null 2>/dev/null; }

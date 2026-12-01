@@ -300,7 +300,27 @@ if [ -f .agent.env ]; then
     grep -qE "^[[:space:]]*(export[[:space:]]+)?$k=" .agent.env || printf '%s ' "$k"; done)"
   [ -n "$new_keys" ] && warn ".agent.env doesn't set: ${new_keys% } (new or unset settings: copy any you want from .agent.env.example)"
 else
-  cp .agent.env.example .agent.env; ok "created .agent.env from the example: fill in your project's values"
+  # Seed a new .agent.env (ADR 0007): the example, with BASE_BRANCH and each
+  # check's command replaced by the detected ones. Only on creation. A check
+  # with nothing detected is written empty under a "# not detected" comment.
+  # stacks.sh and base-branch.sh are the project's copies, as doctor.sh reads.
+  seed_file="$(mktemp)"
+  { printf 'BASE_BRANCH|%s|\n' "$(bash -c 'source scripts/agent/base-branch.sh && detect_base_branch' </dev/null 2>/dev/null || echo main)"
+    bash -c 'source scripts/agent/stacks.sh && stack_seed' </dev/null 2>/dev/null
+  } > "$seed_file"
+  awk -F'|' '
+    NR == FNR { if ($1 == "stack") next; val[$1] = $2; note[$1] = $3; next }
+    match($0, /^[A-Za-z_][A-Za-z0-9_]*=/) && (substr($0, 1, RLENGTH - 1) in val) {
+      k = substr($0, 1, RLENGTH - 1); v = val[k]
+      if (note[k] != "") print "# " note[k]
+      if (k == "BASE_BRANCH") { print k "=" (v == "" ? "main" : v); next }
+      gsub(/[\\"$`]/, "\\\\&", v); print k "=\"" v "\""; next
+    }
+    { print }' "$seed_file" .agent.env.example > .agent.env.tmp && mv .agent.env.tmp .agent.env
+  ok "created .agent.env from detection ($(sed -n 's/^stack|//p' "$seed_file" | head -n1))"
+  skipped_checks="$(awk -F'|' '$1 ~ /^(LINT|TYPECHECK|UNIT|INTEGRATION)_CMD$/ && $2 == "" { printf "%s ", $1 }' "$seed_file")"
+  [ -n "$skipped_checks" ] && warn "skipped checks (empty in .agent.env): ${skipped_checks% }"
+  rm -f "$seed_file"
 fi
 
 # ---------- optional skills ----------
@@ -332,7 +352,7 @@ bash scripts/agent/doctor.sh </dev/null || doctor_failed=true
 say ""
 say "Done. Next steps:"
 $LOCAL && say "  (The pipeline is kept out of git, in .git/info/exclude: there's nothing to commit.)"
-say "  1. Fill in .agent.env (test commands, Duo username, ClickUp workspace ID). The BASE_BRANCH and test tooling lines above give origin's default branch, your stack's commands, and the tools to install."
+say "  1. Check .agent.env: a new one has the BASE_BRANCH and commands detected for your stack, and an empty command under a \"# not detected\" comment wherever none was found. Set those, your Duo username and ClickUp workspace ID. The BASE_BRANCH and test tooling lines above give origin's default branch, your stack's commands, and the tools to install."
 say "  2. Export CLICKUP_API_TOKEN in your shell profile, and run 'glab auth login'."
 say "  3. Check the model names in .github/agents/*.agent.md match your Copilot model picker."
 say "  4. Fully quit and reopen VS Code, pick the pipeline agent, then type in Copilot Chat:  /start-task <clickup-id> <short-slug>"

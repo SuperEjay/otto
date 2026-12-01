@@ -34,9 +34,91 @@ check "guard smoke test passed" 'grep -q "hook guard works" "$T/out.txt"'
 check "the installer ends by running doctor.sh" 'grep -q "^Checking the setup (scripts/agent/doctor.sh)" "$T/out.txt" && grep -qE "^(PASS|WARN|FAIL|INFO) " "$T/out.txt"'
 check "a FAIL from doctor.sh doesn't fail the install, and says to run it again" 'grep -q "^FAIL " "$T/out.txt" && grep -q "run scripts/agent/doctor.sh again" "$T/out.txt"'
 check "the installer has no guard test of its own (doctor.sh does it)" '! grep -q "permissionDecision" "$ROOT/install.sh"'
-check "a fresh install shows doctor's test tooling section, and step 1 points at it (#131)" 'grep -q "^INFO  test tooling: unknown stack" "$T/out.txt" && grep -q "1\. Fill in \.agent\.env.*test tooling" "$T/out.txt"'
-check "a fresh install prints the detected BASE_BRANCH, and step 1 points at it (#156)" 'grep -q "^INFO  BASE_BRANCH=\"main\"   (origin" "$T/out.txt" && grep -q "1\. Fill in \.agent\.env.*BASE_BRANCH" "$T/out.txt"'
-check "the installer writes no BASE_BRANCH of its own: .agent.env is the example (#156)" 'cmp -s .agent.env "$ROOT/payload/.agent.env.example"'
+check "a fresh install shows doctor's test tooling section, and step 1 points at it (#131)" 'grep -q "^INFO  test tooling: unknown stack" "$T/out.txt" && grep -q "1\. Check \.agent\.env.*test tooling" "$T/out.txt"'
+check "a fresh install prints the detected BASE_BRANCH, and step 1 points at it (#156)" 'grep -q "^INFO  BASE_BRANCH=\"main\"   (origin" "$T/out.txt" && grep -q "1\. Check \.agent\.env.*BASE_BRANCH" "$T/out.txt"'
+check "step 1 no longer says to fill in .agent.env (#157)" '! grep -q "1\. Fill in" "$T/out.txt"'
+# #157: a fresh install seeds .agent.env from detection (ADR 0007).
+# seeded <key> <value>: .agent.env sets the key to exactly that value.
+seeded() { (set +u; source ./.agent.env >/dev/null 2>&1; eval "[ \"\${$1+set}\" = set ] && [ \"\${$1}\" = \"\$2\" ]"); }
+# comment_above <key> <text>: the line above the key's line holds the text.
+comment_above() { awk -v k="$1" -v t="$2" 'index($0, k "=") == 1 { exit !(index(prev, t) == 1) } { prev = $0 } END { }' .agent.env && grep -q "^$1=" .agent.env; }
+check "unknown stack: install says it created .agent.env from detection (#157 AC-4)" 'grep -q "created .agent.env from detection (unknown stack)" "$T/out.txt"'
+for k in LINT_CMD TYPECHECK_CMD UNIT_CMD INTEGRATION_CMD; do
+  check "unknown stack: $k is empty, under \"set this by hand\", not the Node default (#157 AC-4)" 'seeded $k "" && comment_above $k "# not detected: set this by hand"'
+done
+check "unknown stack: the summary lists the skipped checks (#157 AC-2)" 'grep -q "skipped checks (empty in .agent.env): LINT_CMD TYPECHECK_CMD UNIT_CMD INTEGRATION_CMD" "$T/out.txt"'
+check "unknown stack: BASE_BRANCH is the detected main (#157)" 'grep -qx "BASE_BRANCH=main" .agent.env'
+check "the rest of the example is kept: comments and other keys (#157)" 'grep -qx "BRANCH_PREFIX=feature" .agent.env && grep -q "^# Your project.s commands" .agent.env && grep -qx "MAX_AUTO_FIX_ROUNDS=2" .agent.env'
+check "E2E_CMD is not set in the seeded .agent.env (#157 AC-6)" '! grep -qE "^[[:space:]]*(export[[:space:]]+)?E2E_CMD=" .agent.env'
+check "the seeded .agent.env sources cleanly through config.sh (#157 AC-7)" 'bash -c "set -u; source scripts/agent/config.sh" >/dev/null 2>&1'
+scripts/agent/run-checks.sh seed-check lint types unit integration > "$T/checks.txt" 2>&1
+check "run-checks.sh skips the empty checks (#157 AC-7)" '[ $? -eq 0 ] && [ "$(grep -c "^SKIP  " "$T/checks.txt")" -eq 4 ]'
+rm -rf .work
+
+# 1b. #157 AC-1, AC-2, AC-6, AC-7: a fresh install in a Laravel project with
+# PHPUnit (Unit and Feature suites), a build script, and an origin whose
+# default branch is develop.
+git init -q -b main "$T/lara"; cd "$T/lara"
+git config user.email t@t; git config user.name t
+echo '{"require":{"laravel/framework":"^11.0"},"require-dev":{"phpunit/phpunit":"^11.0"}}' > composer.json
+touch artisan
+echo '{"scripts":{"build":"vite build"}}' > package.json
+cat > phpunit.xml <<'EOF'
+<phpunit><testsuites>
+<testsuite name="Unit"><directory>tests/Unit</directory></testsuite>
+<testsuite name="Feature"><directory>tests/Feature</directory></testsuite>
+</testsuites></phpunit>
+EOF
+git add -A; git commit -qm init
+git init -q --bare -b develop "$T/lara-origin.git"
+git remote add origin "$T/lara-origin.git"
+git push -q origin HEAD:develop 2>/dev/null
+git fetch -q origin && git remote set-head origin -a >/dev/null 2>&1
+"$ROOT/install.sh" --yes . > "$T/out.txt" 2>&1
+check "Laravel: install exits 0" '[ $? -eq 0 ]'
+check "Laravel: install says it created .agent.env from detection (Laravel) (#157)" 'grep -q "created .agent.env from detection (Laravel)" "$T/out.txt"'
+check "Laravel: BASE_BRANCH=develop, origin's default (#157 AC-1)" 'grep -qx "BASE_BRANCH=develop" .agent.env'
+check "Laravel: UNIT_CMD runs PHPUnit's Unit suite (#157 AC-1)" 'seeded UNIT_CMD "vendor/bin/phpunit --testsuite=Unit"'
+check "Laravel: INTEGRATION_CMD runs PHPUnit's Feature suite (#157 AC-1)" 'seeded INTEGRATION_CMD "vendor/bin/phpunit --testsuite=Feature"'
+check "Laravel: PHPUnit wins over the Pest recommendation: no comment above UNIT_CMD (#157)" '! comment_above UNIT_CMD "#"'
+check "Laravel: EVIDENCE_START_CMD builds, then serves (#157 AC-1)" 'seeded EVIDENCE_START_CMD "npm run build && php artisan serve"'
+check "Laravel: EVIDENCE_BASE_URL is artisan serve's (#157 AC-1)" 'seeded EVIDENCE_BASE_URL "http://127.0.0.1:8000"'
+check "Laravel: INSTALL_CMD is composer install (#157)" 'seeded INSTALL_CMD "composer install"'
+check "Laravel: TYPECHECK_CMD is empty, under a Larastan recommendation (#157 AC-1)" 'seeded TYPECHECK_CMD "" && comment_above TYPECHECK_CMD "# not detected: recommended Larastan (composer require larastan/larastan --dev" && grep -B1 "^TYPECHECK_CMD=" .agent.env | head -n1 | grep -q "), then set this$"'
+check "Laravel: LINT_CMD is empty, under a Pint recommendation (#157 AC-1)" 'seeded LINT_CMD "" && comment_above LINT_CMD "# not detected: recommended Pint (composer require laravel/pint --dev), then set this"'
+check "Laravel: a missing tool's command is never written (#157)" '! grep -q "pint --test\"\|phpstan analyse\"" .agent.env'
+check "Laravel: the summary lists the skipped checks (#157 AC-2)" 'grep -q "skipped checks (empty in .agent.env): LINT_CMD TYPECHECK_CMD$" "$T/out.txt"'
+check "Laravel: E2E_CMD is not set (#157 AC-6)" '! grep -qE "^[[:space:]]*(export[[:space:]]+)?E2E_CMD=" .agent.env'
+check "Laravel: the seeded .agent.env sources cleanly through config.sh (#157 AC-7)" '[ "$(bash -c "source scripts/agent/config.sh >/dev/null 2>&1; printf %s \"\$UNIT_CMD|\$LINT_CMD|\$BASE_BRANCH\"")" = "vendor/bin/phpunit --testsuite=Unit||develop" ]'
+scripts/agent/run-checks.sh seed-check lint types > "$T/checks.txt" 2>&1
+check "Laravel: run-checks.sh skips lint and types (#157 AC-7)" 'grep -q "^SKIP  lint" "$T/checks.txt" && grep -q "^SKIP  types" "$T/checks.txt"'
+
+# 1c. #157 AC-3: a fresh install in a Node project writes the detected scripts
+# with its package manager.
+git init -q -b main "$T/node"; cd "$T/node"
+git config user.email t@t; git config user.name t
+echo '{"scripts":{"lint":"eslint .","typecheck":"tsc","test":"vitest","dev":"vite"},"devDependencies":{"vite":"^5"}}' > package.json
+touch pnpm-lock.yaml
+git add -A; git commit -qm init
+"$ROOT/install.sh" --yes . > "$T/out.txt" 2>&1
+check "Node: install says it created .agent.env from detection (Node) (#157)" 'grep -q "created .agent.env from detection (Node)" "$T/out.txt"'
+check "Node: the scripts run with pnpm (#157 AC-3)" 'seeded LINT_CMD "pnpm run lint" && seeded TYPECHECK_CMD "pnpm run typecheck" && seeded UNIT_CMD "pnpm run test"'
+check "Node: INSTALL_CMD uses the lockfile's package manager (#157 AC-3)" 'seeded INSTALL_CMD "pnpm install --frozen-lockfile"'
+check "Node: the evidence start command and URL (#157 AC-3)" 'seeded EVIDENCE_START_CMD "pnpm run dev" && seeded EVIDENCE_BASE_URL "http://localhost:5173"'
+check "Node: no test:integration script, so INTEGRATION_CMD is empty, set by hand (#157)" 'seeded INTEGRATION_CMD "" && comment_above INTEGRATION_CMD "# not detected: set this by hand"'
+check "Node: the summary lists only the skipped check (#157 AC-2)" 'grep -q "skipped checks (empty in .agent.env): INTEGRATION_CMD$" "$T/out.txt"'
+check "Node: E2E_CMD is not set (#157 AC-6)" '! grep -qE "^[[:space:]]*(export[[:space:]]+)?E2E_CMD=" .agent.env'
+
+# 1d. #157 AC-5: a fresh install where .agent.env already exists leaves it as is.
+git init -q -b main "$T/kept"; cd "$T/kept"
+git config user.email t@t; git config user.name t
+echo '{"scripts":{"lint":"eslint ."}}' > package.json
+printf 'LINT_CMD="my lint"\n' > .agent.env; cp .agent.env "$T/env.kept"
+git add package.json; git commit -qm init
+"$ROOT/install.sh" --yes . > "$T/out.txt" 2>&1
+check "an existing .agent.env: a fresh install leaves it byte for byte (#157 AC-5)" 'cmp -s .agent.env "$T/env.kept" && grep -q ".agent.env exists: left untouched" "$T/out.txt"'
+check "an existing .agent.env: no seeding summary (#157 AC-5)" '! grep -q "from detection\|skipped checks" "$T/out.txt"'
+cd "$T/proj"
 
 # 2. second install refused
 run; check "reinstall refused" 'grep -q "already installed" "$T/out.txt"'
@@ -46,7 +128,7 @@ echo 'MY_SETTING=1' >> .agent.env
 echo '{}' > composer.json; touch artisan; cp .agent.env "$T/env.before"
 run --update; check "update ok" 'grep -q "0 written" "$T/out.txt"'
 check ".agent.env untouched" 'grep -q MY_SETTING .agent.env && cmp -s .agent.env "$T/env.before"'
-check "--update shows the test tooling section for the stack (#131)" 'grep -q "^INFO  test tooling: Laravel" "$T/out.txt" && grep -q "1\. Fill in \.agent\.env.*test tooling" "$T/out.txt"'
+check "--update shows the test tooling section for the stack (#131)" 'grep -q "^INFO  test tooling: Laravel" "$T/out.txt" && grep -q "1\. Check \.agent\.env.*test tooling" "$T/out.txt"'
 check "--update installs nothing the section recommends (#131)" '[ ! -e vendor ] && [ ! -e node_modules ] && [ ! -e composer.lock ]'
 rm composer.json artisan
 check "rules block not duplicated" '[ "$(grep -c "BEGIN agent-pipeline" .github/copilot-instructions.md)" -eq 1 ]'
