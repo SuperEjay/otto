@@ -87,6 +87,9 @@ check "the guide, the glossary and ADR 0008" 'grep -q "pre-existing failure" "$R
 # "<file>|<name>" line in the tracked failing.txt, exits 1 when there are any,
 # and writes where it ran, and what it saw there, to $OUT. failing.txt may say
 # CRASH (a runner that dies before any test) or NONAMES (fails, no names).
+# It reads failing.txt from vendor/'s project root, as PHPUnit loads app code
+# through Composer's autoloader, so a vendor/ that points at the wrong checkout
+# turns a NEW failure into a PRE-EXISTING one (#168).
 export OUT="$T/runs"; mkdir -p "$OUT"
 git init -q --bare -b main "$T/remote.git"
 git init -q -b main "$T/proj"; cd "$T/proj" || exit 1
@@ -95,20 +98,31 @@ git remote add origin "$T/remote.git"
 mkdir -p scripts; cp -r "$ROOT/payload/scripts/agent" scripts/
 cat > runner.sh <<'EOF'
 pwd >> "$OUT/ran-in"
-{ cat .env 2>/dev/null || echo no-env; [ -L node_modules ] && echo node_modules-linked; [ -L vendor ] && echo vendor-linked; } > "$OUT/seen"
-case "$(head -n 1 failing.txt)" in
+{ cat .env 2>/dev/null || echo no-env; [ -L node_modules ] && echo node_modules-linked
+  [ -d vendor ] && [ ! -L vendor ] && [ -L vendor/pkg ] && echo vendor-packages-linked
+  [ "$(bash vendor/composer/root.sh)" = "$(pwd -P)" ] && echo autoload-root-here
+  [ "$(bash vendor/bin/root)" = "$(pwd -P)" ] && echo bin-root-here; } > "$OUT/seen"
+APP="$(bash vendor/composer/root.sh)"   # like Composer's $baseDir: where App\ classes load from
+case "$(head -n 1 "$APP/failing.txt")" in
   CRASH) echo "PHP Fatal error: Class not found"; exit 255 ;;
   NONAMES) echo "1 test failed"; exit 1 ;;
 esac
 n=0
-while IFS='|' read -r f name; do [ -n "$f$name" ] || continue; echo " FAIL  $f > $name"; n=$((n + 1)); done < failing.txt
+while IFS='|' read -r f name; do [ -n "$f$name" ] || continue; echo " FAIL  $f > $name"; n=$((n + 1)); done < "$APP/failing.txt"
 [ "$n" -eq 0 ]
 EOF
 printf '.work/\n.agent.env\n.env\nnode_modules/\nvendor/\n' > .gitignore
 mkdir -p tests; echo a > tests/a.test.js; echo b > tests/b.test.js; : > failing.txt
 echo '{"lock":1}' > composer.lock
 git add -A; git commit -qm init; git push -q origin main
-mkdir -p node_modules/dep vendor/pkg; echo main-env > .env
+mkdir -p node_modules/dep vendor/pkg vendor/composer vendor/bin; echo main-env > .env
+# vendor/ as Composer lays it out (#168): the autoloader and the bin proxies
+# find the project root from their own location, symlinks resolved, as PHP's
+# __DIR__ does.
+echo main-pkg > vendor/pkg/src.php; echo '<?php // autoload' > vendor/autoload.php
+echo 'cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P' > vendor/composer/root.sh
+echo 'cd -P "$(dirname "$0")/../.." && pwd -P' > vendor/bin/root
+VENDOR_SUM="$(find vendor | LC_ALL=C sort; cat vendor/pkg/src.php vendor/composer/root.sh vendor/bin/root vendor/autoload.php)"
 S=scripts/agent
 env_with() { printf 'LINT_CMD="%s"\nTYPECHECK_CMD=true\nUNIT_CMD="bash runner.sh"\nINTEGRATION_CMD=\nE2E_CMD=\nINSTALL_CMD="%s"\n' "${1:-true}" "${2:-true}" > .agent.env; }
 env_with
@@ -128,7 +142,7 @@ scenario() {
 }
 verified() { [ "$(cat $W/verified-head 2>/dev/null)" = "$(git rev-parse HEAD)" ]; }
 # untouched: the base worktree is gone, and the checkout is as it was.
-untouched() { [ ! -e "$BWT" ] && [ "$(git worktree list | wc -l)" -eq 1 ] && [ "$(git branch --show-current)" = feature/T1 ] && [ "$(git rev-parse HEAD)" = "$HEAD_BEFORE" ] && [ -z "$(git status --porcelain)" ] && [ -d node_modules/dep ] && [ -d vendor/pkg ]; }
+untouched() { [ ! -e "$BWT" ] && [ "$(git worktree list | wc -l)" -eq 1 ] && [ "$(git branch --show-current)" = feature/T1 ] && [ "$(git rev-parse HEAD)" = "$HEAD_BEFORE" ] && [ -z "$(git status --porcelain)" ] && [ -d node_modules/dep ] && [ "$(find vendor | LC_ALL=C sort; cat vendor/pkg/src.php vendor/composer/root.sh vendor/bin/root vendor/autoload.php)" = "$VENDOR_SUM" ]; }
 MB() { git rev-parse --short "$(git merge-base HEAD origin/main)"; }
 
 scenario '' ''
@@ -136,7 +150,7 @@ check "a passing run doesn't run the base" '[ $rc -eq 0 ] && verified && [ "$(wc
 
 scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\n'
 check "AC-2: one failure on both: VERIFIED, listed as pre-existing" '[ $rc -eq 0 ] && verified && grep -q "^VERIFIED $(git rev-parse --short HEAD) (1 pre-existing failure, see verification.md)" "$T/out.txt" && grep -q "^PRE-EXISTING  unit: tests/a.test.js > A old (also fails on main at $(MB))" "$T/out.txt"'
-check "AC-2: the base ran in the base worktree, with the main checkout's .env and dependencies" '[ "$(sed -n 2p "$OUT/ran-in")" = "$BWT" ] && [ "$(cat "$OUT/seen")" = "$(printf "main-env\nnode_modules-linked\nvendor-linked")" ]'
+check "AC-2: the base ran in the base worktree, with the main checkout's .env and dependencies" '[ "$(sed -n 2p "$OUT/ran-in")" = "$BWT" ] && [ "$(cat "$OUT/seen")" = "$(printf "main-env\nnode_modules-linked\nvendor-packages-linked\nautoload-root-here\nbin-root-here")" ]'
 check "AC-2: the logs" '[ -s $W/logs/baseline.log ] && grep -q "A old" $W/logs/baseline-unit.log'
 check "AC-7: the base worktree is gone, the checkout untouched" 'untouched'
 

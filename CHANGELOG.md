@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A Laravel base-branch run and MR review use their own app code.** Since v2.7.0, `vendor/` in the base worktree and the MR review worktree was a link to your checkout's (#168). Composer's autoloader finds the project from its own path with symlinks resolved, so the app's classes loaded from your checkout: in the base-branch run, a regression in app code also failed "on the base" and was let through as `PRE-EXISTING`, and an MR review tested your checkout's code instead of the MR's. Now `vendor/` there is a folder of its own: each package folder is a link to yours, and `vendor/composer/`, `vendor/bin/` and `vendor/autoload.php` are copies. Before an install (a lockfile differs) the package links are removed, so it never writes into your checkout. `node_modules/` is still one link. If you ran v2.7.0 on a Laravel project, run `run-checks.sh <id> all` again on any task whose `VERIFIED` line listed pre-existing failures.
+
 ## v2.7.0
 
 **Otto, and fewer things that block for no good reason.** The pipeline is now called Otto and lives at `SuperEjay/otto`. A test that already fails on the base branch no longer blocks shipping, and when Otto can't prove that, you can waive the failure yourself with a reason. A fresh install writes a `.agent.env` with the commands detected for your project, and doctor detects your base branch. `/start-task` says which files make the tree dirty and how to set them aside.

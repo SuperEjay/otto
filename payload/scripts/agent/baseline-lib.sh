@@ -150,7 +150,8 @@ baseline_compare() {
 }
 
 # _baseline_remove <worktree>: the base worktree and git's record of it.
-# Neither follows the node_modules or vendor link into the main checkout.
+# Neither follows the node_modules link, or vendor/'s package links, into the
+# main checkout.
 _baseline_remove() {
   git -C "$REPO_ROOT" worktree remove --force "$1" > /dev/null 2>&1
   rm -rf "$1"

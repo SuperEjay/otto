@@ -139,19 +139,31 @@ check "set-review-spec.sh refuses a delivery task" '[ $rc -eq 1 ] && grep -q "No
 git switch -q main   # start-task.sh switched to T1's branch
 echo '{"lock":1}' > package-lock.json; git add package-lock.json; git commit -qm lock; git push -q origin main
 mkdir -p node_modules/dep; echo main > node_modules/dep/index.js
+# vendor/ as Composer lays it out (#168): the autoloader and bin proxies find the
+# project root from their own location, symlinks resolved, as PHP's __DIR__ does.
+mkdir -p vendor/pkg vendor/composer vendor/bin; echo main > vendor/pkg/src.php; echo '<?php' > vendor/autoload.php
+echo 'cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P' > vendor/composer/root.sh
+echo 'cd -P "$(dirname "$0")/../.." && pwd -P' > vendor/bin/root
+printf 'node_modules/\nvendor/\n' >> .git/info/exclude
 cat > .agent.env <<'EOF'
 LINT_CMD='pwd > "$STUB/lint-dir"; [ -f node_modules/dep/index.js ]'
 TYPECHECK_CMD=
 UNIT_CMD='false'
 INTEGRATION_CMD=
 E2E_CMD=
-INSTALL_CMD='pwd >> "$STUB/installs"; mkdir -p node_modules/dep && echo fresh > node_modules/dep/index.js'
+INSTALL_CMD='pwd >> "$STUB/installs"; mkdir -p node_modules/dep vendor/pkg && echo fresh > node_modules/dep/index.js && echo fresh > vendor/pkg/src.php'
 EOF
 : > "$STUB/installs"
 mr_push 11 eleven main
 mr 11 opened; review 11
 check "same lockfile: node_modules is linked from the main checkout, no install" '[ $rc -eq 0 ] && [ -L "$WT/mr-11/node_modules" ] && [ "$(cat "$WT/mr-11/node_modules/dep/index.js")" = main ] && [ ! -s "$STUB/installs" ]'
 check "it says the dependencies are linked" 'grep -q "Dependencies: linked" "$T/out.txt"'
+R11="$(cd "$WT/mr-11" && pwd -P)"
+check "same lockfile: vendor/ is the worktree's own folder, its packages linked from the main checkout (#168)" '[ -d "$WT/mr-11/vendor" ] && [ ! -L "$WT/mr-11/vendor" ] && [ -L "$WT/mr-11/vendor/pkg" ] && [ "$(cat "$WT/mr-11/vendor/pkg/src.php")" = main ]'
+check "same lockfile: Composer's autoloader finds the review worktree as the project root (#168)" '[ "$(bash "$WT/mr-11/vendor/composer/root.sh")" = "$R11" ]'
+check "same lockfile: so do vendor/bin's proxies (#168)" '[ "$(bash "$WT/mr-11/vendor/bin/root")" = "$R11" ]'
+review 11
+check "the same lockfile again: vendor/ is set up the same way, the main checkout's untouched" '[ $rc -eq 0 ] && [ -L "$WT/mr-11/vendor/pkg" ] && [ "$(bash "$WT/mr-11/vendor/composer/root.sh")" = "$R11" ] && [ ! -L vendor/pkg ] && [ "$(bash vendor/composer/root.sh)" = "$(pwd -P)" ]'
 
 # the author changes the lockfile
 git -C "$T/proj" worktree add -q --detach "$T/fork" "$(cat "$T/head-11")"
@@ -160,6 +172,7 @@ git -C "$T/fork" push -q origin "HEAD:refs/merge-requests/11/head" --force; git 
 review 11
 check "a changed lockfile: INSTALL_CMD runs in the worktree, the link is replaced" '[ $rc -eq 0 ] && [ "$(cat "$STUB/installs")" = "$WT/mr-11" ] && [ ! -L "$WT/mr-11/node_modules" ] && [ "$(cat "$WT/mr-11/node_modules/dep/index.js")" = fresh ]'
 check "the main checkout's node_modules is untouched" '[ ! -L node_modules ] && [ "$(cat node_modules/dep/index.js)" = main ]'
+check "a changed lockfile: the install never writes through vendor/'s package links (#168)" '[ ! -L "$WT/mr-11/vendor/pkg" ] && [ "$(cat "$WT/mr-11/vendor/pkg/src.php")" = fresh ] && [ "$(cat vendor/pkg/src.php)" = main ]'
 check "the install log is kept" 'grep -q "Dependencies: installed" "$T/out.txt" && [ -f .work/mr-11/logs/install.log ]'
 review 11
 check "the same lockfile again: no second install" '[ $rc -eq 0 ] && [ "$(wc -l < "$STUB/installs")" -eq 1 ]'
@@ -194,7 +207,7 @@ check "--done removes the review worktree" '[ $rc -eq 0 ] && [ ! -e "$WT/mr-11" 
 check "--done removes the work folder too" '[ ! -e .work/mr-11 ]'
 check "--done says what it removed" 'grep -q "Removed the review worktree of !11" "$T/out.txt" && grep -q "Removed .work/mr-11" "$T/out.txt"'
 mr 7 closed; review 7 --done
-check "--done never touches the main checkout's node_modules (the worktree linked to it)" '[ $rc -eq 0 ] && [ "$(cat node_modules/dep/index.js)" = main ]'
+check "--done never touches the main checkout's node_modules or vendor (the worktree linked to them)" '[ $rc -eq 0 ] && [ "$(cat node_modules/dep/index.js)" = main ] && [ "$(cat vendor/pkg/src.php)" = main ] && [ -f vendor/composer/root.sh ] && [ -f vendor/bin/root ] && [ -f vendor/autoload.php ]'
 review 11 --done
 check "--done again: no such task any more, exit 1" '[ $rc -eq 1 ] && grep -q "No task mr-11" "$T/out.txt"'
 review 7 --keep
