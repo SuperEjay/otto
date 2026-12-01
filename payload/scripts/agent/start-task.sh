@@ -36,8 +36,37 @@ esac
 DIR="$(task_dir "$TASK")"
 MR_TITLE=""; MR_DESC=""   # for --mr: the MR's title and description
 
+# A task that starts dirty would commit your changes along with its own, and the
+# ship gate won't record VERIFIED over uncommitted changes (#161). So refuse,
+# naming each tracked file and how to set it aside.
+shell_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "You have uncommitted changes. Commit or stash them first." >&2
+  lines=""; paths=""; gitignore=""; whole=""
+  while IFS= read -r -d '' entry; do
+    xy="${entry:0:2}"; path="${entry:3}"
+    case "$xy" in R*|C*) IFS= read -r -d '' _ ;; esac   # -z: a rename's old path follows
+    # git stash push -- <path> refuses a path that left the index (a staged
+    # delete, a rename's old path): then stash all of them, which is the same set.
+    case "$xy" in D*|R*) whole=1 ;; esac
+    case "$xy" in
+      ?' ') how=staged ;;
+      ' '?) how=modified ;;
+      *)    how="staged+modified" ;;
+    esac
+    lines="$lines$(printf '  %-16s %s' "$how" "$path")"$'\n'
+    paths="$paths $(shell_quote "$path")"
+    [ "$path" = .gitignore ] && gitignore=1
+  done < <(git status --porcelain -z --untracked-files=no)
+  {
+    echo "You have uncommitted changes to tracked files:"
+    printf '%s' "$lines"
+    echo "A task would commit them along with its own work. Set them aside first:"
+    if [ -n "$whole" ]; then echo "  git stash push"; else echo "  git stash push --$paths"; fi
+    echo "and run \`git stash pop\` once you're back on your own branch."
+    if [ -n "$gitignore" ]; then
+      echo ".gitignore is one of them: commit it on its own (for example on $BASE_BRANCH, through your usual MR) before starting tasks."
+    fi
+  } >&2
   exit 1
 fi
 

@@ -29,6 +29,7 @@ check "manifest written" '[ -f .github/agent-pipeline.manifest ]'
 check "team rules kept" 'grep -q "TypeScript strict" .github/copilot-instructions.md'
 check "pipeline rules appended once" '[ "$(grep -c "BEGIN agent-pipeline" .github/copilot-instructions.md)" -eq 1 ]'
 check "gitignore kept + block added" 'grep -q node_modules .gitignore && grep -q "^.work/$" .gitignore'
+check "the block was added: warns to commit .gitignore before the first /start-task (#161 AC-3)" 'grep -q "^  ! \.gitignore changed: commit it before your first /start-task" "$T/out.txt"'
 check ".agent.env created" '[ -f .agent.env ]'
 check "guard smoke test passed" 'grep -q "hook guard works" "$T/out.txt"'
 check "the installer ends by running doctor.sh" 'grep -q "^Checking the setup (scripts/agent/doctor.sh)" "$T/out.txt" && grep -qE "^(PASS|WARN|FAIL|INFO) " "$T/out.txt"'
@@ -133,6 +134,10 @@ check "--update installs nothing the section recommends (#131)" '[ ! -e vendor ]
 rm composer.json artisan
 check "rules block not duplicated" '[ "$(grep -c "BEGIN agent-pipeline" .github/copilot-instructions.md)" -eq 1 ]'
 check "gitignore block not duplicated" '[ "$(grep -c "BEGIN agent-pipeline" .gitignore)" -eq 1 ]'
+check "the block was already up to date: no .gitignore warning (#161 AC-3)" '! grep -q "\.gitignore changed" "$T/out.txt"'
+sed -i '/^\*\.new$/d' .gitignore   # an older block, without a line added since
+run --update
+check "an update that changes the block: the .gitignore warning (#161 AC-3)" 'grep -qx "\*\.new" .gitignore && grep -q "\.gitignore changed: commit it" "$T/out.txt"'
 
 # 4. user changes a file, then a new version changes the same file
 echo "# my tweak" >> .github/agents/planner.agent.md
@@ -223,6 +228,7 @@ PATH="$T/skillbin:$PATH" "$ROOT/install.sh" --yes --local --with-skills . > "$T/
 check "local: install exits 0" '[ $? -eq 0 ]'
 check "local: pipeline files installed" '[ -x scripts/agent/run-checks.sh ] && [ -f .github/agents/pipeline.agent.md ]'
 check "local: git status shows nothing, not even untracked files" '[ -z "$(git status --porcelain)" ]'
+check "local: no .gitignore warning (#161 AC-3)" '! grep -q "\.gitignore changed" "$T/out.txt"'
 check "local: copilot-instructions.md and .gitignore untouched" 'git diff --quiet HEAD -- .github/copilot-instructions.md .gitignore'
 check "local: the rules are in their own file, applied to every chat" 'head -n3 "$LOCAL_RULES" | grep -q "^applyTo: \"\*\*\"" && grep -q "Delivery pipeline" "$LOCAL_RULES"'
 check "local: the ignores are in .git/info/exclude, once" '[ "$(grep -c "BEGIN agent-pipeline" "$EXCLUDE")" -eq 1 ] && grep -qx "/scripts/agent/run-checks.sh" "$EXCLUDE" && grep -qx ".work/" "$EXCLUDE"'

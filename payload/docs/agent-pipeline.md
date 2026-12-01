@@ -111,6 +111,8 @@ admin policy that blocks MCP servers doesn't affect any of this.
    `install.sh --update`; remove with `install.sh --uninstall`. The rules and
    ignores sit between `BEGIN/END agent-pipeline` markers, and `--update`
    replaces everything between them: put your own lines outside the markers.
+   When it changed `.gitignore`, it warns: commit that before your first
+   `/start-task`, which refuses a tree with uncommitted changes.
 2. **Commit the pipeline files** so your teammates get the same agents and hooks.
    Or, to keep the pipeline to yourself, install with `install.sh --local`: see
    "Keep the pipeline out of git" in the README.
@@ -252,7 +254,10 @@ run, then goes on.
    model picker if your plan offers one.
 2. Run `/start-task 86c1abcde invoice-export`. The skill sets up the task, then
    hands over to the orchestrator. If a script fails (uncommitted changes, a
-   ClickUp error), you get its message and the run doesn't start.
+   ClickUp error), you get its message and the run doesn't start. For
+   uncommitted changes, the message lists each tracked file as staged or
+   modified and gives the `git stash push` line that sets them aside. A changed
+   `.gitignore` should be committed on its own, before you start tasks.
 3. The orchestrator runs each stage agent as a subagent and prints one
    `▶ <agent>: <result>` line per stage. `scripts/agent/next-stage.sh` decides
    what runs next and where to stop, from the files in `.work/<id>/`.
