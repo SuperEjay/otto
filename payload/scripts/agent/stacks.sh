@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # The test tooling table: per stack, how to detect it and, per check, the
 # command to use or the tool to recommend. Source this file; don't run it.
-# Usage: stack_tooling     (from the project root; prints one message per line)
+# Usage (from the project root):
+#   stack_scan      the table's answer for this project, as data (below)
+#   stack_tooling   one message per line, for people
+#   stack_seed      the values install.sh seeds a new .agent.env with
 #
-# doctor.sh prints these lines in its "test tooling" section, and install.sh
-# shows them through doctor.sh. It only recommends: it never writes .agent.env
-# and never installs anything (ADR 0005). A check that .agent.env sets to
+# doctor.sh prints stack_tooling's lines in its "test tooling" section, and
+# install.sh shows them through doctor.sh. A check that .agent.env sets to
 # something other than .agent.env.example's value (an empty value included)
-# shows that command and no recommendation.
+# shows that command and no recommendation. install.sh writes stack_seed's
+# values into .agent.env only when it creates the file, and never E2E_CMD
+# (ADR 0007, ADR 0005). Nothing here writes a file or installs anything.
 #
 # One row per line, fields split by "|":  stack | check | probe | tool | command | install
 #   check    detect, or install, lint, types, unit, integration, e2e, start, url.
@@ -129,48 +133,115 @@ _stack_set() {
   printf '%s' "$v"
 }
 
-stack_tooling() {
-  local stack="" name="" s c p t cmd inst
+# The checks, in the order they're printed and seeded.
+_STACK_CHECKS="install lint types unit integration e2e start url"
+
+# _stack_key <check>: the .agent.env key the check sets.
+_stack_key() {
+  case "$1" in
+    install) echo INSTALL_CMD ;; lint) echo LINT_CMD ;; types) echo TYPECHECK_CMD ;;
+    unit) echo UNIT_CMD ;; integration) echo INTEGRATION_CMD ;; e2e) echo E2E_CMD ;;
+    start) echo EVIDENCE_START_CMD ;; url) echo EVIDENCE_BASE_URL ;;
+  esac
+}
+
+# stack_scan: the table's answer for this project, one "|"-split line each.
+# It doesn't look at .agent.env. Prints nothing for an unknown stack, else:
+#   stack|<id>|<name>                           first
+#   <check>|rec|<tool>|<command>|<install>      each recommendation row above the
+#                                               row used (all of them when none holds)
+#   <check>|used|<tool>|<command>|              the first row whose probe holds
+# with {pm} already replaced.
+stack_scan() {
+  local stack="" s c p t cmd inst pm="" check
   while IFS='|' read -r s c p t cmd inst; do
-    [ "$c" = detect ] && _stack_holds "$p" && { stack="$s"; name="$t"; break; }
+    [ "$c" = detect ] && _stack_holds "$p" && { stack="$s"; echo "stack|$s|$t"; break; }
   done <<EOF
 $STACKS_TABLE
 EOF
-  if [ -z "$stack" ]; then
-    echo "test tooling: unknown stack: set the commands in .agent.env by hand"
-    return 0
-  fi
-  echo "test tooling: $name. Paste the lines you want into .agent.env (nothing is written or installed for you)"
-  local check key set_v used_t used_cmd recs pm=""
+  [ -n "$stack" ] || return 0
   # {pm}: the tool of the stack's install row that holds.
   while IFS='|' read -r s c p t cmd inst; do
     [ "$s" = "$stack" ] && [ "$c" = install ] && [ "$p" != - ] && _stack_holds "$p" && { pm="$t"; break; }
   done <<EOF
 $STACKS_TABLE
 EOF
-  for check in install lint types unit integration e2e start url; do
-    case "$check" in
-      install) key=INSTALL_CMD ;; lint) key=LINT_CMD ;; types) key=TYPECHECK_CMD ;;
-      unit) key=UNIT_CMD ;; integration) key=INTEGRATION_CMD ;; e2e) key=E2E_CMD ;;
-      start) key=EVIDENCE_START_CMD ;; url) key=EVIDENCE_BASE_URL ;;
-    esac
-    if set_v="$(_stack_set "$key")"; then
-      echo "  $key is set in .agent.env: ${set_v:-(empty, so $check is skipped)}"
-      continue
-    fi
-    # Scan the check's rows: the first that holds is used; recommendations above it are kept.
-    used_t=""; used_cmd=""; recs=""
+  for check in $_STACK_CHECKS; do
     while IFS='|' read -r s c p t cmd inst; do
       [ "$s" = "$stack" ] && [ "$c" = "$check" ] || continue
       cmd="${cmd//\{pm\}/$pm}"
-      if [ "$p" = - ]; then recs="$recs$t|$cmd|$inst
-"
-      elif _stack_holds "$p"; then used_t="$t"; used_cmd="$cmd"; break
+      if [ "$p" = - ]; then echo "$check|rec|$t|$cmd|$inst"
+      elif _stack_holds "$p"; then echo "$check|used|$t|$cmd|"; break
       fi
     done <<EOF
 $STACKS_TABLE
 EOF
+  done
+}
+
+stack_tooling() {
+  local scan kind stack name check key set_v c t cmd inst used_t used_cmd recs
+  scan="$(stack_scan)"
+  IFS='|' read -r kind stack name <<EOF
+$scan
+EOF
+  if [ "$kind" != stack ]; then
+    echo "test tooling: unknown stack: set the commands in .agent.env by hand"
+    return 0
+  fi
+  echo "test tooling: $name. Paste the lines you want into .agent.env (nothing is written or installed for you)"
+  for check in $_STACK_CHECKS; do
+    key="$(_stack_key "$check")"
+    if set_v="$(_stack_set "$key")"; then
+      echo "  $key is set in .agent.env: ${set_v:-(empty, so $check is skipped)}"
+      continue
+    fi
+    used_t=""; used_cmd=""; recs=""
+    while IFS='|' read -r c kind t cmd inst; do
+      [ "$c" = "$check" ] || continue
+      case "$kind" in
+        rec) recs="$recs$t|$cmd|$inst
+" ;;
+        used) used_t="$t"; used_cmd="$cmd" ;;
+      esac
+    done <<EOF
+$scan
+EOF
     _stack_print "$check" "$key" "$used_t" "$used_cmd" "$recs"
+  done
+}
+
+# stack_seed: what install.sh writes into a .agent.env it creates (ADR 0007).
+# Prints "stack|<name>" (the stack's short name, or "unknown stack"), then one
+# KEY|value|comment line per check but e2e, which is never written (ADR 0005):
+#   the command of the row used           KEY|<command>|
+#   else the first recommendation         KEY||not detected: recommended <tool> (<install>), then set this
+#   else                                  KEY||not detected: set this by hand
+# A row used with no command (e.g. PHPUnit without a Feature suite) counts as
+# nothing to run: set by hand. A recommended tool's command is never written.
+stack_seed() {
+  local scan kind stack name check c t cmd inst used used_cmd rec
+  scan="$(stack_scan)"
+  IFS='|' read -r kind stack name <<EOF
+$scan
+EOF
+  if [ "$kind" = stack ]; then echo "stack|${name%% (*}"; else echo "stack|unknown stack"; fi
+  for check in $_STACK_CHECKS; do
+    [ "$check" = e2e ] && continue
+    used=false; used_cmd=""; rec=""
+    while IFS='|' read -r c kind t cmd inst; do
+      [ "$c" = "$check" ] || continue
+      case "$kind" in
+        rec) [ -n "$rec" ] || rec="$t ($inst)" ;;
+        used) used=true; used_cmd="$cmd" ;;
+      esac
+    done <<EOF
+$scan
+EOF
+    if [ -n "$used_cmd" ]; then echo "$(_stack_key "$check")|$used_cmd|"
+    elif ! $used && [ -n "$rec" ]; then echo "$(_stack_key "$check")||not detected: recommended $rec, then set this"
+    else echo "$(_stack_key "$check")||not detected: set this by hand"
+    fi
   done
 }
 

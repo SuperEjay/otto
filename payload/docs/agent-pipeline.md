@@ -118,8 +118,12 @@ admin policy that blocks MCP servers doesn't affect any of this.
    and writes the new version next to each as `<file>.new`; until you merge it,
    you miss its improvements, and an auto run won't start with an old agent
    file. Put project-specific settings in `.agent.env` instead.
-4. **Configure:** open `.agent.env` (the installer created it) and set your real lint,
-   typecheck, unit, integration and e2e commands. Leave a command empty to skip it.
+4. **Configure:** open `.agent.env` and check it. The installer created it from
+   `.agent.env.example` with `BASE_BRANCH` and your stack's commands detected
+   (below). A command it couldn't detect is empty under a `# not detected`
+   comment that names the tool to install, if any: set it, or leave it empty to
+   skip that check. It does this only when it creates the file: an existing
+   `.agent.env` is never changed (ADR 0007).
    e2e defaults to Playwright only when `package.json` has `@playwright/test`;
    without it, e2e is skipped (`SKIP` in `run-checks.sh`) and the verifier lists
    it under Gaps, so nothing blocks the push (ADR 0005). Set `E2E_CMD` to use
@@ -127,10 +131,10 @@ admin policy that blocks MCP servers doesn't affect any of this.
    - **Which base branch:** `doctor.sh` (and the installer's output) prints
      `BASE_BRANCH="<branch>"`, origin's default branch: `origin/HEAD` if your
      clone has it, else `git ls-remote --symref origin HEAD`, else `main` (no
-     origin, or offline). Paste it into `.agent.env`, or set another branch if
-     your MRs target one (`develop`, say). Doctor warns (WARN, not FAIL) when
-     the `BASE_BRANCH` you set isn't on origin, and names origin's default
-     branch when that differs. Nothing is written for you.
+     origin, or offline). A new `.agent.env` gets it from the installer; in an
+     existing one, paste it, or set another branch if your MRs target one
+     (`develop`, say). Doctor warns (WARN, not FAIL) when the `BASE_BRANCH` you
+     set isn't on origin, and names origin's default branch when that differs.
    - **Which commands:** `doctor.sh` (step 8, and the end of the installer's
      output) prints a "test tooling" section for your project's stack: an
      `.agent.env` line per check (evidence's `EVIDENCE_START_CMD` and
@@ -152,10 +156,12 @@ admin policy that blocks MCP servers doesn't affect any of this.
        `http://127.0.0.1:8000`, after `npm run build` when there's a `build`
        script.
 
-     It only advises:
-     it never writes `.agent.env` or installs anything. A check whose
-     `.agent.env` line differs from `.agent.env.example` shows your command
-     instead. Another stack gets "set the commands in `.agent.env` by hand".
+     The installer writes these lines into a new `.agent.env`, never a
+     recommended tool's command (that check is left empty), and never
+     `E2E_CMD`. Doctor itself never writes `.agent.env` or installs anything. A
+     check whose `.agent.env` line differs from `.agent.env.example` shows your
+     command instead. Another stack gets "set the commands in `.agent.env` by
+     hand", and its new `.agent.env` has those commands empty.
    - A Pest browser-test `E2E_CMD` is yours to set: only Playwright is found by
      itself, because Pest has no documented way to run only its browser tests.
      Without Playwright specs, evidence falls back to text (ADR 0005).

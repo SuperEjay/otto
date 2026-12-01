@@ -220,10 +220,12 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
    `scripts/agent/doctor.sh` again after setup, until it shows no FAIL.
 4. Configure the pipeline, following steps 4 to 10 of the guide's
    [Setup](payload/docs/agent-pipeline.md#setup-about-15-minutes):
-   - your test commands in `.agent.env` (the installer created it). The
-     installer's "test tooling" lines give them for a Node or Laravel project,
-     and name the test tools to install where one is missing: copy the ones you
-     want. Nothing is written or installed for you.
+   - check `.agent.env`. The installer created it with `BASE_BRANCH` (origin's
+     default branch) and the commands it detected for a Node or Laravel
+     project. A command it couldn't find is empty, so that check is skipped,
+     under a `# not detected` comment naming the tool to install, if any. Set
+     those yourself. It installs nothing, and never writes an existing
+     `.agent.env` (ADR 0007).
    - `export CLICKUP_API_TOKEN="pk_..."` in your shell profile (`~/.zshrc` on
      macOS, `~/.bashrc` on Linux, WSL and Git Bash), never in the repo
    - `CLICKUP_TEAM_ID` and `DUO_USERNAMES` in `.agent.env`
@@ -312,7 +314,7 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
    `handoffs:` block from any agent file you merge, stop calling `load_state` or
    `set_state` in scripts you changed, and use WSL on Windows.
 6. If the output lists settings your `.agent.env` doesn't set, copy the ones you
-   want from `.agent.env.example`. The installer never writes `.agent.env`.
+   want from `.agent.env.example`. An update never changes your `.agent.env`.
 7. Check the `doctor.sh` lines at the end of the output: fix any FAIL, then run
    `scripts/agent/doctor.sh` until there's none. Commit the updated pipeline
    files (the same `git add` as in First-time install), and fully quit and
