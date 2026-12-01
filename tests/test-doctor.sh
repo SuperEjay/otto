@@ -286,6 +286,10 @@ rm -rf composer.json artisan package.json package-lock.json
 # AC-7: the stacks live in one table in stacks.sh, which says how to add one.
 check "doctor.sh names no stack's tools: they're all in stacks.sh" '! grep -qiE "composer|artisan|pest|phpunit|pint|larastan" "$ROOT/payload/scripts/agent/doctor.sh"'
 check "stacks.sh says how to add a stack" 'grep -q "^# To add a stack" "$ROOT/payload/scripts/agent/stacks.sh"'
+# doctor.sh runs under set -u, where bash before 4.4 calls an empty "${arr[@]}"
+# unbound. An empty probe holds, and the array is expanded the 3.2-safe way.
+check "stacks.sh: an empty probe holds under set -u" 'bash -uc "source \"$ROOT/payload/scripts/agent/stacks.sh\"; _stack_holds \"\" && _stack_holds \"  \""'
+check "stacks.sh: arrays expand the bash 3.2-safe way under set -u" '! grep -qE "in \"\\\$\{[a-z]+\[@\]\}\"" "$ROOT/payload/scripts/agent/stacks.sh"'
 
 # ---------- it's a pipeline script ----------
 check "installed as a pipeline file, executable in git" '[ "$(git -C "$ROOT" ls-files -s payload/scripts/agent/doctor.sh | cut -d" " -f1)" = 100755 ]'

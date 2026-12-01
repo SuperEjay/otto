@@ -91,7 +91,7 @@ node|url|always|default|http://localhost:3000|
 _stack_holds() {
   local c conds f found
   read -r -a conds <<<"$1"   # split on spaces without globbing
-  for c in "${conds[@]}"; do
+  for c in ${conds[@]+"${conds[@]}"}; do   # bash 3.2-safe when empty, under set -u
     case "$c" in
       always) ;;
       file:*) [ -e "${c#file:}" ] || return 1 ;;
