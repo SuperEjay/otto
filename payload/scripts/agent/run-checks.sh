@@ -10,7 +10,8 @@
 # again on the merge-base with origin/$BASE_BRANCH in a temporary worktree
 # (baseline-lib.sh, ADR 0008). When every failing test also fails there, and
 # the branch didn't change its file, the run counts as passed and prints one
-# PRE-EXISTING line per test. Exit 0 then.
+# PRE-EXISTING line per test. Exit 0 then. A failure the user waived at HEAD
+# with waive-failure.sh (#163) prints WAIVED and passes too.
 #
 # The full output of each check goes to .work/<task-id>/logs/<check>.log.
 # Only one line per check plus the failing lines is printed, so an agent's
@@ -86,12 +87,13 @@ for c in lint types unit integration e2e; do case "$ran" in *" $c "*) ;; *) full
 if $REVIEW; then echo "CHECKED $(git -C "$CHECK_DIR" rev-parse HEAD)"
 elif $full; then
   # Only test checks failed: run them again on the base branch. When every
-  # failure is pre-existing there, the run counts as passed (ADR 0008).
-  pre=0
+  # failure is pre-existing there or waived by the user, the run counts as
+  # passed (ADR 0008, #163).
+  pre=0; waived=0
   if [ "$overall" -eq 1 ] && ! $other_failed && [ -n "$failed_tests" ]; then
     # shellcheck disable=SC2086
-    if baseline_check "$TASK" $failed_tests; then overall=0; pre="$BASELINE_PREEXISTING"; fi
+    if baseline_check "$TASK" $failed_tests; then overall=0; pre="$BASELINE_PREEXISTING"; waived="$BASELINE_WAIVED"; fi
   fi
-  gate_record_run "$TASK" "$overall" "$pre"
+  gate_record_run "$TASK" "$overall" "$pre" "$waived"
 fi
 exit "$overall"

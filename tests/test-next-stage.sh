@@ -322,8 +322,8 @@ echo '{"devDependencies":{"@playwright/test":"^1.50.0"}}' > package.json; next T
 check "gaps with Playwright: no gap-checker line" '[[ "$out" == *"2 gap(s)"* ]] && [[ "$out" != *"gap-checker"* ]]'
 rm package.json
 cp "$T/verification.keep" $W/verification.md
-printf '## Gaps\n- pre-existing: tests/a.test.js > A old (also fails on main at abc1234)\n- pre-existing: tests/b.test.js > B old (also fails on main at abc1234)\n- e2e skipped: no @playwright/test in package.json\n' >> $W/verification.md; next T1
-check "pre-existing failures are gaps the pre-ship stop counts (#162)" '[[ "$out" == "stop pre-ship "*"verification.md lists 3 gap(s)"* ]]'
+printf '## Gaps\n- pre-existing: tests/a.test.js > A old (also fails on main at abc1234)\n- pre-existing: tests/b.test.js > B old (also fails on main at abc1234)\n- waived: unit: tests/c.test.js > C: needs the SMTP sandbox\n- e2e skipped: no @playwright/test in package.json\n' >> $W/verification.md; next T1
+check "pre-existing and waived failures are gaps the pre-ship stop counts (#162, #163)" '[[ "$out" == "stop pre-ship "*"verification.md lists 4 gap(s)"* ]]'
 cp "$T/verification.keep" $W/verification.md; next T1
 next T1 approve
 check "approve refuses until the evidence is approved" '[ $rc -eq 1 ] && grep -q "approve-evidence.sh" "$T/out.txt"'

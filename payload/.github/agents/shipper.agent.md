@@ -39,9 +39,12 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 Steps a reviewer can follow by hand.
 
 ## Pre-existing failures
-Only when verification.md's `## Gaps` has `- pre-existing:` lines: "These tests
-already fail on <BASE_BRANCH> and aren't changed by this MR:", then one line
-each, as written there. Leave the section out when there are none.
+Only when verification.md's `## Gaps` has `- pre-existing:` or `- waived:`
+lines. For `- pre-existing:` lines: "These tests already fail on <BASE_BRANCH>
+and aren't changed by this MR:", then one line each, as written there. For
+`- waived:` lines: "These failures were waived by hand, with the reason:", then
+one line each, with its reason, as written there. Leave the section out when
+there are none.
 
 ## Code review
 From code-review.md: "Pre-merge review: <x> findings fixed." Don't mention

@@ -5,12 +5,13 @@
 #   gate_require <task> push      the task's branch is checked out and HEAD is
 #                                 the verified commit (pushes, MR updates)
 #   gate_require <task> new-mr    push, plus evidence approved at HEAD
-#   gate_record_run <task> <0|1> [n]
+#   gate_record_run <task> <0|1> [n] [w]
 #                                 a full run-checks.sh run finished with this
 #                                 exit status: record HEAD as the verified commit
 #                                 (passed on a clean tree) or clear it. n: how
 #                                 many failing tests it let through because they
-#                                 already fail on the base branch (ADR 0008)
+#                                 already fail on the base branch (ADR 0008);
+#                                 w: how many the user waived (#163)
 #   gate_verified <task>          the verified commit, or nothing when there is
 #                                 none. The router asks this; only this file
 #                                 knows where the commit is kept.
@@ -54,8 +55,10 @@ gate_record_run() {
     rm -f "$marker"
     echo "NOTE  all checks passed, but there are uncommitted changes, so this isn't recorded as verified. Commit, then run all again."
   else
-    local pre="${3:-0}" note=""
-    case "$pre" in 0|'') ;; 1) note=" (1 pre-existing failure, see verification.md)" ;; *) note=" ($pre pre-existing failures, see verification.md)" ;; esac
+    local pre="${3:-0}" waived="${4:-0}" note=""
+    case "$pre" in 0|'') ;; 1) note="1 pre-existing failure" ;; *) note="$pre pre-existing failures" ;; esac
+    case "$waived" in 0|'') ;; *) note="${note:+$note, }$waived waived" ;; esac
+    [ -z "$note" ] || note=" ($note, see verification.md)"
     git -C "$REPO_ROOT" rev-parse HEAD > "$marker"
     echo "VERIFIED $(git -C "$REPO_ROOT" rev-parse --short HEAD)$note: the only commit create-mr.sh and push-branch.sh will push."
   fi

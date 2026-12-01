@@ -92,8 +92,28 @@ Then it compares failing test names (Jest, Vitest, PHPUnit and Pest output):
   them at the pre-ship stop, and the MR description lists them too.
 - A new failure, or one in a test file this branch changed, blocks as before.
 - When it can't compare (no test names in the output, no `origin/<BASE_BRANCH>`,
-  the install or the base run fails), everything blocks, and the message points
-  to the waiver, `scripts/agent/waive-failure.sh`, which only you can run.
+  the install or the base run fails), or a failure's file isn't in the output,
+  it blocks, and the message prints the exact waiver command to run.
+
+**Waiving a failure.** When you know a failure isn't this branch's doing but
+Otto can't prove it, waive it yourself, in your own terminal (agents are
+denied):
+
+```bash
+scripts/agent/waive-failure.sh <task-id> <check-or-test> "<reason>"
+```
+
+`<check-or-test>` is `unit`, `integration` or `e2e` for every failure in that
+check (the only choice when no test names could be read), or one test's label
+exactly as `run-checks.sh` printed it after `<check>: `, such as
+`"tests/Feature/MailTest.php > it sends"`. `lint` and `types` can't be waived.
+A reason is required. The waiver is for the current commit only: any new
+commit cancels it. Then run `run-checks.sh <id> all` again: each waived test
+prints `WAIVED … (<reason>)`, the base branch isn't run when everything is
+waived, and the run prints `VERIFIED <sha> (N waived, see verification.md)`.
+The verifier lists each one as `- waived: …` under `## Gaps`, and the MR's
+"Pre-existing failures" section lists it with your reason. Waivers are kept in
+`.work/<id>/waivers`.
 
 `lint` and `types` are never compared, and an MR review never runs this. The
 logs are `.work/<id>/logs/baseline.log` and `logs/baseline-<check>.log`.
@@ -594,7 +614,7 @@ instructions into enforcement:
 | Decision | What |
 |---|---|
 | **Ask you** | Anything that publishes: `create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, and `clickup.sh comment / status / attach`. In an MR review: each `post-review-thread.sh` (a finding posted on the MR) and each `reply-thread.sh mr-<iid>` reply. Cleaning up (`cleanup-task.sh`, `start-review.sh <iid> --done`), which deletes a task's branch, work folder or review worktree. VS Code shows a confirm prompt, which is your final go-ahead. |
-| **Deny** | Running `approve-evidence.sh`, or touching `evidence/APPROVED`, `evidence/UPLOADED` or `verified-head` |
+| **Deny** | Running `approve-evidence.sh` or `waive-failure.sh`, or touching `evidence/APPROVED`, `evidence/UPLOADED`, `verified-head` or `.work/<id>/waivers` |
 | **Deny** | Running `next-stage.sh` from a subagent, however it's spelled (quoted, through a variable or a glob, piped into a shell). Only the orchestrator runs the auto run's router, so a stage agent can't approve a stop itself. Reading it with `cat`, `grep` or `git diff` is fine. |
 | **Deny** | Changing `.work/<id>/state.env` (the task state), `.work/<id>/status.md` (the auto run's record, including stop approvals) or `.work/<id>/run.log` (the run log) through edit tools or the shell. Agents may read them; only the scripts write them. |
 | **Deny** | Sourcing the pipeline's scripts (`source scripts/agent/config.sh`, `. scripts/agent/ship-gate.sh`…). Their functions would record a verified commit, approve evidence or change the task state without the scripts' checks. Agents run the scripts instead. |

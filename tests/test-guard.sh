@@ -36,6 +36,12 @@ sh allow 'scripts/agent/clickup.sh get T-1'
 sh deny 'scripts/agent/approve-evidence.sh T-1'
 sh deny 'touch .work/T-1/evidence/APPROVED'
 
+# ---------- waivers (#163) ----------
+sh deny 'scripts/agent/waive-failure.sh T-1 unit "x"'
+sh deny 'bash scripts/agent/waive-failure.sh T-1 "tests/a.test.js > A" "flaky"'
+sh deny 'printf "x\\tunit\\tr\\n" >> .work/T-1/waivers'
+ed deny  create_file '.work/T-1/waivers'
+
 # ---------- secrets ----------
 sh deny 'echo $CLICKUP_API_TOKEN'
 sh deny 'printenv'
