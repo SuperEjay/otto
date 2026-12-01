@@ -35,6 +35,8 @@ check "the installer ends by running doctor.sh" 'grep -q "^Checking the setup (s
 check "a FAIL from doctor.sh doesn't fail the install, and says to run it again" 'grep -q "^FAIL " "$T/out.txt" && grep -q "run scripts/agent/doctor.sh again" "$T/out.txt"'
 check "the installer has no guard test of its own (doctor.sh does it)" '! grep -q "permissionDecision" "$ROOT/install.sh"'
 check "a fresh install shows doctor's test tooling section, and step 1 points at it (#131)" 'grep -q "^INFO  test tooling: unknown stack" "$T/out.txt" && grep -q "1\. Fill in \.agent\.env.*test tooling" "$T/out.txt"'
+check "a fresh install prints the detected BASE_BRANCH, and step 1 points at it (#156)" 'grep -q "^INFO  BASE_BRANCH=\"main\"   (origin" "$T/out.txt" && grep -q "1\. Fill in \.agent\.env.*BASE_BRANCH" "$T/out.txt"'
+check "the installer writes no BASE_BRANCH of its own: .agent.env is the example (#156)" 'cmp -s .agent.env "$ROOT/payload/.agent.env.example"'
 
 # 2. second install refused
 run; check "reinstall refused" 'grep -q "already installed" "$T/out.txt"'
