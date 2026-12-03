@@ -693,8 +693,8 @@ details out: it refuses to push or post them (`scripts/agent/leak-lib.sh`).
   code: config defaults and tests need them.
 - **Before a post**: the MR title and description (`create-mr.sh`), thread
   replies (`reply-thread.sh`), review threads (`post-review-thread.sh`),
-  ClickUp comments (`clickup.sh comment`) and uploaded text evidence
-  (`upload-evidence.sh`) are checked for workflow words and **environment
+  ClickUp comments (`clickup.sh comment`) and every attached text file
+  (`clickup.sh attach`, which `upload-evidence.sh` uses) are checked for workflow words and **environment
   details**: `localhost:`, `127.0.0.1`, `/home/`, `/Users/`, `/tmp/` and
   `pk_` tokens. Only what the agent wrote is checked: Otto's own
   `**[pipeline]**` and `**[pipeline review] CR-n …**` prefixes are added after
