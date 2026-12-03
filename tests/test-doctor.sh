@@ -368,6 +368,32 @@ git remote remove origin; cp .agent.env.example .agent.env
 check "base-branch.sh runs under set -u" 'bash -uc "cd \"$T/proj\"; source \"$BB\"; detect_base_branch" >/dev/null'
 check "base-branch.sh: installed as a pipeline file, executable in git" '[ "$(git -C "$ROOT" ls-files -s payload/scripts/agent/base-branch.sh | cut -d" " -f1)" = 100755 ]'
 
+# ---------- personal rules (#175, ADR 0009) ----------
+COPY=.github/instructions/personal.instructions.md
+doc
+check "personal rules: none configured: an INFO, no warning (AC-6)" 'line INFO "personal rules: none" && ! grep -qE "^(WARN|FAIL) +personal" "$T/out.txt"'
+mkdir -p "$T/sync"; echo "- mine" > "$T/sync/rules.md"
+doc OTTO_PERSONAL_RULES="$T/sync/rules.md"
+check "personal rules: shows the master from OTTO_PERSONAL_RULES (AC-6)" 'line PASS "personal rules: $T/sync/rules.md"'
+check "personal rules: doctor writes no copy" '[ ! -e "$COPY" ]'
+doc OTTO_PERSONAL_RULES="$T/offline/rules.md"
+check "personal rules: a master that's set but missing is a WARN with its path (AC-6)" 'line WARN "personal rules: .*$T/offline/rules.md"'
+printf 'OTTO_PERSONAL_RULES="%s"\n' "$T/sync/rules.md" >> .agent.env
+doc
+check "personal rules: OTTO_PERSONAL_RULES in .agent.env counts too" 'line PASS "personal rules: $T/sync/rules.md"'
+cp .agent.env.example .agent.env
+mkdir -p "$T/.config/otto"; echo "- fallback" > "$T/.config/otto/AGENTS.md"
+doc
+check "personal rules: shows the fallback ~/.config/otto/AGENTS.md (AC-6)" 'line PASS "personal rules: $T/.config/otto/AGENTS.md"'
+echo "- old hand copy" > AGENTS.md; echo "/AGENTS.md" >> .git/info/exclude
+doc
+check "personal rules: a git-excluded root AGENTS.md is a WARN naming the master (AC-6)" 'line WARN "AGENTS.md here is git-excluded: your personal rules now come from $T/.config/otto/AGENTS.md; delete AGENTS.md here once you.ve moved anything project-specific"'
+check "personal rules: doctor never changes AGENTS.md" '[ "$(cat AGENTS.md)" = "- old hand copy" ]'
+sed -i '/^\/AGENTS.md$/d' .git/info/exclude; git add AGENTS.md; git commit -qm "team AGENTS.md"
+doc
+check "personal rules: a tracked AGENTS.md is the team's: no warning" '! grep -q "AGENTS.md here" "$T/out.txt"'
+git rm -q AGENTS.md; git commit -qm "drop AGENTS.md"; rm -rf "$T/.config"
+
 # ---------- it's a pipeline script ----------
 check "installed as a pipeline file, executable in git" '[ "$(git -C "$ROOT" ls-files -s payload/scripts/agent/doctor.sh | cut -d" " -f1)" = 100755 ]'
 check "runs on bash 3.2: no bash 4 features" '! grep -nE "(declare|local) -A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)\}" "$ROOT/payload/scripts/agent/doctor.sh"'

@@ -230,6 +230,14 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
    - `export CLICKUP_API_TOKEN="pk_..."` in your shell profile (`~/.zshrc` on
      macOS, `~/.bashrc` on Linux, WSL and Git Bash), never in the repo
    - `CLICKUP_TEAM_ID` and `DUO_USERNAMES` in `.agent.env`
+   - optional: your personal agent rules in one master file, outside the
+     project: set `OTTO_PERSONAL_RULES` to its path (or use
+     `~/.config/otto/AGENTS.md`). Otto copies it, git-excluded, into
+     `.github/instructions/personal.instructions.md` on install, `--update`,
+     `/start-task` and `/review-mr`, and overwrites the copy each time, so you
+     edit only the master. It replaces a hand-copied, git-excluded
+     `AGENTS.md`. See
+     [Setup](payload/docs/agent-pipeline.md#setup-about-15-minutes), step 4
    - optional: Playwright and the evidence settings, for screenshots. Without
      Playwright in the project, e2e is skipped and listed as a gap; leave
      `E2E_CMD` out of `.agent.env` to get that default

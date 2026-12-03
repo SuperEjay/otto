@@ -211,6 +211,22 @@ admin policy that blocks MCP servers doesn't affect any of this.
      Without Playwright specs, evidence falls back to text (ADR 0005).
    - The stacks are one table in `scripts/agent/stacks.sh`; adding a stack is a
      row per check, described at the top of that file.
+   - **Your personal rules (optional, ADR 0009):** keep your own agent rules
+     (MR and ClickUp formats, workarounds, preferences) in one master file
+     outside the project, and set `OTTO_PERSONAL_RULES` to its path, in your
+     shell profile or `.agent.env`. A synced folder works:
+     `OTTO_PERSONAL_RULES="/mnt/c/Users/<you>/OneDrive/otto/AGENTS.md"`.
+     Without it, Otto uses `~/.config/otto/AGENTS.md` if that exists. The
+     installer, `--update`, `/start-task` and `/review-mr` copy it to
+     `.github/instructions/personal.instructions.md` (applied to every chat),
+     which is always in `.git/info/exclude`, never committed, and overwritten
+     each time: edit the master, not the copy. Your rules override the
+     pipeline's, except the guard hook and the approval gates. When the master
+     is set but missing (OneDrive offline, a typo), Otto warns with the path
+     and keeps the last copy. `--uninstall` removes the copy, never the master.
+     `doctor.sh` shows which master is in use, and warns when an old
+     git-excluded `AGENTS.md` is still at the project's root: move anything
+     project-specific out of it, then delete it yourself.
 5. **Install and log in to the CLIs:** `glab auth login` (point it at your GitLab
    host if it's self-managed), `jq` and `curl`. Optional: `pdftotext` (poppler)
    and `pandoc`, so PDF and Word attachments are also saved as text the agents
@@ -231,8 +247,8 @@ admin policy that blocks MCP servers doesn't affect any of this.
    on its comment, and put it in `DUO_USERNAMES`.
 8. **Check the setup:** run `scripts/agent/doctor.sh`. It checks the tools,
    your `glab` login, that `CLICKUP_API_TOKEN` is exported (and in no file),
-   settings `.agent.env` doesn't set, line endings, the hook guard and your VS
-   Code version, one line each, whether `BASE_BRANCH` is on origin, then
+   settings `.agent.env` doesn't set, which personal rules master is in use,
+   line endings, the hook guard and your VS Code version, one line each, whether `BASE_BRANCH` is on origin, then
    prints origin's default branch and the test tooling for your stack (step
    4), and changes nothing. Fix every FAIL. Run it again
    whenever something acts up, or when a teammate sets up.

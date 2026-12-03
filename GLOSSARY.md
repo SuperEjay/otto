@@ -99,3 +99,7 @@ _Avoid_: locked file, guarded path
 **Pipeline file**:
 A file the installer owns in the user's project, such as an agent, skill, hook or pipeline script; an update replaces it unless the user changed it. Many pipeline files are protected paths, but not all (the guide isn't), and not every protected path is a pipeline file (secrets, `.agent.env`).
 _Avoid_: managed file, installed file
+
+**Personal rules**:
+One person's own agent rules, kept in one master file (`OTTO_PERSONAL_RULES`, or `~/.config/otto/AGENTS.md`) and copied into each project as `.github/instructions/personal.instructions.md` on install, update, `/start-task` and `/review-mr`. The copy is always git-excluded and always overwritten, so only the master is edited (ADR 0009). They override the pipeline rules, except the guard hook and the approval gates.
+_Avoid_: personal AGENTS.md, personal instructions file

@@ -39,6 +39,10 @@ case "$CLICKUP_ID" in
 esac
 require git glab jq
 source "$(dirname "$0")/forge-lib.sh"
+# Your personal rules (ADR 0009), refreshed from the master in the main
+# checkout, where the review agents run. A missing master only warns.
+source "$(dirname "$0")/personal-rules-lib.sh"
+personal_rules_sync "$REPO_ROOT" > /dev/null
 
 MR_LINE="$(forge_mr "$IID")" || { echo "Could not read MR !$IID with glab (see above)." >&2; exit 1; }
 IFS=$'\037' read -r _ MR_STATE _ _ TARGET _ <<<"$MR_LINE"

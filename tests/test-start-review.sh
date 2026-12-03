@@ -75,6 +75,20 @@ check "the MR's details and commit messages are saved for the spec lookup" 'jq -
 check "the ClickUp id passed at the start is stored" '[ "$(st state_clickup_id mr-7)" = 86abc ]'
 check "it says where the worktree and work folder are" 'grep -q "$WT/mr-7" "$T/out.txt" && grep -q "Work folder: .work/mr-7" "$T/out.txt"'
 
+# ---------- personal rules (#175, ADR 0009): refreshed at every review start ----------
+COPY=.github/instructions/personal.instructions.md
+mkdir -p "$T/home" "$T/sync"; echo "- Review rule one." > "$T/sync/rules.md"
+HOME="$T/home" OTTO_PERSONAL_RULES="$T/sync/rules.md" $S/start-review.sh 7 86abc > "$T/out.txt" 2>&1; rc=$?
+check "personal rules: start-review copies the master into the main checkout (AC-2)" '[ $rc -eq 0 ] && grep -qxF "Copied from $T/sync/rules.md by Otto; edit the master, this file is overwritten." "$COPY" && grep -qx -- "- Review rule one." "$COPY"'
+check "personal rules: the copy is git-excluded (AC-3)" 'grep -qx "/$COPY" "$(git rev-parse --git-path info/exclude)" && git check-ignore -q "$COPY"'
+echo "- hand edit" >> "$COPY"
+HOME="$T/home" OTTO_PERSONAL_RULES="$T/sync/rules.md" $S/start-review.sh 7 86abc > "$T/out.txt" 2>&1; rc=$?
+check "personal rules: a hand edit is overwritten at the next review start (AC-2)" '[ $rc -eq 0 ] && ! grep -q "hand edit" "$COPY"'
+cp "$COPY" "$T/copy.kept"
+HOME="$T/home" OTTO_PERSONAL_RULES="$T/gone/rules.md" $S/start-review.sh 7 86abc > "$T/out.txt" 2>&1; rc=$?
+check "personal rules: a missing master warns with its path and keeps the copy (AC-4)" '[ $rc -eq 0 ] && grep -q "$T/gone/rules.md" "$T/out.txt" && cmp -s "$COPY" "$T/copy.kept"'
+rm -f "$COPY"
+
 # ---------- a second run: the author pushed again ----------
 mr_push 7 seven-again "$(cat "$T/head-7")"
 review 7
