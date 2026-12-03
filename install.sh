@@ -83,6 +83,17 @@ put_block() {
   fi
 }
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+# remove_empty_dirs: reads file paths on stdin, and removes each one's folder
+# and then its parents while they're empty, deepest first. A folder holding
+# anything else (your own files) stays, and so do the ones above it.
+remove_empty_dirs() {
+  local d
+  awk '{ p = $0; while (sub(/\/[^\/]*$/, "", p) && p != "" && p != ".") print p }' | sort -u |
+    awk -F/ '{ print NF "\t" $0 }' | sort -rn | cut -f2- |
+    while IFS= read -r d; do
+      [ -d "$d" ] && [ -z "$(ls -A "$d")" ] && rmdir "$d" 2>/dev/null || true
+    done
+}
 
 # ---------- find this script's clone, if any ----------
 # Before the cd below: a relative BASH_SOURCE (./install.sh) only resolves from the starting directory.
@@ -103,9 +114,11 @@ if [ "$MODE" = uninstall ]; then
   [ -f "$MANIFEST" ] || die "No pipeline install found here ($MANIFEST is missing)."
   say "Removing the agent pipeline from $TARGET"
   confirm "Remove all pipeline files listed in $MANIFEST?" || die "Cancelled."
+  removed="$(mktemp)"
   while IFS=$'\t' read -r _hash path; do
     case "$_hash" in "#"*|"") continue ;; esac
     rm -f "$path" "$path.new" && ok "removed $path"
+    printf '%s\n' "$path" >> "$removed"
   done < "$MANIFEST"
   rm -f "$MANIFEST"
   [ -f "$LOCAL_RULES" ] && rm -f "$LOCAL_RULES" && ok "removed $LOCAL_RULES"
@@ -128,7 +141,10 @@ if [ "$MODE" = uninstall ]; then
     remove_block .gitignore "$GI_BEGIN" "$GI_END"
     ok "removed the pipeline block from .gitignore"
   fi
-  find .github/agents .github/instructions .github/prompts .github/skills/start-task .github/skills/fetch-review .github/skills/review-mr .github/skills/cleanup .github/skills .github/hooks scripts/agent/hooks scripts/agent docs -type d -empty -delete 2>/dev/null || true
+  # The folders the pipeline's files were in, and the ones the rules and the
+  # manifest were in, once empty (#189).
+  printf '%s\n' "$MANIFEST" "$LOCAL_RULES" "$PERSONAL_COPY" .github/copilot-instructions.md >> "$removed"
+  remove_empty_dirs < "$removed"; rm -f "$removed"
   say ""
   say "Done. Kept: .agent.env (your settings) and .work/ (task folders). Delete them yourself if you no longer need them."
   exit 0
@@ -233,15 +249,16 @@ while IFS= read -r rel; do
 done < <(cd "$PAYLOAD" && find . -type f ! -name '.DS_Store' | sed 's#^\./##' | sort)
 
 # Files dropped in this version: remove them if you never changed them.
+# Their folders go too once empty (#189).
+dropped="$(mktemp)"
 while IFS=$'\t' read -r h p; do
   [ -z "$p" ] && continue
   awk -F'\t' -v p="$p" '$2 == p { found=1 } END { exit !found }' "$NEW_MANIFEST" && continue
+  printf '%s\n' "$p" >> "$dropped"
   if [ -f "$p" ] && [ "$(sha256 "$p")" = "$h" ]; then rm -f "$p"; ok "removed $p (no longer part of the pipeline)"; fi
 done < "$OLD_MANIFEST"
 rm -f "$OLD_MANIFEST"
-for d in .github/prompts .github/skills/start-task .github/skills/fetch-review .github/skills/review-mr .github/skills/cleanup; do
-  [ -d "$d" ] && [ -z "$(ls -A "$d")" ] && rmdir "$d" 2>/dev/null || true
-done
+remove_empty_dirs < "$dropped"; rm -f "$dropped"
 mkdir -p "$(dirname "$MANIFEST")"; mv "$NEW_MANIFEST" "$MANIFEST"
 msg="pipeline files: $written written, $unchanged unchanged"; [ "$skipped" -gt 0 ] && msg="$msg, $skipped kept as you changed them"; ok "$msg"
 
