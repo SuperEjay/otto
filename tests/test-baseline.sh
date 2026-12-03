@@ -70,6 +70,65 @@ printf '/app/tests/c.test.js\tabs\n' > "$T/branch"; printf '/app/tests/c.test.js
 baseline_compare "$T/branch" "$T/base" "$T/changed" > "$T/out.txt" 2>&1
 check "compare: an absolute file that ends in a changed path counts as touched" 'grep -qx "touched${TAB}/app/tests/c.test.js${TAB}abs" "$T/out.txt"'
 
+# ---------- the triage: the user's waivers, on fixture files (#193) ----------
+# A waivers file as waivers_at_head writes it: "<key><TAB><reason>".
+mkdir -p "$T/logs"
+printf 'unit\twhole suite broken\nintegration-x\tunused\ntests/b.test.js > B new\tknown\ntests/q.test.js > it'"'"'s \\Weird\\ "x"\tquotes\nNo file here\tno file in the output\n' > "$T/waivers"
+printf ' FAIL  /app/tests/x.test.js > X one\n FAIL  /app/tests/y.test.js > Y two\n' > "$T/logs/unit.log"
+printf ' FAIL  tests/c.test.js > C new\n FAIL  tests/b.test.js > B new\n FAIL  tests/q.test.js > it'"'"'s \\Weird\\ "x"\n' > "$T/logs/integration.log"
+printf '1 test failed\n' > "$T/logs/e2e.log"
+triage() { baseline_triage "$T/waivers" "$T/logs" /app "$T/plan" "$@" > "$T/out.txt" 2>&1; trc=$?; }
+triage unit integration e2e
+check "triage: a whole-check waiver lists each of its tests" \
+  '[ $trc -eq 0 ] && [ "$(sed -n 1,2p "$T/out.txt")" = "$(printf "WAIVED        unit: tests/x.test.js > X one (whole suite broken)\nWAIVED        unit: tests/y.test.js > Y two (whole suite broken)")" ]'
+check "triage: a single test waived by its label, quotes and backslashes too" \
+  '[ "$(sed -n 3,4p "$T/out.txt")" = "$(printf "%s\n" "WAIVED        integration: tests/b.test.js > B new (known)" "WAIVED        integration: tests/q.test.js > it'"'"'s \\Weird\\ \"x\" (quotes)")" ] && [ "$(wc -l < "$T/out.txt")" -eq 4 ]'
+check "triage: the plan has what's left to compare and the checks with no test names, in check order" \
+  '[ "$(cat "$T/plan")" = "$(printf "compare\tintegration\ttests/c.test.js\tC new\nnonames\te2e")" ]'
+printf '1 test failed\n' > "$T/logs/unit.log"
+triage unit
+check "triage: a whole-check waiver with no test names" \
+  '[ "$(cat "$T/out.txt")" = "WAIVED        unit: (the whole check) (whole suite broken)" ] && [ ! -s "$T/plan" ]'
+printf 'There was 1 failure:\n\n1) No file here\nFailed.\n\nFAILURES!\n' > "$T/logs/integration.log"
+triage integration
+check "triage: a test with no file is waived by its name" \
+  '[ "$(cat "$T/out.txt")" = "WAIVED        integration: No file here (no file in the output)" ] && [ ! -s "$T/plan" ]'
+rm -f "$T/logs/integration.log"
+triage integration
+check "triage: a missing log has no test names" '[ ! -s "$T/out.txt" ] && [ "$(cat "$T/plan")" = "nonames${TAB}integration" ]'
+
+# ---------- the verdict, on fixture files (#193) ----------
+cmd_line() { printf '  scripts/agent/waive-failure.sh T1 %s "<reason>"' "$1"; }
+verdict() { baseline_verdict "$@" > "$T/out.txt" 2>&1; vrc=$?; }
+printf 'compare\tunit\ttests/a.test.js\tA old\nnonames\te2e\ncompare\tunit\ttests/b.test.js\tB new\ncompare\tintegration\ttests/c.test.js\tC\n' > "$T/plan"
+verdict T1 main "$T/plan" --why "the reason"
+check "verdict --why: can't compare, blocks, a command for each check with no names first, then each compared check" \
+  '[ $vrc -eq 1 ] && [ "$(cat "$T/out.txt")" = "$(printf "%s\n" "BASELINE  can'"'"'t compare with main: the reason. These failures block as usual. $BASELINE_WAIVER" "$(cmd_line e2e)" "$(cmd_line unit)" "$(cmd_line integration)")" ]'
+
+printf 'compare\tunit\t\tno file\ncompare\tunit\ta.test.js\told\ncompare\tunit\tb.test.js\tnew one\ncompare\tunit\tc.test.js\ttouched\n' > "$T/plan"
+printf 'unit\ta.test.js\told\nunit\tc.test.js\ttouched\nunit\td.test.js\tfixed on the branch\n' > "$T/basefail"
+printf 'src/c.ts\ntests/c.test.js\n' > "$T/changed"
+verdict T1 main "$T/plan" abc1234 "$T/basefail" "$T/changed"
+check "verdict: unknown, pre-existing, new and touched lines, and the command for the unknown one; blocks" \
+  '[ $vrc -eq 1 ] && [ "$(cat "$T/out.txt")" = "$(printf "%s\n" "UNKNOWN       unit: no file (the output doesn'"'"'t say its file, so it can'"'"'t be compared)" "PRE-EXISTING  unit: a.test.js > old (also fails on main at abc1234)" "NEW           unit: b.test.js > new one (doesn'"'"'t fail on main)" "TOUCHED       unit: c.test.js > touched (its file changed on this branch)" "BASELINE  can'"'"'t compare every failure with main. $BASELINE_WAIVER" "$(cmd_line "'"'"'no file'"'"'")")" ]'
+
+printf 'compare\tunit\ta.test.js\told\ncompare\tintegration\ti.test.js\tI old\n' > "$T/plan"
+printf 'unit\ta.test.js\told\nintegration\ti.test.js\tI old\n' > "$T/basefail"
+: > "$T/changed"
+verdict T1 main "$T/plan" abc1234 "$T/basefail" "$T/changed"
+check "verdict: every failure pre-existing, in two checks: passes, no waive command" \
+  '[ $vrc -eq 0 ] && [ "$(cat "$T/out.txt")" = "$(printf "%s\n" "PRE-EXISTING  unit: a.test.js > old (also fails on main at abc1234)" "PRE-EXISTING  integration: i.test.js > I old (also fails on main at abc1234)")" ]'
+printf 'compare\tunit\tb.test.js\tnew one\n' > "$T/plan"
+verdict T1 main "$T/plan" abc1234 "$T/basefail" "$T/changed"
+check "verdict: a NEW failure blocks, and its message doesn't suggest waiving it" \
+  '[ $vrc -eq 1 ] && [ "$(cat "$T/out.txt")" = "NEW           unit: b.test.js > new one (doesn'"'"'t fail on main)" ]'
+printf 'compare\tintegration\ti.test.js\tI old\n' > "$T/plan"
+verdict T1 main "$T/plan" abc1234 "$T/basefail" "$T/changed"
+check "verdict: a base failure in another check doesn't count" '[ $vrc -eq 0 ] && grep -q "^PRE-EXISTING  integration: i.test.js > I old" "$T/out.txt"'
+printf 'unit\ti.test.js\tI old\n' > "$T/basefail"
+verdict T1 main "$T/plan" abc1234 "$T/basefail" "$T/changed"
+check "verdict: the same test failing on base under another check is NEW" '[ $vrc -eq 1 ] && grep -q "^NEW           integration: i.test.js > I old" "$T/out.txt"'
+
 # ---------- AC-8: the agents' words ----------
 A="$ROOT/payload/.github/agents"
 : > "$T/out.txt"
@@ -154,14 +213,6 @@ check "AC-2: the base ran in the base worktree, with the main checkout's .env an
 check "AC-2: the logs" '[ -s $W/logs/baseline.log ] && grep -q "A old" $W/logs/baseline-unit.log'
 check "AC-7: the base worktree is gone, the checkout untouched" 'untouched'
 
-scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\ntests/b.test.js|B new\n'
-check "AC-3: a new failure beside a pre-existing one blocks" '[ $rc -eq 1 ] && [ ! -f $W/verified-head ] && grep -q "^NEW           unit: tests/b.test.js > B new" "$T/out.txt" && grep -q "^PRE-EXISTING  unit: tests/a.test.js > A old" "$T/out.txt" && ! grep -q "^VERIFIED" "$T/out.txt"'
-scenario '' 'tests/b.test.js|B new\n'
-check "AC-3: a new failure alone blocks" '[ $rc -eq 1 ] && [ ! -f $W/verified-head ] && grep -q "^NEW           unit: tests/b.test.js > B new" "$T/out.txt"'
-
-scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\n' tests/a.test.js
-check "AC-4: a failure in a test file the branch changed blocks, though it fails on base too" '[ $rc -eq 1 ] && [ ! -f $W/verified-head ] && grep -q "^TOUCHED       unit: tests/a.test.js > A old (its file changed on this branch)" "$T/out.txt"'
-
 WAIVE="waive-failure.sh"
 scenario 'CRASH\n' 'tests/a.test.js|A old\n'
 check "AC-5: the base command crashes: blocks, points to the waiver" '[ $rc -eq 1 ] && [ ! -f $W/verified-head ] && grep -q "^BASELINE  can.t compare" "$T/out.txt" && grep -q "$WAIVE" "$T/out.txt"'
@@ -182,7 +233,6 @@ env_with
 waive() { script -qec "$S/waive-failure.sh T1 $(printf '%q ' "$@")" /dev/null > "$T/waive.txt" 2>&1; wrc=$?; }
 rerun() { : > "$OUT/ran-in"; $S/run-checks.sh T1 all > "$T/out.txt" 2>&1; rc=$?; }
 WF=$W/waivers
-cmd_for() { printf 'scripts/agent/waive-failure.sh T1 %s "<reason>"' "$1"; }
 
 scenario '' 'tests/b.test.js|B new\n'
 check "a NEW failure's message doesn't suggest waiving it" '[ $rc -eq 1 ] && ! grep -q "waive-failure" "$T/out.txt"'
@@ -209,31 +259,6 @@ check "AC-2: an unwaived new failure still blocks beside a waived one" '[ $rc -e
 scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\ntests/b.test.js|B new\n'
 waive "tests/b.test.js > B new" "known"; rerun
 check "a pre-existing and a waived failure: VERIFIED with both counted" '[ $rc -eq 0 ] && verified && grep -q "^VERIFIED $(git rev-parse --short HEAD) (1 pre-existing failure, 1 waived, see verification.md)" "$T/out.txt" && grep -q "^PRE-EXISTING  unit: tests/a.test.js > A old" "$T/out.txt"'
-
-scenario 'tests/a.test.js|A old\n' 'tests/a.test.js|A old\n' tests/a.test.js
-waive "tests/a.test.js > A old" "I changed it, it still needs the API"; rerun
-check "a TOUCHED failure can be waived too (the user's call)" '[ $rc -eq 0 ] && verified && grep -q "^WAIVED        unit: tests/a.test.js > A old" "$T/out.txt"'
-
-scenario '' 'NONAMES\n'
-check "no test names: the message gives the exact command for the whole check" '[ $rc -eq 1 ] && grep -qF "$(cmd_for unit)" "$T/out.txt"'
-waive unit "the runner prints no names"; rerun
-check "a whole-check waiver with no names: VERIFIED, the base isn't run" '[ $rc -eq 0 ] && verified && grep -q "^WAIVED        unit: (the whole check) (the runner prints no names)" "$T/out.txt" && grep -q "(1 waived, see" "$T/out.txt" && [ "$(wc -l < "$OUT/ran-in")" -eq 1 ]'
-
-scenario '' 'tests/b.test.js|B new\ntests/c.test.js|C new\n'
-waive unit "the whole suite is broken upstream"; rerun
-check "a whole-check waiver with names lists each test" '[ $rc -eq 0 ] && verified && grep -q "^WAIVED        unit: tests/b.test.js > B new (the whole suite" "$T/out.txt" && grep -q "^WAIVED        unit: tests/c.test.js > C new (the whole suite" "$T/out.txt" && grep -q "(2 waived, see" "$T/out.txt"'
-
-scenario '' '|No file here\n'
-check "UNKNOWN: the message gives the exact command for that test" '[ $rc -eq 1 ] && grep -q "^UNKNOWN       unit: No file here" "$T/out.txt" && grep -qF "$(cmd_for "'"'"'No file here'"'"'")" "$T/out.txt"'
-waive "No file here" "no file in the output"; rerun
-check "UNKNOWN, waived by its name: VERIFIED" '[ $rc -eq 0 ] && verified'
-
-scenario 'CRASH\n' 'tests/a.test.js|A old\n'
-check "the base crashes: the message gives the exact command" '[ $rc -eq 1 ] && grep -qF "$(cmd_for unit)" "$T/out.txt"'
-
-scenario '' "tests/q.test.js|it's \\\\Weird\\\\ \"x\"\n"
-waive "tests/q.test.js > it's \\Weird\\ \"x\"" "quotes and backslashes"; rerun
-check "a name with quotes and backslashes matches exactly" '[ $rc -eq 0 ] && verified'
 
 git checkout -q feature/T1; mkdir -p $W; printf 'BRANCH=feature/other\n' > $W/state.env
 waive unit "wrong branch"
