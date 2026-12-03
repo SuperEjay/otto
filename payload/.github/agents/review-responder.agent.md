@@ -24,7 +24,7 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
    - Refused (exit 3: stale lines, several blocks, a removed line): fix it by hand, using the suggestion as a hint.
 
    Add a test when a fix changes behaviour. Run `scripts/agent/run-checks.sh <task-id> fast`.
-5. Commit with `fix(review): <summary> [<task-id>]`, and note each commit's short sha in the triage table's Commit column. **Don't push**: the verifier runs first.
+5. Commit with `fix(<scope>): <what changed> [<task-id>]`, and note each commit's short sha in the triage table's Commit column. **Don't push**: the verifier runs first.
 6. If there were FIX items, stop here and hand over to the verifier. If there were none, go straight to "Push and reply" (nothing gets pushed).
 
 ## Push and reply ("Push and reply <task-id>", after the verifier passed)

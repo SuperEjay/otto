@@ -153,5 +153,24 @@ check "gap-checker: writes gap-checks.md with the three verdicts" 'grep -q "gap-
 check "gap-checker: changes nothing else, never approves" 'grep -q "approve-evidence.sh" "$G" && grep -qi "never" "$G" && grep -q "verification.md" "$G"'
 check "gap-checker: never counts toward VERIFIED (ADR 0005)" 'grep -q "VERIFIED" "$G" && grep -q "ADR 0005" "$G"'
 
+# ---------- the general rules (#172) ----------
+# Workflow ids, file names and stage words stay in .work/: nothing that's
+# committed, pushed or posted may carry them.
+PI="$ROOT/payload/pipeline-instructions.md"
+pi() { grep -qE -- "$1" "$PI"; }
+check "rules: AC-n only in local files, never in commits, tests or the MR" '! pi "AC-n\) in plans, tests, commits and the MR" && pi "AC-n.*only in .*\.work/"'
+check "rules: workflow words stay in .work/" 'pi "^## Workflow words stay in \`\.work/\`" && pi "CR-n" && pi "slice and round numbers" && pi "ClickUp task id .*is allowed"'
+check "rules: never commit agent-generated files, stage by explicit path" 'pi "^## Never commit agent-generated files" && pi "git add -A" && pi "git diff --cached --name-only" && pi "git rm --cached"'
+check "rules: prove it.s needed, all 8 points" 'pi "^## Prove it.s needed before building" && [ "$(awk "/^## Prove it.s needed/{on=1;next} /^## /{on=0} on && /^[0-9]+\. /" "$PI" | wc -l)" -eq 8 ]'
+check "rules: merging the base branch" 'pi "^## Merging the base branch" && pi "keep both"'
+check "rules: temporary dependencies" 'pi "^## Temporary dependencies" && pi "--no-save --package-lock=false"'
+check "rules: tests named by behaviour, Conventional Commits, no fix\(review\)" 'pi "^## Tests and commits" && pi "by behaviour" && pi "Conventional Commits" && pi "never \`fix\(review\)\`"'
+check "rules: posting: draft first, no customer data or secrets, no raw output, no duplicates" 'pi "^## Posting to ClickUp and GitLab" && pi "Draft first" && pi "customer" && pi "secrets" && pi "raw output" && pi "duplicates"'
+check "rules: the rules stay short (under 90 lines)" '[ "$(wc -l < "$PI")" -lt 90 ]'
+# No agent tells an agent to put a workflow id or fix(review) in a commit or the MR.
+check "agents: no commit message with AC-n, CR-n or fix(review)" '! grep -nE "(commit|-m ).*(AC-n|CR-n|fix\(review\))|fix\(review\)|cover AC-n" "$A"/*.agent.md'
+check "evidence: uploaded files are named by behaviour, never by AC id" '! grep -nE "AC-[0-9n<][-a-z0-9<>]*\.(png|md)" "$A/evidence.agent.md"'
+check "shipper: the mr.md template has no AC ids or Acceptance criteria heading" '! awk "/^~~~markdown/{on=1;next} /^~~~/{on=0} on" "$A/shipper.agent.md" | grep -qE "AC-|AC,|Acceptance criteria"'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

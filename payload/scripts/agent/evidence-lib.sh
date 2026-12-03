@@ -9,7 +9,7 @@ sha256() {
 }
 
 # Print "<x or space>\t<file>\t<caption>" for each evidence line in the manifest:
-#   - [x] AC-1 · `AC-1-export-button.png` · Export button on the invoice list
+#   - [x] AC-1 · `export-button-on-invoice-list.png` · Export button on the invoice list
 manifest_items() {
   grep -E '^- \[[ xX]\] .*`[^`]+`' "$1" | while IFS= read -r line; do
     mark="$(printf '%s' "$line" | sed -E 's/^- \[([ xX])\].*/\1/' | tr 'X' 'x')"

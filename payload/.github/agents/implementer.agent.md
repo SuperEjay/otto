@@ -26,7 +26,7 @@ When asked for quick fixes, work through each finding in `.work/<task-id>/code-r
 1. Read the finding and only the code it points to.
 2. Fix it. If the fix changes behaviour, add or adjust a test that would have caught it.
 3. Run `scripts/agent/run-checks.sh <task-id> fast`.
-4. Commit: `fix(review): CR-n <summary> [<task-id>]`. Set the finding's Status to `fixed (<short-sha>)`.
+4. Commit: `fix(<scope>): <what changed> [<task-id>]`, with no finding id in the message. Set the finding's Status to `fixed (<short-sha>)`.
 
 If a quick fix turns out larger than its estimate, stop and say so. The user can re-route it to re-plan or park it as debt. When all are done, use **All slices done → verify**. Verification and a delta review run again.
 

@@ -15,10 +15,10 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 1. Check that `verification.md` says `Result: PASS` and that `code-review.md` says `Verdict: READY` with no finding left at `Decision: fix` and `Status: open`. If either fails, stop: screenshots must show the final code.
 2. Decide, for each AC:
    - **Screenshot**: the AC is visible in the UI.
-   - **Text**: not visible in a UI (an API, a job, data). Write `evidence/AC-n.md` with the exact command and a trimmed output (≤30 lines). Never include tokens, passwords or personal data.
+   - **Text**: not visible in a UI (an API, a job, data). Write `evidence/<behaviour-slug>.md` with the exact command and a trimmed output (≤30 lines). Never include tokens, passwords or personal data.
    - **None**: nothing meaningful to show. Say why in the manifest.
 
-   **No Playwright in the project** (`capture-evidence.sh` exits 3 with "No Playwright in this project"): skip steps 3–5. Make every screenshot AC **Text** evidence instead: `evidence/AC-n.md` with what the AC shows in the UI and the tests that cover it (from verification.md). Put this line under the manifest's header: "No screenshot tool in this project (no @playwright/test): screenshot ACs are text. To add your own, save a PNG in this folder and add a `- [ ]` line for it before approving." Never install Playwright.
+   **No Playwright in the project** (`capture-evidence.sh` exits 3 with "No Playwright in this project"): skip steps 3–5. Make every screenshot AC **Text** evidence instead: `evidence/<behaviour-slug>.md` with what the AC shows in the UI and the tests that cover it (from verification.md). Put this line under the manifest's header: "No screenshot tool in this project (no @playwright/test): screenshot ACs are text. To add your own, save a PNG in this folder and add a `- [ ]` line for it before approving." Never install Playwright.
 
    **PNGs already in `evidence/`** that no spec of yours wrote were saved by hand by the user: list each one in the manifest under its AC, with "(saved by hand)" in the caption. Never delete or overwrite them.
 3. Write `.work/<task-id>/evidence/<task-id>.evidence.spec.ts`, with one test per screenshot AC (template below).
@@ -44,13 +44,13 @@ test('AC-1: <AC text, shortened>', async ({ page }) => {
   const button = page.getByRole('button', { name: 'Export CSV' });
   await expect(button).toBeVisible();                 // wait for state, never a fixed timeout
   await page.screenshot({
-    path: shot('AC-1-export-button.png'),
+    path: shot('export-button-on-invoice-list.png'),
     fullPage: true,
     mask: [page.locator('[data-sensitive], .user-email')],  // hide personal data
   });
 });
 ~~~
-Rules: name files `AC-<n>-<short-slug>.png`. Use test or seed data, never real customer data. When an AC is about a change, take a before and an after shot (`AC-1a-before…`, `AC-1b-after…`). Locate elements by role or label, not CSS chains.
+Rules: name files by behaviour, `<behaviour-slug>.png`, never with an AC id: the file name is what gets uploaded to ClickUp. The AC id belongs only in the test title and the manifest line, which stay local. Use test or seed data, never real customer data. When an AC is about a change, take a before and an after shot (`<slug>-before.png`, `<slug>-after.png`). Locate elements by role or label, not CSS chains.
 
 ## Manifest template (evidence/evidence.md)
 ~~~markdown
@@ -60,9 +60,9 @@ Branch `<branch>` · <base URL> · <date>
 
 Tick `- [x]` to approve. Only ticked items get uploaded to ClickUp.
 
-- [ ] AC-1 · `AC-1-export-button.png` · Export button shows on the invoice list
-  ![AC-1](AC-1-export-button.png)
-- [ ] AC-2 · `AC-2.md` · API returns CSV with header row for an empty list
+- [ ] AC-1 · `export-button-on-invoice-list.png` · Export button shows on the invoice list
+  ![AC-1](export-button-on-invoice-list.png)
+- [ ] AC-2 · `empty-list-csv-has-header-row.md` · API returns CSV with header row for an empty list
 
 ## Not captured
 - AC-4: background job; covered by `tests/jobs/export.test.ts` (see verification.md)
