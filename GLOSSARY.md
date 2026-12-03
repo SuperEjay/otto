@@ -88,6 +88,10 @@ _Avoid_: comment, issue, note
 Running a task by picking each stage agent yourself and following its **Next:** line, instead of an auto run. It is the fallback when an auto run can't be used.
 _Avoid_: stage-by-stage mode, step mode
 
+**Project standards**:
+A project team's own written standards for its code: `CODING_STANDARDS.md`, `CONTRIBUTING.md` and `docs/standards/*.md`. The planner, implementer and reviewer read them, and they win over Otto's general defaults, never over the guard hook or the approval gates. Otto never writes them. Unlike personal rules, they're committed and shared by the team.
+_Avoid_: coding guidelines, style guide, house rules
+
 ### Guard
 
 **Protected path**:
