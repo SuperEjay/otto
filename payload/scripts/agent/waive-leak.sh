@@ -24,16 +24,5 @@ fi
 if ! leak_patterns workflow env | grep -qxF -- "$PAT"; then
   echo "'$PAT' is not one of the leak gate's patterns. Copy it from the command the refusal printed." >&2; exit 1
 fi
-if branch="$(state_branch "$TASK" 2>/dev/null)"; then
-  current="$(git -C "$REPO_ROOT" branch --show-current)"
-  [ "$current" = "$branch" ] || { echo "On branch ${current:-(detached)}, expected $branch. A waiver is for the task branch's HEAD: switch to it first." >&2; exit 1; }
-fi
-if [ ! -t 0 ]; then
-  echo "This step needs a person: run it yourself in a terminal." >&2
-  exit 1
-fi
-
-waiver_add "$TASK" "leak:$PAT" "$REASON"
-echo "Waived for $TASK at $(git -C "$REPO_ROOT" rev-parse --short HEAD): $PAT"
-echo "  Reason: $(printf '%s' "$REASON" | tr '\t\n' '  ')"
-echo "It counts until the next commit. Push or post again."
+waiver_grant "$TASK" "leak:$PAT" "$REASON" || exit 1
+echo "Push or post again."
