@@ -142,5 +142,27 @@ check "--mr with a non-number: refused" '[ $rc -ne 0 ] && grep -q "number" "$T/o
 start T14 --mr
 check "--mr without an iid: usage" '[ $rc -ne 0 ] && grep -q "usage" "$T/out.txt"'
 
+# ---------- personal rules (#175, ADR 0009): refreshed at every task start ----------
+home
+COPY=.github/instructions/personal.instructions.md
+mkdir -p "$T/home" "$T/sync"; printf '# Mine\n- Write MR titles in the imperative.\n' > "$T/sync/rules.md"
+pstart() { HOME="$T/home" OTTO_PERSONAL_RULES="$1" $S/start-task.sh "${@:2}" > "$T/out.txt" 2>&1; rc=$?; }
+pstart "$T/sync/rules.md" T20 personal
+check "personal rules: start-task copies the master, with front matter and header (AC-2)" '[ $rc -eq 0 ] && [ "$(head -n3 "$COPY")" = "$(printf -- "---\napplyTo: \"**\"\n---")" ] && grep -qxF "Copied from $T/sync/rules.md by Otto; edit the master, this file is overwritten." "$COPY" && grep -qx -- "- Write MR titles in the imperative." "$COPY"'
+check "personal rules: the copy is in .git/info/exclude, and the tree stays clean (AC-3)" 'grep -qx "/$COPY" "$(git rev-parse --git-path info/exclude)" && [ -z "$(git status --porcelain)" ]'
+home; echo "- my hand edit" >> "$COPY"; echo "- Second rule." >> "$T/sync/rules.md"
+pstart "$T/sync/rules.md" T20 personal
+check "personal rules: a hand edit to the copy is overwritten at the next start (AC-2)" '[ $rc -eq 0 ] && ! grep -q "my hand edit" "$COPY" && grep -qx -- "- Second rule." "$COPY"'
+check "personal rules: the exclude line is written once" '[ "$(grep -cx "/$COPY" "$(git rev-parse --git-path info/exclude)")" -eq 1 ]'
+home; cp "$COPY" "$T/copy.kept"
+pstart "$T/offline/rules.md" T20 personal
+check "personal rules: a master that's set but missing warns with its path, keeps the copy, and the task still starts (AC-4)" '[ $rc -eq 0 ] && grep -q "$T/offline/rules.md" "$T/out.txt" && cmp -s "$COPY" "$T/copy.kept"'
+home; rm -f "$COPY"
+pstart "" T20 personal
+check "personal rules: none configured and no fallback: no copy, no warning (AC-4)" '[ $rc -eq 0 ] && [ ! -e "$COPY" ] && ! grep -qi "personal rules" "$T/out.txt"'
+home; mkdir -p "$T/home/.config/otto"; echo "- From the fallback." > "$T/home/.config/otto/AGENTS.md"
+pstart "" T20 personal
+check "personal rules: unset falls back to ~/.config/otto/AGENTS.md (AC-2)" '[ $rc -eq 0 ] && grep -qx -- "- From the fallback." "$COPY"'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

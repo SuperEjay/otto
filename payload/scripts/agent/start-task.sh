@@ -2,7 +2,8 @@
 # Usage: start-task.sh <clickup-task-id> <short-slug>
 #        start-task.sh <clickup-task-id> --branch <branch>
 #        start-task.sh <clickup-task-id> --mr <iid>
-# Creates (or switches to) the task branch and the .work/<task-id>/ folder.
+# Creates (or switches to) the task branch and the .work/<task-id>/ folder, and
+# refreshes your personal rules from their master (personal-rules-lib.sh).
 #
 # With a slug, the branch is <BRANCH_PREFIX>/<task-id>-<slug>, made from
 # origin/<BASE_BRANCH>. --branch and --mr adopt work you started outside the
@@ -69,6 +70,11 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   } >&2
   exit 1
 fi
+
+# Your personal rules (ADR 0009): refreshed from the master at every start, so
+# an edit to the master reaches the next task. A missing master only warns.
+source "$(dirname "$0")/personal-rules-lib.sh"
+personal_rules_sync "$REPO_ROOT" > /dev/null
 
 if [ "$ADOPT" = mr ]; then
   require glab jq

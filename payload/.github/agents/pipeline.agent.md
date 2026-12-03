@@ -18,7 +18,7 @@ You drive an **auto run**: the task moves through the stage agents without the u
 Run `scripts/agent/next-stage.sh <task-id>`. It prints one line. Act on it:
 - `run <agent> <prompt>`: run that stage agent as a subagent.
   - Call it **by name** (`requirements`, `planner`, …). The `task` tool may list each agent twice, once as `vscode-agent-<hash>`; never use that entry.
-  - Pass `<prompt>` on word for word. It already starts with `AUTO RUN.`; add nothing.
+  - Pass `<prompt>` on word for word. It already starts with `AUTO RUN.`; add nothing but, after it, the personal rules (`.github/instructions/personal.instructions.md`) that apply to that stage.
   - Name the stage's model on every call: the value of the `model:` line in `.github/agents/<agent>.agent.md`, read at the time of the call. A `model:` line alone can fall back to the session's model without any error; a model named on the call is applied.
   - When it returns, print one line, `▶ <agent>: <its `**Result:**` line>`, keep that Result line for the next stop, and run `next-stage.sh <task-id>` again.
   - Run the stages one at a time, never in parallel.

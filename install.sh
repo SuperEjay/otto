@@ -27,6 +27,7 @@ END_MARK="<!-- END agent-pipeline -->"
 GI_BEGIN="# BEGIN agent-pipeline"
 GI_END="# END agent-pipeline"
 LOCAL_RULES=".github/instructions/agent-pipeline.instructions.md"   # the rules, with --local
+PERSONAL_COPY=".github/instructions/personal.instructions.md"   # your personal rules (ADR 0009)
 
 MODE=install; FORCE=false; SKILLS=false; YES=false; LOCAL=false; TARGET=""
 while [ $# -gt 0 ]; do
@@ -109,6 +110,11 @@ if [ "$MODE" = uninstall ]; then
   rm -f "$MANIFEST"
   [ -f "$LOCAL_RULES" ] && rm -f "$LOCAL_RULES" && ok "removed $LOCAL_RULES"
   EXCLUDE="$(git rev-parse --git-path info/exclude)"
+  # Your personal rules' copy and its exclude line (ADR 0009). Never the master.
+  if [ -f "$PERSONAL_COPY" ]; then rm -f "$PERSONAL_COPY"; ok "removed $PERSONAL_COPY (your master is untouched)"; fi
+  if [ -f "$EXCLUDE" ] && grep -qxF "/$PERSONAL_COPY" "$EXCLUDE"; then
+    grep -vxF "/$PERSONAL_COPY" "$EXCLUDE" > "$EXCLUDE.tmp"; mv "$EXCLUDE.tmp" "$EXCLUDE"
+  fi
   if [ -f "$EXCLUDE" ] && grep -qF "$GI_BEGIN" "$EXCLUDE"; then
     remove_block "$EXCLUDE" "$GI_BEGIN" "$GI_END"; ok "removed the pipeline block from $EXCLUDE"
   fi
@@ -325,6 +331,18 @@ else
   [ -n "$skipped_checks" ] && warn "skipped checks (empty in .agent.env): ${skipped_checks% }"
   rm -f "$seed_file"
 fi
+
+# ---------- personal rules (ADR 0009) ----------
+# Your master file (OTTO_PERSONAL_RULES, or ~/.config/otto/AGENTS.md), copied to
+# $PERSONAL_COPY and git-excluded, in shared mode too. Overwritten every time,
+# never a .new, and not in the manifest. No master configured: nothing, quietly.
+# shellcheck disable=SC1091
+source "$PAYLOAD/scripts/agent/personal-rules-lib.sh"
+pr_err="$(mktemp)"
+pr_msg="$(personal_rules_sync "$TARGET" 2>"$pr_err")"
+[ -n "$pr_msg" ] && ok "personal rules: $pr_msg, to $PERSONAL_COPY (git-excluded)"
+while IFS= read -r l; do if [ -n "$l" ]; then warn "$l"; fi; done < "$pr_err"
+rm -f "$pr_err"
 
 # ---------- optional skills ----------
 if $SKILLS || { [ "$MODE" = install ] && confirm "Install the ponytail and caveman skills for Copilot now?"; }; then

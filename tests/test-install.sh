@@ -257,6 +257,50 @@ mkdir -p .agents/skills/team; echo x > .agents/skills/team/SKILL.md; git add -A;
 check "switch to local: warns that committed .agents/ files stay tracked" 'grep -q "under .agents/ are committed" "$T/out.txt"'
 check "switch to local: says how to untrack the committed pipeline files" 'grep -q "git rm -r --cached" "$T/out.txt"'
 check "switch to local: says the old rules block is still in copilot-instructions.md" 'grep -q "copilot-instructions.md still has the pipeline block" "$T/out.txt"'
+
+# 7g. personal rules (#175, ADR 0009): one master file, copied into the project
+# on install and --update, always git-excluded, never in the manifest.
+git init -q -b main "$T/pr"; cd "$T/pr"; git config user.email t@t; git config user.name t
+git commit -q --allow-empty -m init
+COPY=.github/instructions/personal.instructions.md
+EXCLUDE="$(git rev-parse --git-path info/exclude)"
+PHOME="$T/prhome"; mkdir -p "$PHOME"
+header() { printf 'Copied from %s by Otto; edit the master, this file is overwritten.' "$1"; }
+prun() { env -u OTTO_PERSONAL_RULES HOME="$PHOME" "$ROOT/install.sh" --yes "$@" . > "$T/out.txt" 2>&1; }
+prun
+check "personal rules: none configured and no fallback: no copy, no warning (AC-4)" '[ $? -eq 0 ] && [ ! -e "$COPY" ] && ! grep -qiE "^(  !|WARN).*personal" "$T/out.txt"'
+git add -A; git commit -qm pipeline
+mkdir -p "$PHOME/.config/otto"; printf '# My rules\n- Use the MR template.\n' > "$PHOME/.config/otto/AGENTS.md"
+prun --update
+check "personal rules: --update copies the fallback ~/.config/otto/AGENTS.md (AC-1)" '[ $? -eq 0 ] && grep -qxF "$(header "$PHOME/.config/otto/AGENTS.md")" "$COPY" && grep -qx -- "- Use the MR template." "$COPY"'
+check "personal rules: the copy starts with applyTo front matter (AC-1)" '[ "$(head -n3 "$COPY")" = "$(printf -- "---\napplyTo: \"**\"\n---")" ]'
+check "personal rules: the install says where the copy came from" 'grep -q "personal rules.*$PHOME/.config/otto/AGENTS.md" "$T/out.txt"'
+check "personal rules: shared mode, the copy is in .git/info/exclude, not .gitignore, and the tree stays clean (AC-3)" 'grep -qx "/$COPY" "$EXCLUDE" && ! grep -q personal .gitignore && git check-ignore -q "$COPY" && [ -z "$(git status --porcelain --ignored=no -- .github/instructions)" ]'
+check "personal rules: the copy isn't in the manifest" '! grep -qF "$COPY" .github/agent-pipeline.manifest'
+mkdir -p "$T/onedrive"; echo "- From OneDrive." > "$T/onedrive/AGENTS.md"
+OTTO_PERSONAL_RULES="$T/onedrive/AGENTS.md" HOME="$PHOME" "$ROOT/install.sh" --yes --update . > "$T/out.txt" 2>&1
+check "personal rules: OTTO_PERSONAL_RULES wins over the fallback (AC-1)" '[ $? -eq 0 ] && grep -qxF "$(header "$T/onedrive/AGENTS.md")" "$COPY" && grep -qx -- "- From OneDrive." "$COPY" && ! grep -q "MR template" "$COPY"'
+printf 'OTTO_PERSONAL_RULES="%s"\n' "$T/onedrive/AGENTS.md" >> .agent.env
+echo "- hand edit" >> "$COPY"
+prun --update
+check "personal rules: OTTO_PERSONAL_RULES is read from .agent.env too, and a hand edit is overwritten (AC-1)" '[ $? -eq 0 ] && grep -qx -- "- From OneDrive." "$COPY" && ! grep -q "hand edit" "$COPY" && [ ! -e "$COPY.new" ]'
+check "personal rules: the exclude line is written once" '[ "$(grep -cx "/$COPY" "$EXCLUDE")" -eq 1 ]'
+cp "$COPY" "$T/copy.kept"; mv "$T/onedrive" "$T/onedrive-offline"
+prun --update
+check "personal rules: a master that's set but missing warns with its path and keeps the copy (AC-4)" '[ $? -eq 0 ] && grep -q "^  ! .*$T/onedrive/AGENTS.md" "$T/out.txt" && cmp -s "$COPY" "$T/copy.kept"'
+mv "$T/onedrive-offline" "$T/onedrive"; cp "$T/onedrive/AGENTS.md" "$T/master.kept"
+prun --uninstall
+check "personal rules: uninstall removes the copy and its exclude line (AC-5)" '[ ! -e "$COPY" ] && ! grep -q personal "$EXCLUDE"'
+check "personal rules: uninstall never touches the master (AC-5)" 'cmp -s "$T/onedrive/AGENTS.md" "$T/master.kept" && [ -f "$PHOME/.config/otto/AGENTS.md" ]'
+# --local: the copy is excluded the same way, and nothing shows in git status.
+git init -q -b main "$T/prl"; cd "$T/prl"; git config user.email t@t; git config user.name t
+git commit -q --allow-empty -m init
+prun --local
+check "personal rules: --local copies the master and excludes it; git status shows nothing (AC-1, AC-3)" '[ $? -eq 0 ] && grep -qx -- "- Use the MR template." "$COPY" && grep -qx "/$COPY" "$(git rev-parse --git-path info/exclude)" && [ -z "$(git status --porcelain)" ]'
+prun --update
+check "personal rules: --local --update keeps the line once, outside the pipeline block" '[ "$(grep -cx "/$COPY" "$(git rev-parse --git-path info/exclude)")" -eq 1 ] && [ -z "$(git status --porcelain)" ]'
+prun --uninstall
+check "personal rules: --local uninstall removes the copy and every exclude line it added (AC-5)" '[ ! -e "$COPY" ] && ! grep -q "personal\|agent-pipeline" "$(git rev-parse --git-path info/exclude)"'
 cd "$T/proj"
 
 # ---------- 8. updates accept v1.2.x and later only (ADR 0002) ----------

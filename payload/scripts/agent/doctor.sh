@@ -65,6 +65,26 @@ elif [ -f .agent.env.example ]; then
   else result PASS ".agent.env sets every setting in .agent.env.example"; fi
 fi
 
+# ---------- personal rules (ADR 0009) ----------
+# Which master install, /start-task and /review-mr copy your rules from. A
+# git-excluded root AGENTS.md is the old hand-copied way: only reported, never
+# changed or deleted.
+source "$(dirname "$0")/personal-rules-lib.sh"
+if master="$(personal_rules_master "$REPO_ROOT")"; then
+  if [ -f "$master" ]; then result PASS "personal rules: $master (copied to $PERSONAL_RULES_COPY at install, --update, /start-task and /review-mr)"
+  else result WARN "personal rules: OTTO_PERSONAL_RULES is $master, but there's no file there (offline, or a typo?). The last copy stays until it's back"; fi
+else
+  master=""
+  result INFO "personal rules: none. To use one master file in every project, set OTTO_PERSONAL_RULES (or create ~/.config/otto/AGENTS.md), see docs/agent-pipeline.md"
+fi
+if [ -f AGENTS.md ] && ! git ls-files --error-unmatch AGENTS.md >/dev/null 2>&1 && git check-ignore -q AGENTS.md 2>/dev/null; then
+  if [ -n "$master" ]; then
+    result WARN "AGENTS.md here is git-excluded: your personal rules now come from $master; delete AGENTS.md here once you've moved anything project-specific"
+  else
+    result WARN "AGENTS.md here is git-excluded: move your personal rules into one master file (OTTO_PERSONAL_RULES, or ~/.config/otto/AGENTS.md), then delete AGENTS.md here once you've moved anything project-specific"
+  fi
+fi
+
 # ---------- e2e without Playwright (ADR 0005) ----------
 has_playwright=false
 grep -qs '"@playwright/test"' package.json && has_playwright=true
