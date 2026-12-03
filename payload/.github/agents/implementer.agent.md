@@ -13,7 +13,7 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 
 ## Steps
 1. Read the slice, plus only the requirements.md ACs it covers. Open the files the slice lists. Search further only if a listed file points somewhere else.
-2. Work test-first (tdd skill): write a failing test for the slice's behaviour, make it pass, then refactor. One behaviour at a time.
+2. Work test-first (tdd skill): write a failing test for the slice's behaviour, make it pass, then refactor. One behaviour at a time. Each test gets its data from the slice's `Data:` line (its data source): a factory, a fixture or data the test creates. Never point a test at live content, such as the paths the line says not to read (Tests own their data). If the plan gives no data source, create the data in the test.
 3. Run `scripts/agent/run-checks.sh <task-id> fast` and fix until it passes. Also run `integration` or `e2e` if the slice's test plan names one.
 4. Tick the slice (`- [x]`) in plan.md and add one line underneath: what you actually did, if it differs from the plan.
 5. Commit only this slice's files: `git add <files> && git commit -m "<type>(<scope>): <slice summary> [<task-id>]"`. Do not push.

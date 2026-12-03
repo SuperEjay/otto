@@ -5,6 +5,10 @@
 #   stack_scan      the table's answer for this project, as data (below)
 #   stack_tooling   one message per line, for people
 #   stack_seed      the values install.sh seeds a new .agent.env with
+#   stack_hints     data that changes outside the code, one line per hint row
+# Or run it:  bash scripts/agent/stacks.sh hints [dir]   prints stack_hints for
+# the project in dir (default: here), e.g. a review worktree. The planner and
+# the reviewer run it; doctor.sh prints the same lines (#173).
 #
 # doctor.sh prints stack_tooling's lines in its "test tooling" section, and
 # install.sh shows them through doctor.sh. A check that .agent.env sets to
@@ -16,6 +20,9 @@
 # One row per line, fields split by "|":  stack | check | probe | tool | command | install
 #   check    detect, or install, lint, types, unit, integration, e2e, start, url.
 #            start and url are EVIDENCE_START_CMD and EVIDENCE_BASE_URL.
+#            hint: paths that people or other systems change, so no test may
+#            assert on them (tests own their data). A hint row holds whatever
+#            the stack: tool is what was found, command the paths, install why.
 #   probe    space-separated conditions, all of which must hold:
 #              file:<path>           the path exists
 #              dep:<npm package>     it's in package.json
@@ -43,7 +50,8 @@
 # rows at all prints nothing.
 #
 # To add a stack: add its detect row above any stack it overlaps, then its rows
-# for each check. No code changes.
+# for each check. No code changes. A row can't hold a single quote: it would
+# end the table's string.
 STACKS_TABLE='
 laravel|detect|file:composer.json file:artisan|Laravel (composer.json, artisan)||
 laravel|install|file:package-lock.json|Composer and npm|composer install && npm ci|
@@ -89,6 +97,7 @@ node|start|script:dev|dev script|{pm} run dev|
 node|start|script:start|start script|{pm} start|
 node|url|dep:vite|Vite|http://localhost:5173|
 node|url|always|default|http://localhost:3000|
+any|hint|composer:statamic/cms|Statamic|content/ resources/blueprints/|editors change them through the control panel, and the Statamic Git automation commits them
 '
 
 # _stack_holds <probe>: every condition in the probe holds here.
@@ -245,6 +254,17 @@ EOF
   done
 }
 
+# stack_hints: one line per hint row whose probe holds, any stack.
+stack_hints() {
+  local s c p t cmd inst
+  while IFS='|' read -r s c p t cmd inst; do
+    [ "$c" = hint ] && _stack_holds "$p" || continue
+    echo "tests own their data: $t found, so no test may read ${cmd// / or }: $inst. Create the data in the test"
+  done <<EOF
+$STACKS_TABLE
+EOF
+}
+
 # _stack_print <check> <key> <used tool> <used command> <recommendation rows>
 _stack_print() {
   local check="$1" key="$2" used_t="$3" used_cmd="$4" recs="$5" first=true t cmd inst
@@ -271,3 +291,15 @@ _stack_print() {
 $recs
 EOF
 }
+
+# Run, not sourced: bash stacks.sh hints [dir]
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in
+    hints)
+      if [ -n "${2:-}" ]; then
+        cd "$2" 2>/dev/null || { echo "stacks.sh: no such directory: $2" >&2; exit 2; }
+      fi
+      stack_hints ;;
+    *) echo "usage: bash scripts/agent/stacks.sh hints [dir]" >&2; exit 2 ;;
+  esac
+fi

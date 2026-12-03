@@ -5,6 +5,7 @@
 ### Changes
 
 - **Agents keep workflow words out of what they commit and post** (#172). The general rules that users kept in their own AGENTS.md are now in `pipeline-instructions.md`: workflow words (AC and CR ids, `.work/` file names, stage names) never appear in code, tests, commits, the MR or ClickUp; agent-generated files are never committed, and files are staged by explicit path; "prove it's needed before building"; merging the base branch; temporary dependencies; tests named by behaviour and Conventional Commits; and the posting rules (draft first, no customer data, secrets or raw output). Commits no longer carry AC or CR ids or `fix(review)`, the MR lists what's covered by behaviour instead of by AC id, and evidence files are named by what they show, since that name is uploaded to ClickUp. AC ids stay in the local files.
+- **Tests own their data** (#173). A new general rule: a test asserts only on data it creates (factories, fixtures, entries made in the test, fakes), never on data people or other systems change, such as Statamic's `content/`, a database seeded from production, `.env`-driven config, live APIs or editor-maintained translations. The planner gives each test a `Data:` source in plan.md, the implementer follows it, and the reviewer and `/review-mr` report a test that reads data it didn't create. `stacks.sh` detects `statamic/cms` in `composer.json`: `doctor.sh` prints a hint naming `content/` and `resources/blueprints/`, and the planner and reviewer read it from `bash scripts/agent/stacks.sh hints`.
 
 ## v2.7.1
 

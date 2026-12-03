@@ -44,6 +44,7 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 - **Data and migrations:** reversible, safe on a live table, backfill planned, defaults for existing rows.
 - **Contracts:** breaking API, event or DB changes for other consumers; backward compatibility; feature-flag behaviour.
 - **Tests:** they assert behaviour (not implementation), cover the risky branches, avoid fixed sleeps, and could actually fail.
+- **Test data:** a test that reads data it didn't create (CMS content, a database seeded from production, `.env`-driven config, a live API, editor-maintained translations) is a finding: it breaks when someone else changes that data. Run `bash scripts/agent/stacks.sh hints` for the paths to watch in this project, such as Statamic's `content/`.
 - **Maintainability and debt:** duplication, shallow or leaky abstractions, god functions, magic values that belong in config, dead code, misleading names, new TODOs. Use the codebase-design vocabulary (deep modules, seams).
 - **Observability:** can someone debug this in production? Logs at the right level, without personal data.
 
@@ -118,7 +119,7 @@ Follow this section when the task is an MR review: the task id is `mr-<iid>`, an
 3. Read `requirements.md`: its ACs, its `Spec source:` line and its `## Spec gaps`. Check each AC against the diff. Each spec gap that the change makes matter is a finding with category `spec-gap`. When the Spec source is `MR description (weak)`, say in the Summary that the spec check was weak.
 4. Read `verification.md`. If it says `Result: FAIL`, each failing check is a finding, blocker or major (blocker when the build or the tests are broken), with the failing lines as its Scenario.
 5. **Focus:** if `focus.md` exists, review only what it lists. If the focus stop was approved without one, review the files with the most churn in review-signals.md, up to `MR_REVIEW_MAX_FILES`, and say in the Summary which files you left out.
-6. Go through the checklist. Write `code-review.md` from the template below. Recommend **post**, **debt** or **skip** for each finding, and set its Decision to the same. There's no fix and no route: the MR isn't yours to change. Then run `scripts/agent/review-signals.sh mr-<iid> --mark-reviewed`.
+6. Go through the checklist. For **Test data**, run `bash scripts/agent/stacks.sh hints <review worktree>`, so the hints come from the MR's code: a test in the MR that reads data it didn't create is a finding here too. Write `code-review.md` from the template below. Recommend **post**, **debt** or **skip** for each finding, and set its Decision to the same. There's no fix and no route: the MR isn't yours to change. Then run `scripts/agent/review-signals.sh mr-<iid> --mark-reviewed`.
 7. Append each **debt** finding to `tech-debt.md` (the template above, Status `parked`). Keep tech-debt.md matching the debt decisions whenever they change.
 
 **Re-review** (a later `Review mr-<iid>.` after the author pushed: review-signals.md says "delta since last review"):
