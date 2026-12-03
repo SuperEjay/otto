@@ -34,6 +34,7 @@ source "$(dirname "$0")/config.sh"
 
 USAGE="usage: cleanup-task.sh <task-id | mr-<iid>> [--force] [--drop-debt] | cleanup-task.sh --finished [--list]"
 source "$(dirname "$0")/forge-lib.sh"
+source "$(dirname "$0")/scratch-lib.sh"
 
 # _tasks: every task id in the work folder, one per line.
 _tasks() {
@@ -48,7 +49,7 @@ _tasks() {
 # what it did, or the refusal; returns 0 cleaned, 1 refused (its reason in
 # WHY), 2 still open (the MR is open or there's no MR yet).
 clean_one() {
-  local task="$1" force="$2" drop="$3" dir kind iid state branch wt rel
+  local task="$1" force="$2" drop="$3" dir kind iid state branch wt rel had
   WHY=""
   case "$task" in
     ''|.|..|*/*|-*) WHY="not a task id: '$task'"; echo "$task is not a task id." >&2; return 1 ;;
@@ -101,12 +102,9 @@ clean_one() {
 
   if [ "$kind" = MR_REVIEW ]; then
     wt="$(review_worktree "$task")"
-    git -C "$REPO_ROOT" worktree prune
-    if [ -e "$wt" ]; then
-      [ -L "$wt/node_modules" ] && rm -f "$wt/node_modules"   # the link only, never the main checkout's
-      git -C "$REPO_ROOT" worktree remove --force "$wt"
-      echo "Removed the review worktree of !$iid."
-    fi
+    had=false; [ -e "$wt" ] && had=true
+    scratch_remove "$wt"   # git's record too; never follows the dependency links into the main checkout
+    if $had; then echo "Removed the review worktree of !$iid."; fi
   elif [ "$state" = merged ]; then
     if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$branch"; then
       git -C "$REPO_ROOT" branch -D "$branch" > /dev/null && echo "Deleted the branch $branch (MR !$iid is merged)."

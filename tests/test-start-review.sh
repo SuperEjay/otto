@@ -62,11 +62,13 @@ check "an iid that isn't a number is refused" '[ $rc -eq 1 ] && grep -q "MR iid 
 # ---------- a draft, with a dirty checkout on the user's own branch ----------
 git switch -q -c feature/mine
 echo mine > a.txt; echo new > untracked.txt                # uncommitted work
+echo review-env > .env; echo .env >> .git/info/exclude      # the user's untracked .env
 mr 7 opened true; review 7 86abc
 check "a draft MR is accepted" '[ $rc -eq 0 ]'
 check "the review worktree is at the MR head (a fork MR, fetched by its ref)" '[ "$(git -C "$WT/mr-7" rev-parse HEAD)" = "$(cat "$T/head-7")" ]'
 wts="$(git worktree list)"
 check "git knows the worktree" 'grep -q "$WTS/mr-7" <<<"$wts"'
+check "the review worktree gets the main checkout's untracked .env" '[ "$(cat "$WT/mr-7/.env")" = review-env ]'
 check "a dirty checkout doesn't block it, and is left as it was" '[ "$(cat a.txt)" = mine ] && [ -f untracked.txt ]'
 check "the user stays on their branch at their commit" '[ "$(git branch --show-current)" = feature/mine ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse main)" ]'
 check "the task state is an MR review of !7" '[ "$(st state_kind mr-7)" = MR_REVIEW ] && [ "$(st state_mr_iid mr-7)" = 7 ]'

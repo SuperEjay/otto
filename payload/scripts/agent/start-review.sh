@@ -8,11 +8,12 @@
 # A ClickUp id given here is stored and wins over one found later; a run
 # without one keeps the stored id.
 #
-# Dependencies (deps-lib.sh): when the worktree's lockfiles match the main
-# checkout's, its node_modules is a link to the main checkout's, and its vendor
-# a folder of its own whose packages are links (see deps-lib.sh).
-# When they differ (the MR changes one), INSTALL_CMD installs them fresh in the
-# worktree, once per lockfile version; the log goes to
+# The review worktree is a scratch checkout (scratch-lib.sh): it gets the main
+# checkout's untracked .env and .env.testing, and its dependencies. When the
+# worktree's lockfiles match the main checkout's, its node_modules is a link to
+# the main checkout's, and its vendor a folder of its own whose packages are
+# links. When they differ (the MR changes one), INSTALL_CMD installs them fresh
+# in the worktree, once per lockfile version; the log goes to
 # .work/mr-<iid>/logs/install.log.
 #
 # --done runs cleanup-task.sh mr-<iid>: once the MR is merged or closed, it
@@ -20,7 +21,7 @@
 # .work/mr-<iid>/.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
-source "$(dirname "$0")/deps-lib.sh"
+source "$(dirname "$0")/scratch-lib.sh"
 
 USAGE="usage: start-review.sh <mr-iid> [clickup-task-id] | start-review.sh <mr-iid> --done"
 IID="${1:?$USAGE}"
@@ -60,14 +61,6 @@ git fetch --quiet origin "refs/merge-requests/$IID/head"
 HEAD_SHA="$(git rev-parse FETCH_HEAD)"
 git fetch --quiet origin "$TARGET"
 
-git worktree prune
-if [ -f "$WT/.git" ]; then   # a worktree has a .git file; a bare folder in .git/ would fool git -C
-  git -C "$WT" checkout --quiet --detach "$HEAD_SHA"
-else
-  mkdir -p "$(dirname "$WT")"
-  git worktree add --quiet --detach "$WT" "$HEAD_SHA"
-fi
-
 state_init_review "$TASK" "$IID"
 # The MR's details and commit messages, where the requirements agent looks
 # for the ClickUp task (ADR 0003): branch, title and description, then commits.
@@ -76,11 +69,16 @@ mv "$DIR/mr.json.tmp" "$DIR/mr.json"
 state_set_target_branch "$TASK" "$TARGET"
 [ -z "$CLICKUP_ID" ] || state_set_clickup_id "$TASK" "$CLICKUP_ID"
 
-# ---------- dependencies (deps-lib.sh) ----------
+# ---------- the review worktree and its dependencies (scratch-lib.sh) ----------
 mkdir -p "$DIR/logs"
 LOG="$DIR/logs/install.log"
-if ! DEPS="$(deps_prepare "$WT" "$LOG" "$DIR/installed-lock")"; then
-  echo "The MR changes a lockfile, and INSTALL_CMD failed in the review worktree. See ${LOG#"$REPO_ROOT"/}." >&2
+code=0; DEPS="$(scratch_open "$WT" "$HEAD_SHA" "$LOG" "$DIR/installed-lock")" || code=$?
+case "$code" in
+  0) ;;
+  2) echo "Could not check MR !$IID's head out into the review worktree. See ${LOG#"$REPO_ROOT"/}." >&2 ;;
+  *) echo "The MR changes a lockfile, and INSTALL_CMD failed in the review worktree. See ${LOG#"$REPO_ROOT"/}." >&2 ;;
+esac
+if [ "$code" -ne 0 ]; then
   tail -n "$FAIL_TAIL_LINES" "$LOG" | sed 's/^/      /' >&2
   exit 1
 fi
