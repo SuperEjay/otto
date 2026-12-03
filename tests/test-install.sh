@@ -144,10 +144,12 @@ echo "# my tweak" >> .github/agents/planner.agent.md
 cp -r "$ROOT" "$T/v2"; echo "# v2 change" >> "$T/v2/payload/.github/agents/planner.agent.md"
 echo "# v2 change" >> "$T/v2/payload/.github/agents/shipper.agent.md"
 rm "$T/v2/payload/scripts/agent/push-branch.sh"; echo v9.9.9 > "$T/v2/VERSION"
+rm -r "$T/v2/payload/.github/hooks"   # a whole folder dropped, one no hand-kept list names (#189)
 "$T/v2/install.sh" --yes --update "$T/proj" > "$T/out.txt" 2>&1
 check "changed file kept" 'grep -q "my tweak" .github/agents/planner.agent.md && ! grep -q "v2 change" .github/agents/planner.agent.md'
 check "unchanged file updated" 'grep -q "v2 change" .github/agents/shipper.agent.md'
 check "dropped file removed" '[ ! -f scripts/agent/push-branch.sh ]'
+check "a dropped folder is removed once it's empty (#189)" '[ ! -e .github/hooks ]'
 check "manifest version bumped" 'head -n1 .github/agent-pipeline.manifest | grep -q v9.9.9'
 
 # 5. --force replaces the changed file and keeps a backup
@@ -156,7 +158,10 @@ check "forced update applied" 'grep -q "v2 change" .github/agents/planner.agent.
 check "backup kept" 'grep -q "my tweak" .github/agents/planner.agent.md.bak'
 
 # 6. uninstall
+mkdir -p .github/skills/mine; echo "# mine" > .github/skills/mine/SKILL.md; echo "echo mine" > scripts/agent/my.sh   # the user's own files
 "$T/v2/install.sh" --yes --uninstall "$T/proj" > "$T/out.txt" 2>&1
+check "uninstall leaves no empty folder under .github/, scripts/ or docs/ (#189)" '[ -z "$(find .github scripts docs -type d -empty 2>/dev/null)" ]'
+check "uninstall keeps a folder that holds the user's own file (#189)" '[ -f .github/skills/mine/SKILL.md ] && [ -f scripts/agent/my.sh ]'
 check "agents removed" '[ ! -d .github/agents ] || [ -z "$(ls -A .github/agents | grep -v .bak)" ]'
 check "orchestrator removed" '[ ! -f .github/agents/pipeline.agent.md ]'
 check "scripts removed" '[ ! -f scripts/agent/run-checks.sh ]'
@@ -164,6 +169,15 @@ check "manifest removed" '[ ! -f .github/agent-pipeline.manifest ]'
 check "team rules survive uninstall" 'grep -q "TypeScript strict" .github/copilot-instructions.md && ! grep -q "agent-pipeline" .github/copilot-instructions.md'
 check "gitignore restored" 'grep -q node_modules .gitignore && ! grep -q "agent-pipeline" .gitignore'
 check ".agent.env kept" '[ -f .agent.env ]'
+
+# 6b. #189: uninstall from a repo with nothing of the user's in .github/, scripts/ or docs/
+git init -q -b main "$T/bare189"; cd "$T/bare189"
+git config user.email t@t; git config user.name t
+echo x > README.md; git add -A; git commit -qm init
+"$ROOT/install.sh" --yes . > "$T/out.txt" 2>&1
+"$ROOT/install.sh" --yes --uninstall . > "$T/out.txt" 2>&1
+check "uninstall with nothing of yours there: no empty folder left behind, scripts/ and .github/ included (#189)" '[ -z "$(find . -path ./.git -prune -o -type d -empty -print)" ] && [ ! -e scripts ]'
+cd "$T/proj"
 
 # 7. not a git repo
 mkdir "$T/plain"; "$ROOT/install.sh" --yes "$T/plain" > "$T/out.txt" 2>&1
