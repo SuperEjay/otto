@@ -503,8 +503,10 @@ Merged and closed ones are refused.
 `/review-mr` checks the MR's head out into a **review worktree** at
 `.git/pipeline-reviews/mr-<iid>`. That's a separate checkout, so your branch and
 uncommitted work are never touched, and a dirty tree doesn't block it. It sits
-in the git folder, where your test runner and linter don't see it. Its work
-folder is `.work/mr-<iid>/`.
+in the git folder, where your test runner and linter don't see it. Your
+untracked `.env` and `.env.testing` are copied into it (again on each run, so an
+edit is picked up), unless the MR tracks its own. Its work folder is
+`.work/mr-<iid>/`.
 
 Dependencies: when the MR's lockfiles match yours, the worktree's
 `node_modules` is a link to your checkout's. Its `vendor` is a folder of its own:

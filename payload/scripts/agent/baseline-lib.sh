@@ -2,7 +2,7 @@
 # Failing tests that already fail on the base branch (#162, ADR 0008).
 # Source it; don't run it. baseline_parse, baseline_compare, baseline_triage
 # and baseline_verdict read only the files they're given and need nothing
-# else sourced; baseline_check needs config.sh.
+# else sourced; baseline_check needs config.sh and scratch-lib.sh.
 #
 #   baseline_check <task> <check>...
 #                                 run-checks.sh's step after a full run where
@@ -15,7 +15,7 @@
 #                                 temporary worktree (baseline_worktree, gone
 #                                 afterwards, also after a failure), with the
 #                                 main checkout's untracked .env and
-#                                 .env.testing and its dependencies (deps-lib.sh).
+#                                 .env.testing and its dependencies (scratch-lib.sh).
 #                                 Logs: logs/baseline.log, logs/baseline-<check>.log.
 #                                 Then baseline_verdict's lines. Status 0 when
 #                                 every failure is pre-existing or waived, with
@@ -167,15 +167,6 @@ baseline_compare() {
                  { print "new\t" $0 }' "$2" "$3" "$1"
 }
 
-# _baseline_remove <worktree>: the base worktree and git's record of it.
-# Neither follows the node_modules link, or vendor/'s package links, into the
-# main checkout.
-_baseline_remove() {
-  git -C "$REPO_ROOT" worktree remove --force "$1" > /dev/null 2>&1
-  rm -rf "$1"
-  git -C "$REPO_ROOT" worktree prune
-}
-
 # ---------- waivers (#163): waiver_add and waivers_at_head ----------
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/waiver-lib.sh"
@@ -277,34 +268,28 @@ baseline_verdict() {
 }
 
 # _baseline_run_base <task> <mb> <check>...: runs the checks again on <mb> in
-# the base worktree, with the main checkout's untracked .env and .env.testing
-# and its dependencies, into logs/baseline-<check>.log. The worktree is gone
-# afterwards, also after a failure. Status 1 when it couldn't run them all,
-# with the reason in logs/baseline-why.txt. It sets an EXIT trap, so call it
-# in the current shell, not in $(...).
+# a new base worktree (a scratch checkout, scratch-lib.sh, with the main
+# checkout's untracked .env files and its dependencies), into
+# logs/baseline-<check>.log. The worktree is gone afterwards, also after a
+# failure. Status 1 when it couldn't run them all, with the reason in
+# logs/baseline-why.txt. It sets an EXIT trap, so call it in the current
+# shell, not in $(...).
 _baseline_run_base() {
   local task="$1" mb="$2"; shift 2
-  local logs out wt short why="" file deps check blog code
+  local logs out wt short why="" deps code=0 check blog
   logs="$(task_dir "$task")/logs"; out="$logs/baseline.log"
   wt="$(baseline_worktree "$task")"
   short="$(git -C "$REPO_ROOT" rev-parse --short "$mb")"
-  _baseline_remove "$wt"
+  scratch_remove "$wt"
   # shellcheck disable=SC2064
-  trap "_baseline_remove '$wt'" EXIT
-  mkdir -p "$(dirname "$wt")"
-  if ! git -C "$REPO_ROOT" worktree add --quiet --detach "$wt" "$mb" >> "$out" 2>&1; then
-    why="couldn't create the base worktree (see ${out#"$REPO_ROOT"/})"
-  else
-    for file in .env .env.testing; do
-      if [ -f "$REPO_ROOT/$file" ] && ! git -C "$wt" ls-files --error-unmatch -- "$file" > /dev/null 2>&1; then cp "$REPO_ROOT/$file" "$wt/$file"; fi
-    done
-    if deps="$(deps_prepare "$wt" "$out.install")"; then
-      echo "Dependencies: $deps" >> "$out"
-    else
-      why="INSTALL_CMD failed in the base worktree, which has other lockfiles (see ${out#"$REPO_ROOT"/})"
-    fi
-    if [ -f "$out.install" ]; then cat "$out.install" >> "$out"; rm -f "$out.install"; fi
-  fi
+  trap "scratch_remove '$wt'" EXIT
+  deps="$(scratch_open "$wt" "$mb" "$out.install")" || code=$?
+  case "$code" in
+    0) echo "Dependencies: $deps" >> "$out" ;;
+    2) why="couldn't create the base worktree (see ${out#"$REPO_ROOT"/})" ;;
+    *) why="INSTALL_CMD failed in the base worktree, which has other lockfiles (see ${out#"$REPO_ROOT"/})" ;;
+  esac
+  if [ -f "$out.install" ]; then cat "$out.install" >> "$out"; rm -f "$out.install"; fi
   if [ -z "$why" ]; then
     for check in "$@"; do
       blog="$logs/baseline-$check.log"
@@ -315,7 +300,7 @@ _baseline_run_base() {
       fi
     done
   fi
-  _baseline_remove "$wt"
+  scratch_remove "$wt"
   trap - EXIT
   [ -n "$why" ] || return 0
   printf '%s\n' "$why" > "$logs/baseline-why.txt"

@@ -23,7 +23,7 @@
 set -uo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/ship-gate.sh"
-source "$(dirname "$0")/deps-lib.sh"
+source "$(dirname "$0")/scratch-lib.sh"
 source "$(dirname "$0")/baseline-lib.sh"
 
 TASK="${1:?usage: run-checks.sh <task-id> [checks...]}"

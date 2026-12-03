@@ -76,8 +76,12 @@ _Avoid_: classification, sorting
 The code host the pipeline asks about merge requests and their threads: GitLab, through `glab`. Only `forge-lib.sh` talks to it; scripts get plain facts from it (an MR's state, author, branches; whether it can be reviewed or adopted) and word their own refusals. ADR 0002 names this seam and builds no second forge.
 _Avoid_: GitLab client, glab wrapper
 
+**Scratch checkout**:
+A detached git worktree of the repo, kept in its git folder where the project's test runner and linter don't see it, with the main checkout's untracked `.env` files and its dependencies (linked when the lockfiles match, installed otherwise). There are two kinds: a review worktree and the base run's temporary worktree (ADR 0008). Only `scratch-lib.sh` opens and removes them, and a removal never follows the dependency links into the main checkout.
+_Avoid_: temp checkout, clone
+
 **Review worktree**:
-The separate git worktree an MR review checks the MR's head out into, so the user's own branch and uncommitted work are never touched. Agents may read it but not change it.
+The scratch checkout an MR review checks the MR's head out into, so the user's own branch and uncommitted work are never touched. Agents may read it but not change it.
 _Avoid_: review checkout, sandbox
 
 **Review range**:
