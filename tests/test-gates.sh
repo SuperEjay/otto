@@ -303,6 +303,18 @@ check "localhost: in a ClickUp comment: refused, nothing sent" '[ $? -ne 0 ] && 
 printf 'Works now.\n' > "$T/comment.md"
 cu $S/clickup.sh comment T1 "$T/comment.md"
 check "a clean ClickUp comment is sent" '[ $? -eq 0 ] && grep -q "/comment" "$T/curl.log"'
+# clickup.sh attach (#182): agents can run it directly, so it checks text files itself.
+printf 'ok\n' > "$T/clean.txt"; printf 'Seen on localhost:3000\n' > "$T/leaky.txt"; printf '\211PNG\r\n\032\n\000\000localhost:\n' > "$T/shot.png"
+cu $S/clickup.sh attach T1 "$T/leaky.txt"
+check "#182: attach with localhost: in a text file: refused, the hit shown, nothing sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && grep -q "leaky.txt:1" "$T/out.txt" && grep -qF "waive-leak.sh T1" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
+cu $S/clickup.sh attach T1 "$T/clean.txt" "$T/leaky.txt"
+check "#182: attach with a hit in the second file: nothing uploaded, not even the first" '[ $? -ne 0 ] && ! grep -q "/attachment" "$T/curl.log"'
+cu $S/clickup.sh attach T1 "$T/clean.txt" "$T/shot.png"
+check "#182: attach uploads a clean text file and a binary file unscanned" '[ $? -eq 0 ] && [ "$(grep -c "/attachment" "$T/curl.log")" -eq 2 ]'
+printf '%s\tleak:localhost:\tan example URL\t2026-12-03T00:00:00Z\n' "$(git rev-parse HEAD)" >> $W/waivers
+cu $S/clickup.sh attach T1 "$T/leaky.txt"
+check "#182: a waived pattern lets the attached file through" '[ $? -eq 0 ] && grep -q "/attachment" "$T/curl.log"'
+grep -v $'\tleak:localhost:\t' $W/waivers > "$T/w" || true; mv "$T/w" $W/waivers
 echo "Seen on localhost:3000" > $W/evidence/AC-1.md; approve
 cu $S/upload-evidence.sh T1
 check "an uploaded text file with localhost: is refused before anything is sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && grep -q "AC-1.md:1" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
