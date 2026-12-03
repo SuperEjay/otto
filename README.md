@@ -416,7 +416,7 @@ tests/test-forge.sh         # checks forge-lib.sh, the only code that runs glab,
 tests/test-duo-round.sh     # checks duo-round-lib.sh: review.json, the round rule, and review-triage.md against the review-responder's template
 tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, refusals, parked debt, MR reviews, --finished (and --list)
 tests/test-baseline.sh      # checks pre-existing failures: the test output parsers on real samples, the base-branch run in a scratch repo, and waive-failure.sh
-tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh
+tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh, and that every post runs it first
 tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, --full, the skip pattern, an unreadable target
 tests/test-scratch.sh       # checks the scratch checkouts (scratch-lib.sh): open, move, the .env copies, dependencies, a leftover folder, removal that never follows the links
 ```

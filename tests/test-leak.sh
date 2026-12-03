@@ -177,5 +177,58 @@ check "#183: waiver_grant says what it waived, why, and for how long" 'grep -q "
 check "AC-6: the guide describes the gate and the waiver" 'grep -q "^### The leak gate" "$ROOT/payload/docs/agent-pipeline.md" && grep -q "waive-leak.sh <task-id>" "$ROOT/payload/docs/agent-pipeline.md"'
 check "AC-6: .agent.env.example has both pattern settings" 'grep -q "^LEAK_WORKFLOW_PATTERNS=" "$ROOT/payload/.agent.env.example" && grep -q "^LEAK_ENV_PATTERNS=" "$ROOT/payload/.agent.env.example"'
 
+# ---------- #197: every post runs the leak gate first (a static check) ----------
+# The refusal tests in test-gates.sh and test-post-review.sh prove each poster;
+# this catches the next one that forgets the gate entirely. It reads lines in
+# order, comments skipped, and traces no branches.
+FORGE_TEXT="forge_mr_create forge_mr_update forge_reply forge_post_thread"
+FORGE_NO_TEXT="forge_mr_assign_me forge_resolve"
+# post_problems <dir>: one line per problem in the scripts in <dir>, none when all is well.
+post_problems() {
+  local dir="$1" f name first gate fn
+  local calls="(^|[^[:alnum:]_])($(echo $FORGE_TEXT | tr ' ' '|'))([^[:alnum:]_]|$)"
+  for f in "$dir"/*.sh "$dir"/hooks/*.sh; do
+    name="${f#"$dir"/}"
+    [ "$name" = forge-lib.sh ] && continue
+    # 1. a text-carrying forge write only after "leak_check_post ... || exit"
+    first="$(grep -nE "$calls" "$f" | grep -vE '^[0-9]+:[[:space:]]*#' | head -n1 | cut -d: -f1)"
+    if [ -n "$first" ]; then
+      gate="$(grep -nE '^[^#]*leak_check_post[^#]*\|\|[[:space:]]*exit' "$f" | head -n1 | cut -d: -f1)"
+      if [ -z "$gate" ] || [ "$gate" -gt "$first" ]; then echo "$name:$first posts text without leak_check_post before it"; fi
+    fi
+    # 3. only clickup.sh runs curl (doctor.sh's tool loop only names it)
+    [ "$name" = clickup.sh ] && continue
+    grep -nE '(^|[;&|(`{[:space:]])curl[[:space:]]+[^[:space:]]' "$f" | grep -vE '^[0-9]+:[[:space:]]*(#|for [a-z]+ in )' | sed "s|^\([0-9]*\):.*|$name:\1 runs curl; only clickup.sh talks to ClickUp|"
+  done
+  # 2. every forge-lib function that writes is on one of the two lists, and every
+  #    listed function still writes
+  local writers
+  writers="$(awk '
+    /^[[:space:]]*#/ { next }
+    /^[a-z_]+\(\)[[:space:]]*\{/ { fn = $1; sub(/\(\).*/, "", fn) }
+    /glab[[:space:]]+mr[[:space:]]+(create|update|merge|close|approve|revoke|note|delete)/ || /glab[[:space:]]+api.*(-X|--method)[[:space:]]*(POST|PUT|PATCH|DELETE)/ { print fn }' "$dir/forge-lib.sh" | sort -u)"
+  for fn in $writers; do
+    case " $FORGE_TEXT $FORGE_NO_TEXT " in *" $fn "*) ;; *) echo "forge-lib.sh: $fn writes to GitLab but isn't on the carries-text or no-text list in test-leak.sh" ;; esac
+  done
+  for fn in $FORGE_TEXT $FORGE_NO_TEXT; do
+    grep -qx "$fn" <<<"$writers" || echo "forge-lib.sh: $fn is listed in test-leak.sh but no longer writes"
+  done
+}
+post_problems "$ROOT/payload/scripts/agent" > "$T/out.txt"
+check "#197: every post runs the leak gate first, forge-lib's writes are classified, only clickup.sh runs curl" '[ ! -s "$T/out.txt" ]'
+
+# The check bites: each mutation of a scratch copy is caught, naming the file.
+mutant() { rm -rf "$T/mut"; cp -r "$ROOT/payload/scripts/agent" "$T/mut"; }
+mutant; sed -i '/leak_check_post/d' "$T/mut/reply-thread.sh"; post_problems "$T/mut" > "$T/out.txt"
+check "#197: a poster without leak_check_post is caught" 'grep -q "^reply-thread.sh:[0-9]* posts text without leak_check_post" "$T/out.txt"'
+mutant; awk '/^leak_check_post/ { print "forge_reply \"$MR_IID\" \"$DID\" early" } { print }' "$ROOT/payload/scripts/agent/reply-thread.sh" > "$T/mut/reply-thread.sh"; post_problems "$T/mut" > "$T/out.txt"
+check "#197: a post before the leak gate is caught" 'grep -q "^reply-thread.sh:[0-9]* posts text without leak_check_post" "$T/out.txt"'
+mutant; printf '\nforge_note() {\n  glab api -X POST "projects/:id/merge_requests/$1/notes" -f "body=$2" >/dev/null\n}\n' >> "$T/mut/forge-lib.sh"; post_problems "$T/mut" > "$T/out.txt"
+check "#197: a new forge-lib write that isn't classified is caught" 'grep -q "^forge-lib.sh: forge_note writes to GitLab" "$T/out.txt"'
+mutant; printf '\ncurl -sS -X POST https://example.test/comment -d @x\n' >> "$T/mut/create-mr.sh"; post_problems "$T/mut" > "$T/out.txt"
+check "#197: curl outside clickup.sh is caught" 'grep -q "^create-mr.sh:[0-9]* runs curl" "$T/out.txt"'
+mutant; sed -i 's/glab api -X PUT "projects\/:id\/merge_requests\/$1\/discussions\/$2" -f "resolved=true"/true/' "$T/mut/forge-lib.sh"; post_problems "$T/mut" > "$T/out.txt"
+check "#197: a listed function that no longer writes is caught" 'grep -q "^forge-lib.sh: forge_resolve is listed" "$T/out.txt"'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
