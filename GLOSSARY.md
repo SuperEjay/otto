@@ -101,7 +101,7 @@ _Avoid_: locked file, guarded path
 ### Installing
 
 **Pipeline file**:
-A file the installer owns in the user's project, such as an agent, skill, hook or pipeline script; an update replaces it unless the user changed it. Many pipeline files are protected paths, but not all (the guide isn't), and not every protected path is a pipeline file (secrets, `.agent.env`).
+A file the installer owns in the user's project, such as an agent, skill, hook or pipeline script; an update replaces it unless the user changed it. Many pipeline files are protected paths, but not all (the guide isn't), and not every protected path is a pipeline file (secrets, `.agent.env`). The guard's tests list every pipeline file left unprotected, and why.
 _Avoid_: managed file, installed file
 
 **Personal rules**:
