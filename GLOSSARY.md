@@ -80,6 +80,10 @@ _Avoid_: GitLab client, glab wrapper
 The separate git worktree an MR review checks the MR's head out into, so the user's own branch and uncommitted work are never touched. Agents may read it but not change it.
 _Avoid_: review checkout, sandbox
 
+**Review range**:
+What a review covers: the whole branch or MR from where it left its target branch (`origin/<target>`), or on a re-review only the commits since the reviewed head. Lockfiles and generated files (`MR_REVIEW_SKIP_PATTERN`) don't count in an MR review. When the target branch can't be read, there is no range: the review stops with an error, never as "no changes". Only `review-lib.sh` works it out; the reviewer's signals and the router's focus stop both use it.
+_Avoid_: diff, review scope, delta
+
 **Finding**:
 One numbered item (`CR-<n>`) in a task's `code-review.md`: a problem the reviewer found, with the user's Decision on it and the pipeline's bookkeeping lines (Route, Thread, Status, Replied). Both routes have them; only `findings-lib.sh` reads or changes them.
 _Avoid_: comment, issue, note

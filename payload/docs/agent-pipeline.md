@@ -530,8 +530,9 @@ They share nothing but the repository.
    become `spec-gap` findings, not questions.
 2. **`focus`** stop, only when the MR changes more than `MR_REVIEW_MAX_FILES`
    files (default 40). Files matching `MR_REVIEW_SKIP_PATTERN`, lockfiles and
-   generated files by default, don't count. Reply with what to review, or
-   approve to review the files with the most churn.
+   generated files by default, don't count, here or in the review signals'
+   churn table. Reply with what to review, or approve to review the files
+   with the most churn.
 3. **Checks** (verifier): your lint, type check and tests on the MR's head, in
    the worktree. A failure doesn't stop the review: it becomes a blocker or
    major finding.
@@ -777,7 +778,8 @@ It starts from `review-signals.sh`, a cheap report of mechanical leads: churn
 per file, source changed without a matching test change, new TODOs, debug
 output, focused or skipped tests, lint and type suppressions, possible secrets,
 hard-coded URLs, swallowed errors, timing hacks, dependency changes and
-migrations. Then it reads the diff file by file. Every finding in
+migrations. If the target branch can't be read, it stops with an error rather
+than reporting no changes. Then it reads the diff file by file. Every finding in
 `code-review.md` has a severity, a concrete failure scenario, a suggested fix,
 an effort estimate and a recommendation. It also covers **pre-existing debt** in
 the code the change touches.

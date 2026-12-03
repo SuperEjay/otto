@@ -109,6 +109,7 @@ source "$(dirname "$0")/evidence-lib.sh"
 source "$(dirname "$0")/ship-gate.sh"
 source "$(dirname "$0")/findings-lib.sh"
 source "$(dirname "$0")/duo-round-lib.sh"
+source "$(dirname "$0")/review-lib.sh"
 
 # A plan with more S slices than this stops for the user (ADR 0001).
 MAX_PLAN_SLICES=6
@@ -343,8 +344,7 @@ decide_review() {
   if [ "$(state_reviewed_sha "$TASK")" != "$head" ]; then
     local files
     if ! files="$(_review_files)"; then
-      local target; target="$(state_target_branch "$TASK")"
-      _unreadable focus "Can't count the MR's files: origin/${target:-$BASE_BRANCH} (its target branch) can't be read here. Run /review-mr $iid again to fetch it."; return
+      _unreadable focus "Can't count the MR's files: origin/$(review_target "$TASK") (its target branch) can't be read here. Run /review-mr $iid again to fetch it."; return
     fi
     n="$(printf '%s' "$files" | grep -c . || true)"
   fi
@@ -403,21 +403,9 @@ decide_review() {
   _end "Review of !$iid done at $(_head --short): $posted posted, $debt parked in $REL/tech-debt.md, $skipped skipped$also. Run /review-mr $iid again after the author pushes."
 }
 
-# _review_files: the files the MR changes, from where it left its target branch
-# to its head, without the ones MR_REVIEW_SKIP_PATTERN matches. On a re-review,
-# only the files changed since the reviewed head. Returns 1 when the target
-# branch can't be read.
-_review_files() {
-  local base target reviewed
-  target="$(state_target_branch "$TASK")"
-  reviewed="$(state_reviewed_sha "$TASK")"
-  if [ -n "$reviewed" ] && [ "$reviewed" != "$(_head)" ] && git merge-base --is-ancestor "$reviewed" "$(_head)" 2>/dev/null; then
-    base="$reviewed"
-  else
-    base="$(git merge-base "refs/remotes/origin/${target:-$BASE_BRANCH}" "$(_head)" 2>/dev/null)" || return 1
-  fi
-  git -C "$HEAD_DIR" diff --name-only "$base" HEAD | grep -Ev "$MR_REVIEW_SKIP_PATTERN" || true
-}
+# _review_files: the files the MR's review range counts (review-lib.sh), read
+# in its review worktree. Returns 1 when the target branch can't be read.
+_review_files() { (cd "$HEAD_DIR" && review_files "$TASK"); }
 
 # check_duo: the MR is open. /fetch-review moves the Duo round on; each round
 # is triaged, re-verified, and pushed and replied to, with one stop before the

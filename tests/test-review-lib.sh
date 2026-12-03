@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Tests the review range (scripts/agent/review-lib.sh, GLOSSARY "Review range"):
+# what a review covers, shared by review-signals.sh and the router's focus stop.
+# Runs in a scratch repo with a local remote.
+# Usage: tests/test-review-lib.sh     (exit 0 = all passed)
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+pass=0; fail=0
+check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; sed 's/^/      /' "$T/out.txt" 2>/dev/null; fi; }
+S=scripts/agent
+
+# ---------- scratch repo: main on origin, a branch off it ----------
+git init -q --bare -b main "$T/remote.git"
+git init -q -b main "$T/proj"; cd "$T/proj"
+git config user.email t@t; git config user.name t
+git remote add origin "$T/remote.git"
+mkdir -p scripts; cp -r "$ROOT/payload/scripts/agent" scripts/
+printf '.work/\n' > .gitignore
+mkdir src; echo one > src/a.ts
+git add -A; git commit -qm init; git push -q origin main
+FORK="$(git rev-parse HEAD)"
+git checkout -q -b feature/T1
+echo two > src/b.ts; echo '{}' > package-lock.json; mkdir dist; echo x > dist/app.js
+git add -A; git commit -qm "the work"
+FIRST="$(git rev-parse HEAD)"
+bash -c 'source scripts/agent/config.sh; state_init T1 feature/T1'
+
+# lib <shell code>: runs it with config.sh and review-lib.sh sourced, output in out.txt.
+lib() { bash -c "source $S/config.sh; source $S/review-lib.sh; $1" > "$T/out.txt" 2>&1; rc=$?; out="$(cat "$T/out.txt")"; }
+reviewed() { bash -c 'source scripts/agent/config.sh; state_set_reviewed_sha T1 "$1"' _ "$1"; }
+
+# ---------- the target ----------
+lib 'review_target T1'
+check "a task's target is BASE_BRANCH" '[ "$out" = main ]'
+
+# ---------- a first review: the whole branch ----------
+lib 'review_base T1'
+check "no review yet: the full range from where the branch left its target" '[ $rc -eq 0 ] && [ "$out" = "$FORK full" ]'
+lib 'review_files T1'
+check "review_files: the files changed, without lockfiles and generated files" '[ $rc -eq 0 ] && [ "$out" = src/b.ts ]'
+
+# ---------- a re-review: only the commits since the reviewed head ----------
+reviewed "$FIRST"
+lib 'review_base T1'
+check "reviewed == HEAD: an empty delta from HEAD" '[ "$out" = "$FIRST delta" ]'
+lib 'review_files T1'
+check "... with no files" '[ $rc -eq 0 ] && [ -z "$out" ]'
+echo three > src/c.ts; git add -A; git commit -qm "a fix"
+lib 'review_base T1'
+check "after more commits: the delta since the reviewed head" '[ "$out" = "$FIRST delta" ]'
+lib 'review_files T1'
+check "... and only its files" '[ "$out" = src/c.ts ]'
+lib 'review_base T1 --full'
+check "--full: the whole branch again" '[ "$out" = "$FORK full" ]'
+lib 'review_files T1 --full'
+check "review_files --full: every counted file" '[ "$out" = "$(printf "src/b.ts\nsrc/c.ts")" ]'
+
+# ---------- a rewritten history: the reviewed head is gone ----------
+git checkout -q --detach "$FORK"; echo again > src/d.ts; git add -A; git commit -qm rebased
+lib 'review_base T1'
+check "the reviewed head isn't an ancestor: the full range again" '[ "$out" = "$FORK full" ]'
+
+# ---------- an MR review: its target branch ----------
+git push -q origin "$FORK:refs/heads/release"
+bash -c 'source scripts/agent/config.sh; state_init_review mr-7 7 && state_set_target_branch mr-7 release'
+git fetch -q origin
+lib 'review_target mr-7'
+check "an MR review's target is its target branch" '[ "$out" = release ]'
+lib 'review_base mr-7'
+check "an MR review: the full range from its target branch" '[ $rc -eq 0 ] && [ "$out" = "$FORK full" ]'
+
+# ---------- the target can't be read ----------
+bash -c 'source scripts/agent/config.sh; state_set_target_branch mr-7 no-such-branch'
+lib 'review_base mr-7'
+check "the target branch can't be read: returns 1, prints nothing" '[ $rc -eq 1 ] && [ -z "$out" ]'
+lib 'review_files mr-7'
+check "review_files: returns 1 too" '[ $rc -eq 1 ] && [ -z "$out" ]'
+# a local branch named origin/<target> isn't the remote's branch
+git branch -q origin/no-such-branch "$FORK"
+lib 'review_base mr-7'
+check "a local branch called origin/<target> doesn't count as the target" '[ $rc -eq 1 ]'
+
+echo "passed=$pass failed=$fail"
+[ "$fail" -eq 0 ]
