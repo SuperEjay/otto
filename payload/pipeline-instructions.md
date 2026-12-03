@@ -38,6 +38,12 @@ Before adding validation, normalisation, conversion, parsing, fallbacks or helpe
 7. **Size check before commit.** If the diff is much bigger than the requirement, or a helper has more than one job, cut it back.
 8. **Record unconfirmed assumptions.** If you couldn't verify the data format, say so in your reply instead of covering it with code.
 
+## Tests own their data
+- A test asserts only on data it creates itself: factories, fixtures, entries or blueprints made in the test, fakes and mocks.
+- It never reads data that people or other systems change: a database seeded from production, config driven by `.env`, live API responses, translation strings editors maintain. That test breaks later for reasons unrelated to the code.
+- Example: in Statamic, editors change `content/` (collections, globals, navigation) through the control panel, and its Git automation commits the change. Create the entry in the test instead.
+- `bash scripts/agent/stacks.sh hints` names the paths to watch in this project, when it knows any.
+
 ## Merging the base branch
 - When both sides add to the same file, keep both and make each function complete.
 - If a lockfile changed, run a clean install (`npm ci`, `composer install`), then `scripts/agent/run-checks.sh <task-id> all` before committing.

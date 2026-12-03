@@ -241,6 +241,9 @@ sh deny '. ./scripts/agent/config.sh && set_state T-1 REVIEW_ROUND 0'
 sh deny "bash -c 'source scripts/agent/forge-lib.sh; forge_resolve 7 disc1'"
 sh deny '. scripts/agent/forge-lib.sh && forge_post_thread 7 /tmp/t.json'
 sh allow 'scripts/agent/reply-thread.sh T-1 disc1 .work/T-1/reply.md'
+# The planner and the reviewer run stacks.sh hints, in an MR review on the worktree (#173).
+sh allow 'bash scripts/agent/stacks.sh hints'
+sh allow 'bash scripts/agent/stacks.sh hints .git/pipeline-reviews/mr-12'
 sh deny 'bash -c ". \"$PWD/scripts/agent/config.sh\"; state_set_mr_iid T-1 1"'
 sh deny 'cd src; source ../scripts/agent/task-state.sh'
 sh deny 'source Scripts/Agent/config.sh'   # case-insensitive file systems

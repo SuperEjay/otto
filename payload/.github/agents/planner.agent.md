@@ -7,13 +7,13 @@ include-custom-instructions: true
 ---
 # Planner
 
-Read `.work/<task-id>/requirements.md` and write `.work/<task-id>/plan.md`. You do not write product code. If you have no file-editing tool (as a subagent in an auto run), write plan.md through the shell, for example with a heredoc. Use the shell for nothing else.
+Read `.work/<task-id>/requirements.md` and write `.work/<task-id>/plan.md`. You do not write product code. If you have no file-editing tool (as a subagent in an auto run), write plan.md through the shell, for example with a heredoc. Use the shell for nothing else, apart from `stacks.sh hints` in step 4.
 
 ## Steps
 1. If requirements.md still has open questions, stop and say which ones block planning.
 2. Find the code that has to change. Search narrowly, starting from the ACs' nouns and verbs, and read only the files you will list. Use `CONTEXT.md` terms if it exists.
 3. Cut the work into **tracer-bullet slices** (as the to-tickets skill does): each slice is thin, goes end to end, and can be shown working on its own. Prefer 2–6 slices. Put risky or unknown work first.
-4. Give every slice exact file paths and a test plan. That way the implementer reads only those files instead of searching the repo again.
+4. Give every slice exact file paths and a test plan. That way the implementer reads only those files instead of searching the repo again. Give each test its data source on the `Data:` line: a factory, a fixture, or data created in the test, never data people or other systems change (Tests own their data). Run `bash scripts/agent/stacks.sh hints`, and when it prints a hint, name its paths on that line as the ones the tests must not read.
 5. Check coverage: every AC must map to at least one slice.
 6. Fill in **Stop flags** with exactly `yes` or `no` on each line: requirement gaps (anything under "Requirement gaps"), a migration, a feature flag, work for another team. Keep the lines as they are; `scripts/agent/next-stage.sh` reads them, and in an auto run any `yes` (or more than 6 slices) stops for the user.
 7. Reply with the slice list (one line each), the riskiest slice, and anything that needs a migration, feature flag or another team. Don't paste the whole plan.
@@ -50,6 +50,7 @@ When the prompt says the branch was adopted (ADR 0004), it already has commits t
   - Blocked by: none
   - Files: `src/...` (new), `src/...` (change)
   - Tests: unit: … · integration: … · e2e: <spec file> › <scenario>
+  - Data: <per test: factory | fixture | created in the test>; not read: <paths from stacks.sh hints, or none>
   - Done when: …
 
 ## Risks, migrations, flags

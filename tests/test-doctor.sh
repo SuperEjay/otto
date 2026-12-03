@@ -283,6 +283,33 @@ check "the section changes no file (.agent.env included)" 'snapshot | cmp -s - "
 cp .agent.env.example .agent.env
 rm -rf composer.json artisan package.json package-lock.json
 
+# ---------- data that changes outside the code (#173) ----------
+# Statamic (statamic/cms in composer.json): editors change content/ through the
+# control panel, so no test may assert on it. doctor.sh shows the hint, and
+# stacks.sh hints prints it for the planner and the reviewer.
+hints() { bash scripts/agent/stacks.sh hints "$@" > "$T/out.txt" 2>&1; rc=$?; }
+doc
+check "no Statamic: no data hint in doctor" '! grep -qi "statamic\|tests own their data" "$T/out.txt"'
+hints
+check "no Statamic: stacks.sh hints prints nothing, exit 0" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
+cat > composer.json <<'EOF'
+{"require":{"laravel/framework":"^11.0","statamic/cms":"^5.0"}}
+EOF
+touch artisan; doc
+check "Statamic: still the Laravel stack" 'line INFO "test tooling: Laravel \(composer\.json, artisan\)"'
+check "Statamic: an INFO hint naming content/ and resources/blueprints/" 'line INFO "tests own their data: Statamic.*content/.*resources/blueprints/"'
+check "Statamic: the hint says why (editors, the control panel)" 'line INFO "tests own their data:.*control panel"'
+hints
+check "stacks.sh hints: the same line, without the INFO prefix" 'grep -q "^tests own their data: Statamic.*content/.*resources/blueprints/" "$T/out.txt" && [ "$(wc -l < "$T/out.txt")" -eq 1 ]'
+mkdir -p "$T/other"; cp composer.json "$T/other/"; rm composer.json artisan
+hints "$T/other"
+check "stacks.sh hints <dir>: reads that directory (the review worktree)" 'grep -q "Statamic" "$T/out.txt"'
+hints "$T/nope"
+check "stacks.sh hints <missing dir>: exit 2 with a message" '[ $rc -eq 2 ] && grep -q "no such directory" "$T/out.txt"'
+bash scripts/agent/stacks.sh > "$T/out.txt" 2>&1; rc=$?
+check "stacks.sh without a command: usage, exit 2" '[ $rc -eq 2 ] && grep -q "usage" "$T/out.txt"'
+check "doctor.sh names no Statamic path: the hint rows are in stacks.sh" '! grep -qiE "statamic|blueprints" "$ROOT/payload/scripts/agent/doctor.sh"'
+
 # AC-7: the stacks live in one table in stacks.sh, which says how to add one.
 check "doctor.sh names no stack's tools: they're all in stacks.sh" '! grep -qiE "composer|artisan|pest|phpunit|pint|larastan" "$ROOT/payload/scripts/agent/doctor.sh"'
 check "stacks.sh says how to add a stack" 'grep -q "^# To add a stack" "$ROOT/payload/scripts/agent/stacks.sh"'

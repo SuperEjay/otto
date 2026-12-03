@@ -137,7 +137,7 @@ its reply with a **Next:** line naming the agent to pick and what to say, e.g.
 | `.github/skills/cleanup/SKILL.md` | `/cleanup <id>` or `/cleanup --finished`: once a task's MR is merged or closed, removes its branch (merged only), its `.work/` folder and, for an MR review, its worktree (see "Cleanup" under "Daily use: auto run") |
 | `.github/hooks/pipeline-guard.json` | Hooks: a guard before every agent tool call, and a formatter after each edit |
 | `.github/copilot-instructions.md` | Six short rules every agent follows (kept short on purpose: it's sent with every request) |
-| `scripts/agent/` | Deterministic steps: branch/folder setup, ClickUp fetch/comment/status/attach, condensed test runner, review signals, evidence capture/approve/upload, MR create/update, Duo fetch, applying a thread's suggestion block (`apply-suggestion.sh`), thread reply/resolve, MR review setup and posting (`start-review.sh`, `set-review-spec.sh`, `post-review-thread.sh`), cleaning up finished tasks (`cleanup-task.sh`), `doctor.sh`, which checks your setup, `stacks.sh`, its test tooling per stack, and `base-branch.sh`, which detects origin's default branch |
+| `scripts/agent/` | Deterministic steps: branch/folder setup, ClickUp fetch/comment/status/attach, condensed test runner, review signals, evidence capture/approve/upload, MR create/update, Duo fetch, applying a thread's suggestion block (`apply-suggestion.sh`), thread reply/resolve, MR review setup and posting (`start-review.sh`, `set-review-spec.sh`, `post-review-thread.sh`), cleaning up finished tasks (`cleanup-task.sh`), `doctor.sh`, which checks your setup, `stacks.sh`, its test tooling per stack and the paths no test may read (`stacks.sh hints`), and `base-branch.sh`, which detects origin's default branch |
 | `.agent.env.example` | Your test commands, Duo username, round limit, ClickUp workspace and status, and the MR review settings |
 
 **No MCP needed.** ClickUp goes through its REST API (`scripts/agent/clickup.sh`)
@@ -630,6 +630,18 @@ rules every agent follows. The ones you'll notice:
 - **Never commit agent-generated files**, and stage by explicit path.
 - **Prove it's needed before building** validation, fallbacks or helpers: check
   what the source really sends, start simple, and name the input each guard is for.
+- **Tests own their data.** A test asserts only on data it creates itself
+  (factories, fixtures, entries or blueprints made in the test, fakes). It never
+  reads data that people or other systems change: a database seeded from
+  production, `.env`-driven config, live APIs, translations editors maintain.
+  Such a test passes today and breaks when someone edits the data. The planner
+  gives each test a `Data:` source in plan.md, the implementer follows it, and
+  the reviewer (and `/review-mr`) reports a test that reads data it didn't
+  create. `bash scripts/agent/stacks.sh hints` names the paths to watch, and
+  doctor prints them: on a Statamic project (`statamic/cms` in
+  `composer.json`), `content/` and `resources/blueprints/`, which editors
+  change through the control panel. No hook enforces this: a script can't tell
+  a test that created its entry from one that didn't.
 - **Posting:** the agent shows you the exact text first, with no customer data,
   secrets, local paths or raw logs.
 

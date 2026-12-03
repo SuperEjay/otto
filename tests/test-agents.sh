@@ -166,6 +166,20 @@ check "rules: merging the base branch" 'pi "^## Merging the base branch" && pi "
 check "rules: temporary dependencies" 'pi "^## Temporary dependencies" && pi "--no-save --package-lock=false"'
 check "rules: tests named by behaviour, Conventional Commits, no fix\(review\)" 'pi "^## Tests and commits" && pi "by behaviour" && pi "Conventional Commits" && pi "never \`fix\(review\)\`"'
 check "rules: posting: draft first, no customer data or secrets, no raw output, no duplicates" 'pi "^## Posting to ClickUp and GitLab" && pi "Draft first" && pi "customer" && pi "secrets" && pi "raw output" && pi "duplicates"'
+# ---------- tests own their data (#173) ----------
+# A test asserts only on data it creates. Statamic's content/ is the named
+# example; stacks.sh hints says when a project has such paths.
+check "rules: tests own their data, next to the other general rules" 'pi "^## Tests own their data" && [ "$(grep -nE "^## (Prove it.s needed|Tests own their data|Tests and commits)" "$PI" | wc -l)" -eq 3 ]'
+check "rules: only data the test creates: factories, fixtures, fakes" 'pi "factor(y|ies)" && pi "fixtures?" && pi "fakes?"'
+check "rules: never data people or other systems change, with examples" 'pi "people or other systems change" && pi "seeded from production" && pi "\.env" && pi "live API" && pi "translation"'
+check "rules: Statamic content/ and globals are the named example" 'pi "Statamic" && pi "\`content/\`" && pi "globals" && pi "control panel"'
+check "rules: stacks.sh hints names the paths to watch" 'pi "scripts/agent/stacks.sh hints"'
+check "planner: the template gives each test its data source" 'section planner Template | grep -qE "^  - Data: .*factory.*fixture.*created in the test"'
+check "planner: runs stacks.sh hints and names the paths to watch" 'section planner Steps | grep -q "scripts/agent/stacks.sh hints" && section planner Steps | grep -q "Data:"'
+check "implementer: follows the plan's data source, never live content" 'section implementer Steps | grep -q "data source" && section implementer Steps | grep -qi "never point a test at"'
+check "reviewer: the checklist reports a test that reads data it didn't create" 'section reviewer Checklist | grep -q "data it didn.t create" && section reviewer Checklist | grep -q "stacks.sh hints"'
+check "reviewer: an MR review reports it too, with hints from the review worktree" 'mr reviewer "data it didn.t create" && mr reviewer "stacks.sh hints <review worktree>"'
+
 check "rules: the rules stay short (under 90 lines)" '[ "$(wc -l < "$PI")" -lt 90 ]'
 # No agent tells an agent to put a workflow id or fix(review) in a commit or the MR.
 check "agents: no commit message with AC-n, CR-n or fix(review)" '! grep -nE "(commit|-m ).*(AC-n|CR-n|fix\(review\))|fix\(review\)|cover AC-n" "$A"/*.agent.md'
