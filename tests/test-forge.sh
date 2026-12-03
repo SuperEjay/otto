@@ -12,8 +12,10 @@ export FAKE_FORGE="$T/forge"; mkdir -p "$FAKE_FORGE"
 export PATH="$ROOT/tests/lib/fake-glab:$PATH"
 # lib <function> [args...]: runs one forge function in a fresh shell, as a script
 # that sourced the library would; stdout in $out, stdout+stderr in $T/out.txt.
+# LIB_PATH=<dir> lib ...: that shell alone gets PATH=<dir>; lib's own commands
+# keep the full PATH, so its capture of stderr still works (#184).
 lib() {
-  out="$(bash -c 'set -euo pipefail; source "$1"; shift; "$@"' _ "$ROOT/payload/scripts/agent/forge-lib.sh" "$@" 2> "$T/err.txt")"; rc=$?
+  out="$(PATH="${LIB_PATH:-$PATH}" "$BASH" -c 'set -euo pipefail; source "$1"; shift; "$@"' _ "$ROOT/payload/scripts/agent/forge-lib.sh" "$@" 2> "$T/err.txt")"; rc=$?
   { printf '%s\n' "$out"; cat "$T/err.txt"; } > "$T/out.txt"
 }
 US=$'\037'
@@ -68,12 +70,15 @@ lib forge_mr_state 99
 check "forge_mr_state: an MR glab can't find, non-zero and nothing on stdout" '[ $rc -ne 0 ] && [ -z "$out" ]'
 : > "$FAKE_FORGE/calls.log"; lib forge_mr_state x
 check "forge_mr_state: a non-number iid, non-zero before glab" '[ $rc -ne 0 ] && [ -z "$out" ] && [ ! -s "$FAKE_FORGE/calls.log" ]'
-# nobin <tool...>: a PATH holding bash and the given tools only (no glab, or no jq).
-nobin() { local d="$T/bin-$*"; d="${d// /-}"; mkdir -p "$d"; local t; for t in bash "$@"; do ln -sf "$(command -v "$t")" "$d/$t"; done; echo "$d"; }
-PATH="$(nobin jq)" lib forge_mr_state 7
+# nobin <tool...>: a PATH holding the given tools, plus bash and the utilities
+# the fake glab needs (cat, mv), so only the tool left out is missing (#184).
+nobin() { local d="$T/bin-$*"; d="${d// /-}"; mkdir -p "$d"; local t; for t in bash cat mv "$@"; do ln -sf "$(command -v "$t")" "$d/$t"; done; echo "$d"; }
+: > "$FAKE_FORGE/calls.log"; LIB_PATH="$(nobin jq)" lib forge_mr_state 7
 check "forge_mr_state: no glab, non-zero and nothing on stdout" '[ $rc -ne 0 ] && [ -z "$out" ]'
-PATH="$(nobin glab)" lib forge_mr_state 7
+check "forge_mr_state: no glab, so it fails for want of glab (#184)" '[ ! -s "$FAKE_FORGE/calls.log" ] && grep -q "glab: command not found" "$T/out.txt"'
+: > "$FAKE_FORGE/calls.log"; LIB_PATH="$(nobin glab)" lib forge_mr_state 7
 check "forge_mr_state: no jq, non-zero and nothing on stdout" '[ $rc -ne 0 ] && [ -z "$out" ]'
+check "forge_mr_state: no jq, so it fails for want of jq after glab answered, not on a broken fake (#184)" 'grep -q "merge_requests/7" "$FAKE_FORGE/calls.log" && grep -q "jq: command not found" "$T/out.txt" && ! grep -q "404" "$T/out.txt"'
 
 # ---------- forge_mr_summary ----------
 jq '. + {title: "Export", description: "Closes CU-86abc", web_url: "https://gitlab.test/mr/7", draft: true}' "$FAKE_FORGE/mr-7.json" > "$T/m" && mv "$T/m" "$FAKE_FORGE/mr-7.json"
