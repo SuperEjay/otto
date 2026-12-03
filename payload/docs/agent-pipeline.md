@@ -645,6 +645,50 @@ rules every agent follows. The ones you'll notice:
 - **Posting:** the agent shows you the exact text first, with no customer data,
   secrets, local paths or raw logs.
 
+### The leak gate (enforced)
+
+Otto doesn't just ask the agents to keep workflow words and environment
+details out: it refuses to push or post them (`scripts/agent/leak-lib.sh`).
+
+- **Before a push** (`push-branch.sh`, and `create-mr.sh` through the ship
+  gate): the branch's added lines and new file names (from where it left
+  `origin/<BASE_BRANCH>`), its commit messages and its name are checked for
+  **workflow words**: `AC-1`, `CR-1`, `S-1`, `D-1`, `.work/`, `plan.md`,
+  `requirements.md`, `verification.md`, `code-review.md`, `tech-debt.md`,
+  `evidence.md`, `mr.md`, `review.json`, `AGENTS.md`, `*.agent.md`, the stage
+  names implementer, verifier, shipper, review-responder and gap-checker, and
+  `fix(review)`. Removed lines aren't checked. Environment details are fine in
+  code: config defaults and tests need them.
+- **Before a post**: the MR title and description (`create-mr.sh`), thread
+  replies (`reply-thread.sh`), review threads (`post-review-thread.sh`),
+  ClickUp comments (`clickup.sh comment`) and uploaded text evidence
+  (`upload-evidence.sh`) are checked for workflow words and **environment
+  details**: `localhost:`, `127.0.0.1`, `/home/`, `/Users/`, `/tmp/` and
+  `pk_` tokens. Only what the agent wrote is checked: Otto's own
+  `**[pipeline]**` and `**[pipeline review] CR-n …**` prefixes are added after
+  the check, so they never trip it. The evidence comment lists each item's
+  caption, without its AC id.
+
+A refusal lists each hit as `<where>  <pattern>  <line>` (a file and line, a
+commit, the branch name, or the line of the text) and sends nothing. The agent
+rewords it and tries again. Add your own patterns with `LEAK_WORKFLOW_PATTERNS`
+and `LEAK_ENV_PATTERNS` in `.agent.env`, one per line; the built-ins always
+apply. Planner, reviewer, pipeline and evidence aren't on the list, since
+they're everyday words in product code: add them if your project never uses
+them.
+
+**Letting one through.** When a hit is meant to be there (a product word that
+looks like an id, an example URL the MR has to show), waive it yourself, in
+your own terminal (agents are denied). The refusal prints the command:
+
+```bash
+scripts/agent/waive-leak.sh <task-id> '<pattern>' "<reason>"
+```
+
+It lets that pattern through for the task's pushes and posts at the current
+commit only: any new commit cancels it. It's kept with the failure waivers in
+`.work/<id>/waivers`.
+
 ## Hooks (enforced rules)
 
 `.github/hooks/pipeline-guard.json` runs `scripts/agent/hooks/pre-tool-guard.sh`
@@ -654,7 +698,7 @@ instructions into enforcement:
 | Decision | What |
 |---|---|
 | **Ask you** | Anything that publishes: `create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, and `clickup.sh comment / status / attach`. In an MR review: each `post-review-thread.sh` (a finding posted on the MR) and each `reply-thread.sh mr-<iid>` reply. Cleaning up (`cleanup-task.sh`, `start-review.sh <iid> --done`), which deletes a task's branch, work folder or review worktree. VS Code shows a confirm prompt, which is your final go-ahead. |
-| **Deny** | Running `approve-evidence.sh` or `waive-failure.sh`, or touching `evidence/APPROVED`, `evidence/UPLOADED`, `verified-head` or `.work/<id>/waivers` |
+| **Deny** | Running `approve-evidence.sh`, `waive-failure.sh` or `waive-leak.sh`, or touching `evidence/APPROVED`, `evidence/UPLOADED`, `verified-head` or `.work/<id>/waivers` |
 | **Deny** | Running `next-stage.sh` from a subagent, however it's spelled (quoted, through a variable or a glob, piped into a shell). Only the orchestrator runs the auto run's router, so a stage agent can't approve a stop itself. Reading it with `cat`, `grep` or `git diff` is fine. |
 | **Deny** | Changing `.work/<id>/state.env` (the task state), `.work/<id>/status.md` (the auto run's record, including stop approvals) or `.work/<id>/run.log` (the run log) through edit tools or the shell. Agents may read them; only the scripts write them. |
 | **Deny** | Sourcing the pipeline's scripts (`source scripts/agent/config.sh`, `. scripts/agent/ship-gate.sh`…). Their functions would record a verified commit, approve evidence or change the task state without the scripts' checks. Agents run the scripts instead. |

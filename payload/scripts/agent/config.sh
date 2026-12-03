@@ -38,6 +38,10 @@ fi
 : "${EVIDENCE_VIEWPORT:=1440x900}"
 : "${INSTALL_CMD=npm ci}"
 : "${MR_REVIEW_MAX_FILES:=40}"
+# The leak gate (#174, leak-lib.sh): extra patterns, one extended regex per
+# line, added to the built-in workflow words and environment details.
+: "${LEAK_WORKFLOW_PATTERNS:=}"
+: "${LEAK_ENV_PATTERNS:=}"
 : "${MR_REVIEW_SKIP_PATTERN:=(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile\.lock|poetry\.lock|Cargo\.lock|composer\.lock|go\.sum)$|\.min\.(js|css)$|\.map$|\.snap$|(^|/)(dist|build|__generated__)/}"
 
 task_dir() { echo "$WORK_DIR/$1"; }

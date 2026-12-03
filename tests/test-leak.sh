@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Tests the leak gate's scan (#174): leak-lib.sh on its own, in a scratch repo.
+# The two pattern groups, what each scan reads (only added diff lines, commit
+# messages, the branch name, posted text), extra patterns from .agent.env, and
+# the user's waiver at HEAD.
+# Usage: tests/test-leak.sh     (exit 0 = all passed)
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+pass=0; fail=0
+check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; cat "$T/out.txt" 2>/dev/null | sed 's/^/      /'; fi; }
+TAB=$'\t'
+
+git init -q --bare -b main "$T/remote.git"
+git init -q -b main "$T/proj"; cd "$T/proj"
+git config user.email t@t; git config user.name t
+git remote add origin "$T/remote.git"
+mkdir -p scripts; cp -r "$ROOT/payload/scripts/agent" scripts/
+printf '.work/\n.agent.env\n' > .gitignore
+printf 'one\nsee AC-1 here\n' > a.txt; git add -A; git commit -qm init; git push -q origin main
+
+# lib <code>: run <code> with config.sh and leak-lib.sh sourced; output in out.txt, status in rc.
+lib() { bash -c 'source scripts/agent/config.sh; source scripts/agent/leak-lib.sh; eval "$1"' _ "$1" > "$T/out.txt" 2>&1; rc=$?; }
+# text_hits <group> <text>: the hits leak_scan_text finds in <text>.
+text_hits() { printf '%s\n' "$2" | bash -c 'source scripts/agent/config.sh; source scripts/agent/leak-lib.sh; leak_scan_text "posted text" "$1"' _ "$1" > "$T/out.txt" 2>&1; rc=$?; }
+
+# ---------- AC-1: each default pattern hits ----------
+while IFS='|' read -r group sample; do
+  text_hits "$group" "a line with $sample in it"
+  check "AC-1: $group hits \"$sample\"" '[ $rc -eq 0 ] && [ -s "$T/out.txt" ] && grep -q "^posted text:1$TAB" "$T/out.txt"'
+done <<'EOF'
+workflow|AC-1
+workflow|CR-2
+workflow|S-3
+workflow|D-4
+workflow|.work/T1
+workflow|plan.md
+workflow|requirements.md
+workflow|verification.md
+workflow|code-review.md
+workflow|tech-debt.md
+workflow|evidence.md
+workflow|mr.md
+workflow|review.json
+workflow|AGENTS.md
+workflow|implementer.agent.md
+workflow|the implementer
+workflow|Verifier
+workflow|the shipper
+workflow|review-responder
+workflow|gap-checker
+workflow|fix(review)
+env|localhost:3000
+env|127.0.0.1
+env|/home/me/app
+env|/Users/me/app
+env|/tmp/out.txt
+env|pk_123abc
+EOF
+
+text_hits workflow "rename the Cart total, see GTM-10229"
+check "AC-1: clean text passes (the ClickUp id is allowed)" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
+text_hits workflow "MAC-1 and TRACKS-2 and code_verifier and planner are product words"
+check "AC-1: ids inside longer words and everyday words don't hit" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
+text_hits env "AC-1"
+check "the env group alone doesn't look for workflow words" '[ ! -s "$T/out.txt" ]'
+text_hits workflow "localhost:3000"
+check "the workflow group alone doesn't look for environment details" '[ ! -s "$T/out.txt" ]'
+text_hits "workflow env" $'first\nsecond on localhost:8080'
+check "a hit names the line and the pattern, then the text" '[ "$(cat "$T/out.txt")" = "posted text:2${TAB}localhost:${TAB}second on localhost:8080" ]'
+
+# ---------- the branch: added lines, file names, commit messages, the branch name ----------
+git switch -q -c feature/T1-cart
+lib 'leak_scan_push'
+check "a branch with no commits passes" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
+sed -i '/AC-1/d' a.txt; echo two >> a.txt; git commit -qam "fix: drop the old note"
+lib 'leak_scan_push'
+check "AC-1: a clean diff and message pass; a removed line with AC-1 isn't scanned" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
+printf 'x\nconst url = "http://localhost:3000"\n' > b.txt; git add b.txt; git commit -qm "feat: add b"
+lib 'leak_scan_push'
+check "AC-3: localhost: in code passes the push scan" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
+printf 'y\n// covers AC-2\n' >> b.txt; git commit -qam "test: cover the total"
+lib 'leak_scan_push'
+check "an added line: file and new line number" 'grep -q "^b.txt:4${TAB}\\\\bAC-\[0-9\]${TAB}// covers AC-2$" "$T/out.txt"'
+git reset -q --hard HEAD~1
+echo z > plan.md; git add plan.md; git commit -qm "chore: notes"
+lib 'leak_scan_push'
+check "an added file's name is scanned" 'grep -q "^file name${TAB}plan\\\\.md${TAB}plan.md$" "$T/out.txt"'
+git reset -q --hard HEAD~1
+git commit -q --allow-empty -m "feat: total" -m "Implements S-1 from plan.md"
+lib 'leak_scan_push'
+check "a commit message: its short sha" 'grep -q "^commit $(git rev-parse --short HEAD)${TAB}\\\\bS-\[0-9\]${TAB}Implements S-1 from plan.md$" "$T/out.txt" && grep -c "^commit" "$T/out.txt" | grep -qx 2'
+git reset -q --hard HEAD~1
+git branch -q -m feature/T1-AC-3-cart
+lib 'leak_scan_push'
+check "the branch name" 'grep -q "^branch name${TAB}\\\\bAC-\[0-9\]${TAB}feature/T1-AC-3-cart$" "$T/out.txt"'
+git branch -q -m feature/T1-cart
+
+# ---------- AC-4: extra patterns from .agent.env ----------
+cat > .agent.env <<'EOF'
+LEAK_WORKFLOW_PATTERNS='round [0-9]
+triage'
+LEAK_ENV_PATTERNS='staging\.internal'
+EOF
+text_hits workflow "after round 2 of triage"
+check "AC-4: extra workflow patterns, one per line" '[ "$(cut -f2 "$T/out.txt" | sort | tr "\n" " ")" = "round [0-9] triage " ]'
+text_hits env "see https://staging.internal/x"
+check "AC-4: extra env patterns" 'grep -q "${TAB}staging\\\\.internal${TAB}" "$T/out.txt"'
+text_hits workflow "see AC-1"
+check "AC-4: extra patterns add to the defaults" 'grep -q "AC-" "$T/out.txt"'
+git commit -q --allow-empty -m "fix: total after triage"
+lib 'leak_scan_push'
+check "AC-4: the push scan uses them too" 'grep -q "${TAB}triage${TAB}" "$T/out.txt"'
+git reset -q --hard HEAD~1; rm .agent.env
+
+# ---------- refusing, and the user's waiver (AC-5) ----------
+mkdir -p .work/T1
+git commit -q --allow-empty -m "feat: total for AC-1"
+lib 'leak_check_push T1'
+check "leak_check_push refuses, shows the location, the pattern and the waiver command" '[ $rc -eq 1 ] && grep -q "commit $(git rev-parse --short HEAD)" "$T/out.txt" && grep -qF "scripts/agent/waive-leak.sh T1 '"'"'\bAC-[0-9]'"'"' \"<reason>\"" "$T/out.txt"'
+printf '%s\tleak:\\bAC-[0-9]\tthe ticket is called that\t2026-12-03T00:00:00Z\n' "$(git rev-parse HEAD)" > .work/T1/waivers
+lib 'leak_check_push T1'
+check "AC-5: a waiver at HEAD lets that pattern through" '[ $rc -eq 0 ]'
+git commit -q --allow-empty -m "fix: more"
+lib 'leak_check_push T1'
+check "AC-5: a new commit cancels it" '[ $rc -eq 1 ]'
+git reset -q --hard HEAD~2
+
+printf 'Fixed the total.\nTested on localhost:3000 for AC-1.\n' > "$T/msg.md"
+lib "leak_check_post T1 'the reply' '$T/msg.md'"
+check "AC-3: localhost: in a reply is refused, with both hits" '[ $rc -eq 1 ] && grep -q "the reply:2" "$T/out.txt" && grep -qF "localhost:" "$T/out.txt" && grep -qF "\bAC-[0-9]" "$T/out.txt"'
+printf '%s\tleak:localhost:\tit is the docs example\t2026-12-03T00:00:00Z\n' "$(git rev-parse HEAD)" > .work/T1/waivers
+lib "leak_check_post T1 'the reply' '$T/msg.md'"
+check "AC-5: a waiver only lets its own pattern through" '[ $rc -eq 1 ] && ! grep -qF "waive-leak.sh T1 '"'"'localhost:'"'"'" "$T/out.txt" && grep -qF "waive-leak.sh T1 '"'"'\\bAC-[0-9]'"'"'" "$T/out.txt"'
+printf 'Fixed the total.\n' > "$T/msg.md"
+lib "leak_check_post T1 'the reply' '$T/msg.md'"
+check "clean posted text passes, quietly" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
+
+# ---------- waive-leak.sh: the user's waiver, in the one waiver file ----------
+# waive <task> <args>: waive-leak.sh in a terminal (script gives it one).
+waive() { script -qec "scripts/agent/waive-leak.sh $(printf '%q ' "$@")" /dev/null > "$T/out.txt" 2>&1; wrc=$?; }
+rm -f .work/T1/waivers
+scripts/agent/waive-leak.sh T1 'localhost:' "docs" < /dev/null > "$T/out.txt" 2>&1; wrc=$?
+check "the waiver needs a terminal" '[ $wrc -ne 0 ] && [ ! -e .work/T1/waivers ] && grep -q "needs a person" "$T/out.txt"'
+waive T1 'localhost:'
+check "the waiver needs a reason" '[ $wrc -ne 0 ] && [ ! -e .work/T1/waivers ] && grep -qi "reason" "$T/out.txt"'
+waive T1 'nope[0-9]' "x"
+check "only a pattern the gate checks can be waived" '[ $wrc -ne 0 ] && [ ! -e .work/T1/waivers ] && grep -q "not one of the leak gate" "$T/out.txt"'
+waive T1 'localhost:' "it is the docs example"
+check "AC-5: the waiver records HEAD, leak:<pattern> and the reason, in the waivers file" '[ $wrc -eq 0 ] && [ "$(cut -f1-3 .work/T1/waivers)" = "$(git rev-parse HEAD)${TAB}leak:localhost:${TAB}it is the docs example" ]'
+printf 'on localhost:3000\n' > "$T/msg.md"
+lib "leak_check_post T1 'the reply' '$T/msg.md'"
+check "AC-5: the user's waiver lets the hit through" '[ $rc -eq 0 ]'
+bash -c 'source scripts/agent/config.sh; state_init_review mr-7 7'
+waive mr-7 '\bCR-[0-9]' "quoting the other thread"
+check "an MR review's posts can be waived too" '[ $wrc -eq 0 ] && grep -q "leak:\\\\bCR-\[0-9\]" .work/mr-7/waivers'
+
+# ---------- AC-6: the guide and .agent.env.example describe the gate ----------
+check "AC-6: the guide describes the gate and the waiver" 'grep -q "^### The leak gate" "$ROOT/payload/docs/agent-pipeline.md" && grep -q "waive-leak.sh <task-id>" "$ROOT/payload/docs/agent-pipeline.md"'
+check "AC-6: .agent.env.example has both pattern settings" 'grep -q "^LEAK_WORKFLOW_PATTERNS=" "$ROOT/payload/.agent.env.example" && grep -q "^LEAK_ENV_PATTERNS=" "$ROOT/payload/.agent.env.example"'
+
+echo "passed=$pass failed=$fail"
+[ "$fail" -eq 0 ]

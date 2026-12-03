@@ -10,12 +10,15 @@
 # thread naming the location otherwise. It starts with
 #   **[pipeline review] CR-n · <severity> · <category>**
 # so the author can tell it's AI-assisted. It refuses when the MR moved on
-# since the review: run /review-mr <iid> again first.
+# since the review: run /review-mr <iid> again first. The finding's location
+# and text are checked by the leak gate (leak-lib.sh); the header is Otto's own
+# and isn't, so its "CR-n" never trips it.
 # The hook guard asks you to confirm every call.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/findings-lib.sh"
 source "$(dirname "$0")/forge-lib.sh"
+source "$(dirname "$0")/leak-lib.sh"
 require git glab jq
 
 IID="${1:?usage: post-review-thread.sh <mr-iid> <CR-n>}"
@@ -62,11 +65,16 @@ if [ -n "$FILE" ] && git -C "$WT" cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; 
 fi
 
 # The thread's text: the header, then the finding without its bookkeeping lines.
-BODY="**[pipeline review] $CR · $SEVERITY · $CATEGORY**"
-[ -z "$SPOT" ] && [ -n "$LOCATION" ] && BODY="$BODY"$'\n'"Location: \`$LOCATION\`"
-BODY="$BODY"$'\n\n'"$(finding_body "$REVIEW" "$CR")"
-
+# The leak gate reads what the reviewer wrote, before Otto's header goes on.
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
+LOC=""
+[ -z "$SPOT" ] && [ -n "$LOCATION" ] && LOC="Location: \`$LOCATION\`"
+TEXT="$(finding_body "$REVIEW" "$CR")"
+printf '%s\n' "$LOC" "$TEXT" > "$TMP"
+leak_check_post "$TASK" "$CR's thread" "$TMP" || exit 1
+BODY="**[pipeline review] $CR · $SEVERITY · $CATEGORY**"
+[ -z "$LOC" ] || BODY="$BODY"$'\n'"$LOC"
+BODY="$BODY"$'\n\n'"$TEXT"
 read -r kind a b <<<"${SPOT:-none}"
 case "$kind" in
   new)     jq -n --arg body "$BODY" --arg f "$FILE" --argjson n "$a" --arg b "$BASE_SHA" --arg s "$START_SHA" --arg h "$HEAD_SHA" \

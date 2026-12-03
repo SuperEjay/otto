@@ -19,7 +19,7 @@ A failing test that also fails on the merge-base with the base branch, in a test
 _Avoid_: known failure, flaky test, baseline failure
 
 **Waiver**:
-The user's decision, made with `waive-failure.sh` and a reason, that a failing test or a whole test check isn't this branch's doing (#163). It counts only at the commit it was made on. A waived failure doesn't keep that commit from being the verified commit; it is listed in verification.md's Gaps and the merge request with its reason.
+The user's decision, made with `waive-failure.sh` and a reason, that a failing test or a whole test check isn't this branch's doing (#163), or, made with `waive-leak.sh`, that a leak gate pattern is meant to be in the task's pushes and posts (#174). It counts only at the commit it was made on. A waived failure doesn't keep that commit from being the verified commit; it is listed in verification.md's Gaps and the merge request with its reason.
 _Avoid_: exemption, override, skip
 
 **Evidence approval**:

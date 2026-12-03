@@ -2,8 +2,10 @@
 # The ship gate: the check a commit must pass before any script pushes it.
 # Source after config.sh; don't run.
 #
-#   gate_require <task> push      the task's branch is checked out and HEAD is
-#                                 the verified commit (pushes, MR updates)
+#   gate_require <task> push      the task's branch is checked out, HEAD is
+#                                 the verified commit, and the branch carries no
+#                                 workflow words the user didn't waive (the leak
+#                                 gate, leak-lib.sh) (pushes, MR updates)
 #   gate_require <task> new-mr    push, plus evidence approved at HEAD
 #   gate_record_run <task> <0|1> [n] [w]
 #                                 a full run-checks.sh run finished with this
@@ -20,6 +22,8 @@
 # commit may not ship (1), or when the action is unknown (2).
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/evidence-lib.sh"
+# shellcheck disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/leak-lib.sh"
 
 _gate_marker() { echo "$(task_dir "$1")/verified-head"; }
 
@@ -43,6 +47,7 @@ gate_require() {
   if [ "$action" = new-mr ]; then
     approval_verify "$task" > /dev/null || exit 1
   fi
+  leak_check_push "$task" || exit 1
 }
 
 gate_verified() { cat "$(_gate_marker "$1")" 2>/dev/null || true; }

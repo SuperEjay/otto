@@ -12,8 +12,10 @@
 # Needs CLICKUP_API_TOKEN (personal token, "pk_...") in the environment, and
 # CLICKUP_TEAM_ID (your Workspace ID) for custom task IDs and ClickUp Docs.
 # The token is only ever sent in a header. This script never prints it.
+# A comment is checked by the leak gate (leak-lib.sh) before it's sent.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
+source "$(dirname "$0")/leak-lib.sh"
 require curl jq
 
 : "${CLICKUP_API_BASE:=https://api.clickup.com/api}"
@@ -203,6 +205,7 @@ fetch() {
 comment() {
   local file="${3:?message file}" tid body
   [ -s "$file" ] || { echo "Message file is empty or missing: $file" >&2; exit 1; }
+  leak_check_post "$WORK" "the comment" "$file" || exit 1
   tid="$(real_id "$TASK")"
   body="$(jq -n --rawfile t "$file" '{comment_text: $t, notify_all: false}')"
   api POST "/v2/task/$tid/comment" "$body" >/dev/null

@@ -5,10 +5,12 @@
 # "# <title>" and the rest is the description. Saves MR_IID to state.env.
 # Refuses unless the ship gate allows it (scripts/agent/ship-gate.sh): updating
 # an MR is a push; a new MR also needs evidence approved at that same commit.
+# The title and description are checked by the leak gate (leak-lib.sh) first.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/ship-gate.sh"
 source "$(dirname "$0")/forge-lib.sh"
+source "$(dirname "$0")/leak-lib.sh"
 require git glab jq
 
 TASK="${1:?usage: create-mr.sh <task-id>}"
@@ -19,6 +21,7 @@ MR_FILE="$DIR/mr.md"
 [ -f "$MR_FILE" ] || { echo "Write $MR_FILE first." >&2; exit 1; }
 TITLE="$(head -n1 "$MR_FILE" | sed -E 's/^#[[:space:]]*//')"
 DESC="$(tail -n +2 "$MR_FILE")"
+leak_check_post "$TASK" mr.md "$MR_FILE" || exit 1
 
 gate_require "$TASK" push
 existing="$(forge_mr_for_branch "$BRANCH")" || { echo "Can't ask GitLab for $BRANCH's open MR (see above)." >&2; exit 1; }

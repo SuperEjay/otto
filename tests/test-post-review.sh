@@ -109,6 +109,23 @@ $S/reply-thread.sh mr-7 disc1 "$T/reply.md" > "$T/out.txt" 2>&1; rc=$?
 check "reply-thread.sh in an MR review replies on the thread, and doesn't resolve it" '[ $rc -eq 0 ] && grep -q "Replied to disc1" "$T/out.txt" && [ "$(cat "$STUB/writes.log")" = "reply !7 disc1" ]'
 check "reply-thread.sh tags every reply as the pipeline one (#98)" '[ "$(cat "$STUB/reply-1.txt")" = "**[pipeline]** Verified in the new commits." ]'
 
+# ---------- the leak gate (#174): what an agent wrote is scanned, Otto's own prefixes aren't ----------
+: > "$STUB/writes.log"
+{ finding 11 post 'src/a.ts:3' | sed 's/problem 11/problem 11, seen on localhost:3000/'
+  finding 12 post 'src/a.ts:3' | sed 's/do it right/do it right, as CR-1 says/'
+} >> $R/code-review.md
+post 7 CR-11
+check "AC-3: localhost: in a review thread is refused, nothing sent" '[ $rc -eq 1 ] && grep -q "^Not posting" "$T/out.txt" && grep -qF "localhost:" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'
+post 7 CR-12
+check "a workflow word in a finding's text is refused, nothing sent" '[ $rc -eq 1 ] && grep -qF "\bCR-[0-9]" "$T/out.txt" && grep -qF "as CR-1 says" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'
+check "Otto's own [pipeline review] CR-n header isn't scanned (CR-1 above was posted)" '[ "$(body 1 ".body" | head -n1)" = "**[pipeline review] CR-1 · major · Correctness**" ]'
+echo "Fixed, as AC-1 asks." > "$T/reply.md"
+$S/reply-thread.sh mr-7 disc1 "$T/reply.md" > "$T/out.txt" 2>&1; rc=$?
+check "a workflow word in a reply is refused, nothing sent" '[ $rc -eq 1 ] && grep -q "^Not posting" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'
+echo "Works on http://localhost:3000/cart now." > "$T/reply.md"
+$S/reply-thread.sh mr-7 disc1 "$T/reply.md" > "$T/out.txt" 2>&1; rc=$?
+check "AC-3: localhost: in a reply is refused, nothing sent" '[ $rc -eq 1 ] && grep -qF "localhost:" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'
+
 # ---------- review signals for an MR review: the worktree, against the target ----------
 git commit -q --allow-empty -m "the user's own work"   # the main checkout moves on; it must not matter
 sig() { $S/review-signals.sh "$@" > "$T/out.txt" 2>&1; rc=$?; }
