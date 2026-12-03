@@ -155,6 +155,24 @@ bash -c 'source scripts/agent/config.sh; state_init_review mr-7 7'
 waive mr-7 '\bCR-[0-9]' "quoting the other thread"
 check "an MR review's posts can be waived too" '[ $wrc -eq 0 ] && grep -q "leak:\\\\bCR-\[0-9\]" .work/mr-7/waivers'
 
+# ---------- #183: waiver_grant, the user-only step both waive scripts share ----------
+# grant <args>: waiver_grant in a terminal (script gives it one); status in grc.
+grant() { script -qec "bash -c 'source scripts/agent/config.sh; source scripts/agent/waiver-lib.sh; waiver_grant $(printf '%q ' "$@")'" /dev/null > "$T/out.txt" 2>&1; grc=$?; }
+bash -c 'source scripts/agent/config.sh; state_init G1 feature/T1-cart'
+rm -f .work/G1/waivers
+bash -c 'source scripts/agent/config.sh; source scripts/agent/waiver-lib.sh; waiver_grant G1 unit "a reason"' < /dev/null > "$T/out.txt" 2>&1; grc=$?
+check "#183: waiver_grant needs a terminal" '[ $grc -ne 0 ] && [ ! -e .work/G1/waivers ] && grep -q "needs a person" "$T/out.txt"'
+grant G1 unit "   "
+check "#183: waiver_grant refuses a blank reason" '[ $grc -ne 0 ] && [ ! -e .work/G1/waivers ] && grep -qi "reason is required" "$T/out.txt"'
+git switch -q -c other
+grant G1 unit "a reason"
+check "#183: waiver_grant refuses off the task branch" '[ $grc -ne 0 ] && [ ! -e .work/G1/waivers ] && grep -q "expected feature/T1-cart" "$T/out.txt"'
+git switch -q feature/T1-cart; git branch -q -D other
+grant G1 unit "first"
+grant G1 unit "second"
+check "#183: waiver_grant records HEAD and the key, replacing an earlier grant of the same key" '[ $grc -eq 0 ] && [ "$(wc -l < .work/G1/waivers)" -eq 1 ] && [ "$(cut -f1-3 .work/G1/waivers)" = "$(git rev-parse HEAD)${TAB}unit${TAB}second" ]'
+check "#183: waiver_grant says what it waived, why, and for how long" 'grep -q "^Waived for G1 at $(git rev-parse --short HEAD): unit" "$T/out.txt" && grep -q "Reason: second" "$T/out.txt" && grep -q "until the next commit" "$T/out.txt"'
+
 # ---------- AC-6: the guide and .agent.env.example describe the gate ----------
 check "AC-6: the guide describes the gate and the waiver" 'grep -q "^### The leak gate" "$ROOT/payload/docs/agent-pipeline.md" && grep -q "waive-leak.sh <task-id>" "$ROOT/payload/docs/agent-pipeline.md"'
 check "AC-6: .agent.env.example has both pattern settings" 'grep -q "^LEAK_WORKFLOW_PATTERNS=" "$ROOT/payload/.agent.env.example" && grep -q "^LEAK_ENV_PATTERNS=" "$ROOT/payload/.agent.env.example"'

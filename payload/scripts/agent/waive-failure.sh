@@ -37,16 +37,5 @@ esac
 if state_is_review "$TASK"; then
   echo "$TASK is an MR review: nothing is verified or shipped there, so there's nothing to waive." >&2; exit 1
 fi
-if branch="$(state_branch "$TASK" 2>/dev/null)"; then
-  current="$(git -C "$REPO_ROOT" branch --show-current)"
-  [ "$current" = "$branch" ] || { echo "On branch ${current:-(detached)}, expected $branch. A waiver is for the task branch's HEAD: switch to it first." >&2; exit 1; }
-fi
-if [ ! -t 0 ]; then
-  echo "This step needs a person: run it yourself in a terminal." >&2
-  exit 1
-fi
-
-waiver_add "$TASK" "$KEY" "$REASON"
-echo "Waived for $TASK at $(git -C "$REPO_ROOT" rev-parse --short HEAD): $KEY"
-echo "  Reason: $(printf '%s' "$REASON" | tr '\t\n' '  ')"
-echo "It counts until the next commit. Run scripts/agent/run-checks.sh $TASK all again (or let the verifier)."
+waiver_grant "$TASK" "$KEY" "$REASON" || exit 1
+echo "Run scripts/agent/run-checks.sh $TASK all again (or let the verifier)."

@@ -12,7 +12,8 @@
 # Needs CLICKUP_API_TOKEN (personal token, "pk_...") in the environment, and
 # CLICKUP_TEAM_ID (your Workspace ID) for custom task IDs and ClickUp Docs.
 # The token is only ever sent in a header. This script never prints it.
-# A comment is checked by the leak gate (leak-lib.sh) before it's sent.
+# A comment, and every attached text file, is checked by the leak gate
+# (leak-lib.sh) before anything is sent (#182).
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/leak-lib.sh"
@@ -224,9 +225,16 @@ attach() {
   shift 2
   [ $# -gt 0 ] || { echo "usage: clickup.sh attach <task-id> <file>..." >&2; exit 2; }
   local tid f out code n=0
-  tid="$(real_id "$TASK")"
+  # Every file first, so one refusal sends nothing. Text files only: grep -I
+  # skips binary ones such as screenshots.
   for f in "$@"; do
     [ -f "$f" ] || { echo "Not a file: $f" >&2; exit 1; }
+    if [ ! -s "$f" ] || grep -qI . "$f"; then
+      leak_check_post "$WORK" "$(basename "$f")" "$f" || exit 1
+    fi
+  done
+  tid="$(real_id "$TASK")"
+  for f in "$@"; do
     out="$(curl -sS -X POST -H "Authorization: $CLICKUP_API_TOKEN" -H "Accept: application/json" \
              -F "attachment=@$f" -w $'\n%{http_code}' "$CLICKUP_API_BASE/v2/task/$tid/attachment")"
     code="${out##*$'\n'}"
