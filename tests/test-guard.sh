@@ -168,6 +168,32 @@ while IFS=$'\t' read -r kind entry; do
   fi
 done <<<"$list"
 
+# ---------- every pipeline file is protected (#188) ----------
+# Each file the installer copies from payload/ must be a protected path, so a
+# new skill, agent or script can't ship without a guard entry. The exceptions
+# are listed here, each with its reason (GLOSSARY.md, Pipeline file).
+# pipeline-instructions.md is never copied as itself: it lands in
+# copilot-instructions.md or the local rules file, both protected.
+UNPROTECTED_PIPELINE_FILES='
+docs/agent-pipeline.md   the guide: prose that enforces nothing
+.agent.env.example       a template with no settings in it
+'
+unprotected() { grep -q "^$1 " <<<"$UNPROTECTED_PIPELINE_FILES"; }
+while IFS= read -r rel; do
+  case "$rel" in pipeline-instructions.md) continue ;; esac
+  if unprotected "$rel"; then sh allow "echo x > $rel"; else sh deny "echo x > $rel"; ed deny editFiles "$rel"; fi
+done < <(cd "$ROOT/payload" && find . -type f ! -name '.DS_Store' | sed 's#^\./##' | sort)
+# A new file in a pipeline folder is blocked too, not just the files listed.
+sh deny  'echo x > .github/skills/cleanup/NOTES.md'
+# The manifest records the installed files' hashes; --update trusts it.
+sh deny  'echo x > .github/agent-pipeline.manifest'
+sh deny  "sed -i 's/^[0-9a-f]*/0/' .github/agent-pipeline.manifest"
+ed deny  editFiles '.github/agent-pipeline.manifest'
+ed allow read_file '.github/agent-pipeline.manifest'
+sh allow 'head -n1 .github/agent-pipeline.manifest'
+# A user's own skill is theirs.
+sh allow 'echo x > .github/skills/mine/SKILL.md'
+
 # ---------- task state: agents read it, only the scripts write it ----------
 sh allow 'ls .work/T-1/state.env'
 sh allow 'grep MR_IID .work/T-1/state.env'

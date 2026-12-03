@@ -13,7 +13,8 @@
 #   deny  destructive git (force push, reset --hard, clean -f, branch -D, --no-verify)
 #   deny  raw git push / glab write calls (scripts must be used)
 #   deny  raw test commands (run-checks.sh / capture-evidence.sh must be used)
-#   deny  agent edits to pipeline config (agents, hooks, prompts, instructions, scripts, .agent.env),
+#   deny  agent edits to pipeline config (agents, hooks, prompts, skills, instructions, scripts,
+#         .agent.env, the install manifest),
 #         through edit tools or the shell
 #   deny  in an MR review (ADR 0003): changing the review worktree (pipeline-reviews/mr-<iid>/ in
 #         the git folder, whatever it's named: .git/, or another with --separate-git-dir),
@@ -58,6 +59,8 @@ config  .github/prompts/
 config  .github/skills/start-task/
 config  .github/skills/fetch-review/
 config  .github/skills/review-mr/
+config  .github/skills/cleanup/
+config  .github/agent-pipeline.manifest
 config  .github/copilot-instructions.md
 config  .github/instructions/agent-pipeline.instructions.md
 config  scripts/agent/
@@ -71,7 +74,7 @@ REASON_secret="That file holds credentials or a saved login session. Agents neve
 REASON_record="verified-head, evidence/APPROVED|UPLOADED and .work/<id>/waivers are written only by the pipeline's scripts: run-checks.sh records the verified commit, the user approves evidence with approve-evidence.sh, the user waives a failing test with waive-failure.sh and a leak gate hit with waive-leak.sh. Run scripts/agent/run-checks.sh <task-id> all to re-verify."
 REASON_state="state.env (the task's state), .work/<id>/status.md (the auto run's record, including stop approvals) and .work/<id>/run.log (the run log) are written only by the pipeline's scripts: start-task.sh, start-review.sh, set-review-spec.sh, create-mr.sh, fetch-duo-review.sh and review-signals.sh --mark-reviewed write state.env, next-stage.sh writes status.md and run.log. Read them if you need to; don't change them. Only the user approves a stop."
 REASON_review="That's an MR review's worktree: the MR's code, checked out read-only (ADR 0003). An MR review never changes, commits or pushes it. Write what you found in .work/mr-<iid>/code-review.md instead."
-REASON_config="Pipeline config (agents and their models, hooks, prompts, instructions, scripts, .agent.env) is user-owned, from the shell too. Tell the user what you'd change and why."
+REASON_config="Pipeline config (agents and their models, hooks, prompts, skills, instructions, scripts, .agent.env, the install manifest) is user-owned, from the shell too. Tell the user what you'd change and why."
 
 if [ "${1:-}" = "--list-protected" ]; then
   while read -r kind entry; do [ -n "$kind" ] && printf '%s\t%s\n' "$kind" "$entry"; done <<<"$PROTECTED"
