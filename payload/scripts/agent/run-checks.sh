@@ -42,8 +42,6 @@ expand() {
   esac
 }
 
-strip_ansi() { sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g'; }
-
 FAIL_PATTERN='(FAIL|✗|✕|×|[Ee]rror|AssertionError|Expected|Received|failed|panicked|Traceback)'
 
 overall=0
@@ -62,8 +60,7 @@ for group in "$@"; do
 
     log="$LOGS/$check.log"
     start=$(date +%s)
-    (cd "$CHECK_DIR" && CI=1 NO_COLOR=1 FORCE_COLOR=0 bash -c "$cmd") 2>&1 | strip_ansi > "$log"
-    code=${PIPESTATUS[0]}
+    check_run "$CHECK_DIR" "$check" "$log"; code=$?
     secs=$(( $(date +%s) - start ))
 
     if [ "$code" -eq 0 ]; then

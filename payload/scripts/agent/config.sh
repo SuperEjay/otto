@@ -70,6 +70,16 @@ check_cmd() {
   esac
 }
 
+# check_run <dir> <check> <log>: runs the check's command in <dir>, without
+# colours, its output (colour codes stripped) in <log>. Status: the command's.
+# Callers check first that the check exists and has a command (check_cmd).
+check_run() {
+  local cmd
+  cmd="$(check_cmd "$2")" || return 2
+  (cd "$1" && CI=1 NO_COLOR=1 FORCE_COLOR=0 bash -c "$cmd") 2>&1 | sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g' > "$3"
+  return "${PIPESTATUS[0]}"
+}
+
 require() {
   for bin in "$@"; do
     command -v "$bin" >/dev/null 2>&1 || { echo "Missing dependency: $bin" >&2; exit 1; }
