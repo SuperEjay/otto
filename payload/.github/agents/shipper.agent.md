@@ -32,8 +32,8 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 ## Changes
 - **<module>**: what changed and why (one line per module, from plan.md's affected modules)
 
-## Acceptance criteria
-- [x] AC-1: … (test: `path/to/test`)
+## What's covered
+- [x] <behaviour, in plain words> (test: `path/to/test`)
 
 ## How to test
 Steps a reviewer can follow by hand.
@@ -52,7 +52,8 @@ parked debt or skipped findings, and never copy anything from tech-debt.md:
 those stay local unless the user asks to include them.
 
 ## Evidence
-The approved items from evidence/evidence.md, one line each (AC, what it shows),
+The approved items from evidence/evidence.md, one line each (what it shows, by
+behaviour, with no AC id),
 then: "Screenshots attached to the ClickUp task." If the approved set is empty, say so.
 
 ## Risks and rollout

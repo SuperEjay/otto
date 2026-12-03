@@ -609,6 +609,30 @@ earlier stages are done, and tells you what's missing.
 carry the context, so each agent starts small instead of dragging the whole
 history along.
 
+## Commits, names and posts (the general rules)
+
+`pipeline-instructions.md` (in your `copilot-instructions.md` block, or with
+`--local` in `.github/instructions/agent-pipeline.instructions.md`) holds the
+rules every agent follows. The ones you'll notice:
+
+- **Workflow words stay in `.work/`.** AC and CR ids, slice and round numbers,
+  local file names (`plan.md`, `.work/`, `AGENTS.md`) and stage names never
+  appear in code, tests, commits, branch names, the MR or ClickUp. The
+  ClickUp task id is fine. AC ids are still used in the local files: plan,
+  verification and the evidence manifest.
+- **Commits** use Conventional Commits and describe only the change:
+  `fix(export): keep the header row for an empty list [<task-id>]`. A fix from
+  review is a plain `fix(<scope>)`, not `fix(review)`. Tests are named by
+  behaviour.
+- **Evidence files** are named by what they show (`export-button.png`), since
+  the file name is what's uploaded to ClickUp. The MR lists what's covered by
+  behaviour, not by AC id.
+- **Never commit agent-generated files**, and stage by explicit path.
+- **Prove it's needed before building** validation, fallbacks or helpers: check
+  what the source really sends, start simple, and name the input each guard is for.
+- **Posting:** the agent shows you the exact text first, with no customer data,
+  secrets, local paths or raw logs.
+
 ## Hooks (enforced rules)
 
 `.github/hooks/pipeline-guard.json` runs `scripts/agent/hooks/pre-tool-guard.sh`
@@ -701,7 +725,8 @@ short text file for non-UI ones), then writes
 
 No Playwright in the project? Screenshot ACs are text instead, and the manifest
 says so. To add your own screenshot, save the PNG in `.work/<id>/evidence/` and add
-a line for it, like the others: `` - [ ] AC-2 · `AC-2-dialog.png` · what it shows ``.
+a line for it, like the others: `` - [ ] AC-2 · `confirm-dialog.png` · what it shows ``.
+Name it by what it shows, never by AC id: the file name is what ClickUp gets.
 
 **Checking the gaps yourself (no Playwright).** When `verification.md` lists
 ACs as `PASS (gap)` (their logic is tested, but nothing tested them end to end),

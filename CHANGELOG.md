@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **Agents keep workflow words out of what they commit and post** (#172). The general rules that users kept in their own AGENTS.md are now in `pipeline-instructions.md`: workflow words (AC and CR ids, `.work/` file names, stage names) never appear in code, tests, commits, the MR or ClickUp; agent-generated files are never committed, and files are staged by explicit path; "prove it's needed before building"; merging the base branch; temporary dependencies; tests named by behaviour and Conventional Commits; and the posting rules (draft first, no customer data, secrets or raw output). Commits no longer carry AC or CR ids or `fix(review)`, the MR lists what's covered by behaviour instead of by AC id, and evidence files are named by what they show, since that name is uploaded to ClickUp. AC ids stay in the local files.
+
 ## v2.7.1
 
 **A Laravel base-branch run and MR review test the right code.** In v2.7.0, on a Laravel project, the base-branch run and an MR review loaded the app's classes from your checkout, so a regression in app code could be called `PRE-EXISTING` and ship as `VERIFIED` (#168). Laravel projects on v2.7.0 should update. Node projects weren't affected.
