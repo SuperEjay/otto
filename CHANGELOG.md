@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## v2.8.0
+
+**Your rules, your standards, and nothing that shouldn't leave the machine.** Workflow words (AC and CR ids, `.work/` file names, stage names) and environment details (`localhost:`, home paths, tokens) are now refused before a push or a post, with a waiver for the ones you mean. Keep your own agent rules in one master file that Otto copies into each project. The planner, implementer and reviewer read your project's coding standards, and tests own their data. Under the hood, the architecture reviews tightened the guard, the review range, the base-branch comparison and the worktrees, and an MR review's checks now get your `.env`.
+
+**Not yet tried for real** (only checked with the tests):
+- The leak gate on a real task: a push and an MR whose text is clean, and a refusal you then waive with `waive-leak.sh`.
+- Personal rules from a synced folder (OneDrive) on WSL, and the agents following them in an auto run.
+- An MR review's integration checks with your `.env` on a Laravel project.
+- From v2.7.x, still: the base-branch comparison and `waive-failure.sh` on a real project, and test 5b (an app-code regression on a Laravel task branch must show `NEW`).
+
+### Upgrading to v2.8.0
+
+1. From v2.7.1 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.8.0: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.8.0/install.sh | bash -s -- --update`.
+2. Merge each `<file>.new` it reports. Eight of the ten agents changed (all but `requirements` and `gap-checker`: the general rules, project standards, tests owning their data, the leak gate), and so did the pipeline instructions and the guard. New scripts: `leak-lib.sh`, `waive-leak.sh`, `waiver-lib.sh`, `personal-rules-lib.sh`, `review-lib.sh` and `scratch-lib.sh`. `deps-lib.sh` is removed if you hadn't changed it.
+3. New, optional `.agent.env` settings: `LEAK_WORKFLOW_PATTERNS`, `LEAK_ENV_PATTERNS` and `OTTO_PERSONAL_RULES` (see `.agent.env.example`). Your existing `.agent.env` isn't touched. To use personal rules, set `OTTO_PERSONAL_RULES` or put your rules in `~/.config/otto/AGENTS.md`, and move them out of a git-excluded `AGENTS.md` at the project's root (doctor warns about one).
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit), fully quit and reopen VS Code.
+
+A task in progress whose commits or branch name carry an AC or CR id will be refused at its next push. Reword those commits, or run `scripts/agent/waive-leak.sh <id> '<pattern>' "<reason>"` yourself. An MR review started on v2.7.x gets your `.env` on its next `/review-mr` run.
 
 ### Changes
 
