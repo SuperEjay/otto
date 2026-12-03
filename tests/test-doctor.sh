@@ -394,6 +394,23 @@ doc
 check "personal rules: a tracked AGENTS.md is the team's: no warning" '! grep -q "AGENTS.md here" "$T/out.txt"'
 git rm -q AGENTS.md; git commit -qm "drop AGENTS.md"; rm -rf "$T/.config"
 
+# ---------- project standards (#176) ----------
+# The planner, implementer and reviewer read them; doctor only lists them.
+doc
+check "project standards: none: an INFO naming the files it looks for" 'line INFO "project standards: none" && grep -q "CODING_STANDARDS.md, CONTRIBUTING.md, docs/standards/\*.md" "$T/out.txt" && ! grep -qE "^(WARN|FAIL) +project standards" "$T/out.txt"'
+mkdir -p docs/standards
+echo "# Coding standards" > CODING_STANDARDS.md; echo "# Contributing" > CONTRIBUTING.md
+echo "# PHP" > docs/standards/php.md; echo "# CSS" > docs/standards/css.md; echo "not markdown" > docs/standards/notes.txt
+snapshot > "$T/before"
+doc
+check "project standards: found: a PASS listing each file" 'line PASS "project standards: CODING_STANDARDS.md CONTRIBUTING.md docs/standards/css.md docs/standards/php.md \("'
+check "project standards: only .md files under docs/standards/" '! grep -q "notes.txt" "$T/out.txt"'
+check "project standards: doctor changes none of them" 'snapshot | cmp -s - "$T/before"'
+rm -f CONTRIBUTING.md docs/standards/*.md
+doc
+check "project standards: just one file is listed alone" 'line PASS "project standards: CODING_STANDARDS.md \("'
+rm -rf CODING_STANDARDS.md docs
+
 # ---------- it's a pipeline script ----------
 check "installed as a pipeline file, executable in git" '[ "$(git -C "$ROOT" ls-files -s payload/scripts/agent/doctor.sh | cut -d" " -f1)" = 100755 ]'
 check "runs on bash 3.2: no bash 4 features" '! grep -nE "(declare|local) -A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)\}" "$ROOT/payload/scripts/agent/doctor.sh"'

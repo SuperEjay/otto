@@ -13,6 +13,11 @@
 - Personal rules (`personal.instructions.md`) override these, except the guard hook and the approval gates. When you run another agent as a subagent, paste the personal rules that apply to its work into its prompt.
 - Each agent runs on the model pinned in its file. Never switch to a fast, priority or other premium-speed variant of any model: they cost several times more for the same work.
 
+## Project standards
+- Read the project's own standards when they exist: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/standards/*.md`. The planner, implementer and reviewer follow them.
+- A documented project standard wins over Otto's general defaults where they conflict, but never over the guard hook or the approval gates.
+- Never create or change these files: they belong to the project's team.
+
 ## Workflow words stay in `.work/`
 Never put these in anything committed, pushed or posted: code, comments, tests, fixtures, file names, commit messages, branch names, MR text and replies, ClickUp comments and attachments.
 - Ids: AC-n, "acceptance criteria", CR-n, D-n, S-n, slice and round numbers.
@@ -44,6 +49,10 @@ Before adding validation, normalisation, conversion, parsing, fallbacks or helpe
 - It never reads data that people or other systems change: a database seeded from production, config driven by `.env`, live API responses, translation strings editors maintain. That test breaks later for reasons unrelated to the code.
 - Example: in Statamic, editors change `content/` (collections, globals, navigation) through the control panel, and its Git automation commits the change. Create the entry in the test instead.
 - `bash scripts/agent/stacks.sh hints` names the paths to watch in this project, when it knows any.
+
+## Documentation
+- When a change alters behaviour a user or developer depends on (a route, a config key, an env var, a command, a public function's contract), update the README, docblock or CHANGELOG entry that describes it, in the same branch.
+- Don't add docs nobody asked for, and no comments that repeat the code.
 
 ## Merging the base branch
 - When both sides add to the same file, keep both and make each function complete.

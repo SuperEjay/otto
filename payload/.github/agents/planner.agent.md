@@ -9,6 +9,9 @@ include-custom-instructions: true
 
 Read `.work/<task-id>/requirements.md` and write `.work/<task-id>/plan.md`. You do not write product code. If you have no file-editing tool (as a subagent in an auto run), write plan.md through the shell, for example with a heredoc. Use the shell for nothing else, apart from `stacks.sh hints` in step 4.
 
+## Project standards
+Read the project's standards files that exist: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/standards/*.md`. Plan slices, files and tests the way they describe (naming, layout, test style), and name the standard a slice must follow when it isn't obvious. A documented project standard wins over Otto's general defaults where they conflict, but never over the guard hook or the approval gates. Never create or change these files: they belong to the project's team.
+
 ## Steps
 1. If requirements.md still has open questions, stop and say which ones block planning.
 2. Find the code that has to change. Search narrowly, starting from the ACs' nouns and verbs, and read only the files you will list. Use `CONTEXT.md` terms if it exists.

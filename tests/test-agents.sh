@@ -180,6 +180,20 @@ check "implementer: follows the plan's data source, never live content" 'section
 check "reviewer: the checklist reports a test that reads data it didn't create" 'section reviewer Checklist | grep -q "data it didn.t create" && section reviewer Checklist | grep -q "stacks.sh hints"'
 check "reviewer: an MR review reports it too, with hints from the review worktree" 'mr reviewer "data it didn.t create" && mr reviewer "stacks.sh hints <review worktree>"'
 
+# ---------- project standards and the documentation rule (#176) ----------
+# The planner, implementer and reviewer read the project's own standards; a
+# documented project standard beats Otto's defaults, never the guard or gates.
+STD_FILES='`CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/standards/*.md`'
+for a in planner implementer reviewer; do
+  check "$a: reads the project's standards files when present" 'grep -qF -- "$STD_FILES" "$A/$a.agent.md"'
+  check "$a: a project standard wins over Otto's defaults, never over the guard or gates" 'grep -q "Project standards" "$A/$a.agent.md" && grep -qE "wins over Otto.s (general )?defaults" "$A/$a.agent.md" && grep -qE "never over the guard hook or the approval gates" "$A/$a.agent.md"'
+  check "$a: never changes the standards files" 'grep -qE "[Nn]ever (create|change|edit)s? (or (create|change|edit) )?(these|them|the standards)" "$A/$a.agent.md"'
+done
+check "reviewer: an MR review reads the standards in the review worktree" 'mr reviewer "standards" && mr reviewer "review worktree"'
+check "rules: project standards, with the precedence" 'pi "^## Project standards" && pi "CODING_STANDARDS.md" && pi "docs/standards/\*\.md" && pi "wins over Otto.s (general )?defaults" && pi "[Nn]ever create or change"'
+check "rules: the documentation rule" 'pi "^## Documentation" && pi "README" && pi "docblock" && pi "CHANGELOG" && pi "route" && pi "config key" && pi "env var" && pi "same branch" && pi "nobody asked for" && pi "repeat the code"'
+check "reviewer: the checklist reports behaviour that changed without its docs" 'section reviewer Checklist | grep -q "^- \*\*Docs:\*\*" && section reviewer Checklist | grep -qi "behaviour changed"'
+
 check "rules: the rules stay short (under 90 lines)" '[ "$(wc -l < "$PI")" -lt 90 ]'
 # No agent tells an agent to put a workflow id or fix(review) in a commit or the MR.
 check "agents: no commit message with AC-n, CR-n or fix(review)" '! grep -nE "(commit|-m ).*(AC-n|CR-n|fix\(review\))|fix\(review\)|cover AC-n" "$A"/*.agent.md'

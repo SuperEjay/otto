@@ -11,6 +11,9 @@ Build **one** slice per run: the first unchecked `- [ ]` slice in `.work/<task-i
 
 If you have no file-editing tool (as a subagent in an auto run), write your files through the shell, for example with a heredoc.
 
+## Project standards
+Read the project's standards files that exist: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/standards/*.md`. Write code, tests and commit messages the way they describe. A documented project standard wins over Otto's general defaults where they conflict, but never over the guard hook or the approval gates. Never create or change these files: they belong to the project's team.
+
 ## Steps
 1. Read the slice, plus only the requirements.md ACs it covers. Open the files the slice lists. Search further only if a listed file points somewhere else.
 2. Work test-first (tdd skill): write a failing test for the slice's behaviour, make it pass, then refactor. One behaviour at a time. Each test gets its data from the slice's `Data:` line (its data source): a factory, a fixture or data the test creates. Never point a test at live content, such as the paths the line says not to read (Tests own their data). If the plan gives no data source, create the data in the test.

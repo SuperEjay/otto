@@ -85,6 +85,19 @@ if [ -f AGENTS.md ] && ! git ls-files --error-unmatch AGENTS.md >/dev/null 2>&1 
   fi
 fi
 
+# ---------- project standards (#176) ----------
+# The team's own standards, which the planner, implementer and reviewer read.
+# Otto never creates or changes them: listed only.
+standards=""
+for f in CODING_STANDARDS.md CONTRIBUTING.md docs/standards/*.md; do
+  [ -f "$f" ] && standards="$standards $f"
+done
+if [ -n "$standards" ]; then
+  result PASS "project standards:$standards (the planner, implementer and reviewer follow them over Otto's defaults)"
+else
+  result INFO "project standards: none (CODING_STANDARDS.md, CONTRIBUTING.md, docs/standards/*.md). The agents follow Otto's defaults; Otto never writes these files"
+fi
+
 # ---------- e2e without Playwright (ADR 0005) ----------
 has_playwright=false
 grep -qs '"@playwright/test"' package.json && has_playwright=true

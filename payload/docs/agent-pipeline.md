@@ -248,6 +248,7 @@ admin policy that blocks MCP servers doesn't affect any of this.
 8. **Check the setup:** run `scripts/agent/doctor.sh`. It checks the tools,
    your `glab` login, that `CLICKUP_API_TOKEN` is exported (and in no file),
    settings `.agent.env` doesn't set, which personal rules master is in use,
+   which project standards files the agents read,
    line endings, the hook guard and your VS Code version, one line each, whether `BASE_BRANCH` is on origin, then
    prints origin's default branch and the test tooling for your stack (step
    4), and changes nothing. Fix every FAIL. Run it again
@@ -658,6 +659,21 @@ rules every agent follows. The ones you'll notice:
   `composer.json`), `content/` and `resources/blueprints/`, which editors
   change through the control panel. No hook enforces this: a script can't tell
   a test that created its entry from one that didn't.
+- **Your project's standards win.** The planner, implementer and reviewer read
+  the project's own standards files when they exist: `CODING_STANDARDS.md`,
+  `CONTRIBUTING.md` and `docs/standards/*.md`. The planner plans to them, the
+  implementer writes code to them, and the reviewer (and `/review-mr`, from the
+  review worktree) reports code that breaks one. Where a documented project
+  standard conflicts with Otto's general defaults, the project standard wins;
+  it never overrides the guard hook or the approval gates. Otto never creates
+  or changes these files: they belong to your team. `doctor.sh` lists the ones
+  it finds, or says there are none.
+- **Docs move with behaviour.** When a change alters something a user or
+  developer depends on (a route, a config key, an env var, a command, a public
+  function's contract), the README, docblock or CHANGELOG entry that describes
+  it is updated in the same branch. No docs nobody asked for, and no comments
+  that repeat the code. The reviewer reports "behaviour changed, docs didn't"
+  as a finding.
 - **Posting:** the agent shows you the exact text first, with no customer data,
   secrets, local paths or raw logs.
 
@@ -754,7 +770,8 @@ The second hook, `post-edit-format.sh`, runs `FORMAT_CMD` from `.agent.env`
 After tests pass, the **reviewer** does a deep review before Duo or a teammate
 sees the code. It covers correctness, error handling, async and concurrency,
 security, performance, data and migrations, API contracts, test quality,
-maintainability and debt, and observability.
+docs that didn't change with the behaviour, maintainability and debt, and
+observability, and it checks the code against your project's standards files.
 
 It starts from `review-signals.sh`, a cheap report of mechanical leads: churn
 per file, source changed without a matching test change, new TODOs, debug

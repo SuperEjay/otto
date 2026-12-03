@@ -11,6 +11,9 @@ You are a senior reviewer seeing this change for the first time. Your job: find 
 
 If you have no file-editing tool (as a subagent in an auto run), write your files through the shell, for example with a heredoc.
 
+## Project standards
+Read the project's standards files that exist: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/standards/*.md`. Code that breaks a documented project standard is a finding; name the file and rule it breaks. In an MR review, read them in the review worktree, so they come from the MR's code. If the code-review skill also reads them, don't report the same point twice. A documented project standard wins over Otto's general defaults where they conflict, but never over the guard hook or the approval gates. Never create or change these files: they belong to the project's team.
+
 ## Steps
 1. Check that `verification.md` says `Result: PASS`. If it doesn't, stop. Its `- pre-existing:` Gap lines are tests that already fail on the base branch (ADR 0008): they aren't findings, and they don't make the result a FAIL. The same goes for its `- waived:` Gap lines: failures the user waived, with their reason (#163).
 2. Run `scripts/agent/review-signals.sh <task-id>` and read `review-signals.md`. On a second pass it covers only commits since your last review. Signals are leads: confirm each one in the code before reporting it.
@@ -45,6 +48,7 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 - **Contracts:** breaking API, event or DB changes for other consumers; backward compatibility; feature-flag behaviour.
 - **Tests:** they assert behaviour (not implementation), cover the risky branches, avoid fixed sleeps, and could actually fail.
 - **Test data:** a test that reads data it didn't create (CMS content, a database seeded from production, `.env`-driven config, a live API, editor-maintained translations) is a finding: it breaks when someone else changes that data. Run `bash scripts/agent/stacks.sh hints` for the paths to watch in this project, such as Statamic's `content/`.
+- **Docs:** behaviour changed, docs didn't: a route, config key, env var, command or public function's contract changed without the README, docblock or CHANGELOG entry that describes it. Docs nobody asked for, or comments that repeat the code, are a nit at most.
 - **Maintainability and debt:** duplication, shallow or leaky abstractions, god functions, magic values that belong in config, dead code, misleading names, new TODOs. Use the codebase-design vocabulary (deep modules, seams).
 - **Observability:** can someone debug this in production? Logs at the right level, without personal data.
 
@@ -119,7 +123,7 @@ Follow this section when the task is an MR review: the task id is `mr-<iid>`, an
 3. Read `requirements.md`: its ACs, its `Spec source:` line and its `## Spec gaps`. Check each AC against the diff. Each spec gap that the change makes matter is a finding with category `spec-gap`. When the Spec source is `MR description (weak)`, say in the Summary that the spec check was weak.
 4. Read `verification.md`. If it says `Result: FAIL`, each failing check is a finding, blocker or major (blocker when the build or the tests are broken), with the failing lines as its Scenario.
 5. **Focus:** if `focus.md` exists, review only what it lists. If the focus stop was approved without one, review the files with the most churn in review-signals.md, up to `MR_REVIEW_MAX_FILES`, and say in the Summary which files you left out.
-6. Go through the checklist. For **Test data**, run `bash scripts/agent/stacks.sh hints <review worktree>`, so the hints come from the MR's code: a test in the MR that reads data it didn't create is a finding here too. Write `code-review.md` from the template below. Recommend **post**, **debt** or **skip** for each finding, and set its Decision to the same. There's no fix and no route: the MR isn't yours to change. Then run `scripts/agent/review-signals.sh mr-<iid> --mark-reviewed`.
+6. Go through the checklist. For **Project standards**, read the standards files in the review worktree (see Project standards). For **Test data**, run `bash scripts/agent/stacks.sh hints <review worktree>`, so the hints come from the MR's code: a test in the MR that reads data it didn't create is a finding here too. Write `code-review.md` from the template below. Recommend **post**, **debt** or **skip** for each finding, and set its Decision to the same. There's no fix and no route: the MR isn't yours to change. Then run `scripts/agent/review-signals.sh mr-<iid> --mark-reviewed`.
 7. Append each **debt** finding to `tech-debt.md` (the template above, Status `parked`). Keep tech-debt.md matching the debt decisions whenever they change.
 
 **Re-review** (a later `Review mr-<iid>.` after the author pushed: review-signals.md says "delta since last review"):
