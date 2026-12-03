@@ -260,5 +260,55 @@ check "no MR yet: the shared message" '[ $? -eq 1 ] && grep -qx "No MR for T2 ye
 hits="$(cd "$ROOT/payload/scripts/agent" && grep -n "verified-head" *.sh | grep -v "^ship-gate.sh:" | grep -vE "^[^:]+:[0-9]+:[[:space:]]*#")"
 check "no script but ship-gate.sh reads verified-head (the router asks gate_verified)" '[ -z "$hits" ] || { echo "$hits" > "$T/out.txt"; false; }'
 
+# ---------- the leak gate (#174): workflow words never leave the machine ----------
+# pushed <sha>: origin's feature/T1-gate is at <sha>.
+pushed() { [ "$(git ls-remote origin feature/T1-gate | cut -f1)" = "$1" ]; }
+git switch -q feature/T1-gate
+git fetch -q origin; git reset -q --hard origin/feature/T1-gate; before="$(git rev-parse HEAD)"
+printf 'see AC-1 for this\n' >> a.txt; git commit -qam "feat: total"; $S/run-checks.sh T1 all > /dev/null 2>&1
+$S/push-branch.sh T1 > "$T/out.txt" 2>&1
+check "AC-2: a workflow word in an added line: push refused, the file and line shown" '[ $? -ne 0 ] && pushed "$before" && grep -q "^Not pushing: workflow words" "$T/out.txt" && grep -q "a.txt:$(wc -l < a.txt)  \\\\bAC-\[0-9\]  see AC-1 for this" "$T/out.txt" && grep -qF "waive-leak.sh T1" "$T/out.txt"'
+$S/create-mr.sh T1 > "$T/out.txt" 2>&1
+check "AC-2: create-mr goes through the same gate" '[ $? -ne 0 ] && pushed "$before" && grep -q "^Not pushing: workflow words" "$T/out.txt"'
+git reset -q --hard "$before"
+printf 'more\n' >> a.txt; git commit -qam "feat: total, as plan.md says"; $S/run-checks.sh T1 all > /dev/null 2>&1
+$S/push-branch.sh T1 > "$T/out.txt" 2>&1
+check "AC-2: a workflow word in a commit message: refused, the commit shown" '[ $? -ne 0 ] && pushed "$before" && grep -q "commit $(git rev-parse --short HEAD)  plan\\\\.md" "$T/out.txt"'
+git reset -q --hard "$before"
+printf 'const base = "http://localhost:3000"\n' > c.txt; git add c.txt; git commit -qm "feat: base url"; $S/run-checks.sh T1 all > /dev/null 2>&1
+$S/push-branch.sh T1 > "$T/out.txt" 2>&1
+check "AC-3: localhost: in code passes the push gate" '[ $? -eq 0 ] && pushed "$(git rev-parse HEAD)"'
+$S/start-task.sh T3 AC-4-total > /dev/null 2>&1; $S/run-checks.sh T3 all > /dev/null 2>&1
+$S/push-branch.sh T3 > "$T/out.txt" 2>&1
+check "AC-2: a workflow word in the branch name: refused" '[ $? -ne 0 ] && grep -q "branch name  \\\\bAC-\[0-9\]  feature/T3-AC-4-total" "$T/out.txt" && ! git ls-remote --exit-code origin feature/T3-AC-4-total > /dev/null'
+git switch -q feature/T1-gate
+
+# Posted text: the MR title and description, ClickUp comments, uploaded evidence.
+git fetch -q origin; git reset -q --hard origin/feature/T1-gate; $S/run-checks.sh T1 all > /dev/null 2>&1
+: > "$STUB/writes.log"; at="$(git rev-parse HEAD)"; printf 'x\n' >> a.txt; git commit -qam "feat: more"; $S/run-checks.sh T1 all > /dev/null 2>&1
+printf '# feat: gate [T1]\n\nTry it on http://localhost:3000/cart.\n' > $W/mr.md
+$S/create-mr.sh T1 > "$T/out.txt" 2>&1
+check "AC-3: localhost: in the MR description: refused, nothing pushed or written" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && grep -qF "localhost:" "$T/out.txt" && pushed "$at" && [ ! -s "$STUB/writes.log" ]'
+printf '# feat: gate for AC-1 [T1]\n\nbody\n' > $W/mr.md
+$S/create-mr.sh T1 > "$T/out.txt" 2>&1
+check "a workflow word in the MR title: refused" '[ $? -ne 0 ] && grep -q "mr.md:1" "$T/out.txt" && pushed "$at"'
+printf '# feat: gate [T1]\n\nbody\n' > $W/mr.md
+
+# A fake curl: logs each call, answers {"id":"cu1"} with HTTP 200.
+mkdir -p "$T/bin"; printf '#!/usr/bin/env bash\necho "$*" >> "%s/curl.log"\nprintf %s\n' "$T" "'{\"id\":\"cu1\"}\n200'" > "$T/bin/curl"; chmod +x "$T/bin/curl"
+cu() { : > "$T/curl.log"; PATH="$T/bin:$PATH" CLICKUP_API_TOKEN=x "$@" > "$T/out.txt" 2>&1; }
+printf 'Works on localhost:3000 now.\n' > "$T/comment.md"
+cu $S/clickup.sh comment T1 "$T/comment.md"
+check "localhost: in a ClickUp comment: refused, nothing sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
+printf 'Works now.\n' > "$T/comment.md"
+cu $S/clickup.sh comment T1 "$T/comment.md"
+check "a clean ClickUp comment is sent" '[ $? -eq 0 ] && grep -q "/comment" "$T/curl.log"'
+echo "Seen on localhost:3000" > $W/evidence/AC-1.md; approve
+cu $S/upload-evidence.sh T1
+check "an uploaded text file with localhost: is refused before anything is sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && grep -q "AC-1.md:1" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
+echo ok > $W/evidence/AC-1.md; approve
+cu $S/upload-evidence.sh T1
+check "clean evidence is uploaded; the comment has each caption, not the id or the file" '[ $? -eq 0 ] && grep -q "/attachment" "$T/curl.log" && grep -q "/comment" "$T/curl.log" && grep -qx "• works" $W/evidence/.clickup-evidence-comment.md && ! grep -q "AC-1" $W/evidence/.clickup-evidence-comment.md'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

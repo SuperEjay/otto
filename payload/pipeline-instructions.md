@@ -18,7 +18,7 @@ Never put these in anything committed, pushed or posted: code, comments, tests, 
 - Local files: `.work/`, `requirements.md`, `plan.md`, `verification.md`, `code-review.md`, `tech-debt.md`, `evidence.md`, `mr.md`, `review.json`, `AGENTS.md`, agent files, pipeline scripts.
 - Process words: agent and stage names (implementer, verifier, reviewer, shipper, review-responder), "triage", "review fix", "round N", "out of scope per the plan".
 
-The ClickUp task id (for example `GTM-10229`) is allowed: it's a real ticket. Before every commit, push or post, search the staged diff, the branch diff or the draft text for these and fix every hit.
+The ClickUp task id (for example `GTM-10229`) is allowed: it's a real ticket. Before every commit, push or post, search the staged diff, the branch diff or the draft text for these and fix every hit. The leak gate enforces this: pushes and posts with a hit are refused, with the location. Reword and try again. Only the user can let a hit through, with `waive-leak.sh`: never run it yourself.
 
 ## Never commit agent-generated files
 Commit only the product code and tests the task needs. Never commit `.work/`, personal instructions, evidence and test output (screenshots, `*.evidence.spec.ts`, `test-results/`, `playwright-report/`), scratch scripts, dependency changes made only for testing, or pipeline config the user didn't ask to change (`.github/agents/`, `.github/hooks/`, `scripts/agent/`, `.agent.env`).

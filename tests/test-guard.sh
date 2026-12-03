@@ -41,6 +41,9 @@ sh deny 'scripts/agent/waive-failure.sh T-1 unit "x"'
 sh deny 'bash scripts/agent/waive-failure.sh T-1 "tests/a.test.js > A" "flaky"'
 sh deny 'printf "x\\tunit\\tr\\n" >> .work/T-1/waivers'
 ed deny  create_file '.work/T-1/waivers'
+# the leak gate's waiver (#174) is the user's too
+sh deny 'scripts/agent/waive-leak.sh T-1 '"'"'localhost:'"'"' "the docs example"'
+sh deny 'bash scripts/agent/waive-leak.sh mr-7 plan.md "x"'
 
 # ---------- secrets ----------
 sh deny 'echo $CLICKUP_API_TOKEN'

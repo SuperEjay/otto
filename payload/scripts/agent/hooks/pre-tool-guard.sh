@@ -68,7 +68,7 @@ state   .work/*/run.log
 review  pipeline-reviews/mr-*/
 '
 REASON_secret="That file holds credentials or a saved login session. Agents never need to read or change it."
-REASON_record="verified-head, evidence/APPROVED|UPLOADED and .work/<id>/waivers are written only by the pipeline's scripts: run-checks.sh records the verified commit, the user approves evidence with approve-evidence.sh, and the user waives a failing test with waive-failure.sh. Run scripts/agent/run-checks.sh <task-id> all to re-verify."
+REASON_record="verified-head, evidence/APPROVED|UPLOADED and .work/<id>/waivers are written only by the pipeline's scripts: run-checks.sh records the verified commit, the user approves evidence with approve-evidence.sh, the user waives a failing test with waive-failure.sh and a leak gate hit with waive-leak.sh. Run scripts/agent/run-checks.sh <task-id> all to re-verify."
 REASON_state="state.env (the task's state), .work/<id>/status.md (the auto run's record, including stop approvals) and .work/<id>/run.log (the run log) are written only by the pipeline's scripts: start-task.sh, start-review.sh, set-review-spec.sh, create-mr.sh, fetch-duo-review.sh and review-signals.sh --mark-reviewed write state.env, next-stage.sh writes status.md and run.log. Read them if you need to; don't change them. Only the user approves a stop."
 REASON_review="That's an MR review's worktree: the MR's code, checked out read-only (ADR 0003). An MR review never changes, commits or pushes it. Write what you found in .work/mr-<iid>/code-review.md instead."
 REASON_config="Pipeline config (agents and their models, hooks, prompts, instructions, scripts, .agent.env) is user-owned, from the shell too. Tell the user what you'd change and why."
@@ -174,6 +174,8 @@ if $is_shell; then
     decide deny "Evidence approval is the user's job. Ask them to review evidence.md and run approve-evidence.sh themselves."
   has 'waive-failure\.sh' &&
     decide deny "Waiving a failing test is the user's call. Tell them which failure blocks and why you think it isn't this branch's doing, and ask them to run the waive-failure.sh command run-checks.sh printed themselves."
+  has 'waive-leak\.sh' &&
+    decide deny "Letting a workflow word or an environment detail through the leak gate is the user's call. Reword it first. If it's meant to be there, tell them where it is and why, and ask them to run the waive-leak.sh command the refusal printed themselves."
   [[ $path_cmd =~ $SHELL_START$PATHS_record ]] && decide deny "$REASON_record"
 
   # Only the top level (the orchestrator) runs the auto run's router. A call

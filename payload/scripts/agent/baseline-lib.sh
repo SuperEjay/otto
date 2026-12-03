@@ -25,10 +25,8 @@
 #                                 failed, the base run crashed). Can't compare and
 #                                 UNKNOWN print the exact waive-failure.sh command.
 #
-#   waiver_add <task> <key> <reason>
-#                                 waive-failure.sh's write: <key> (a check, or a
-#                                 test's label) waived at HEAD.
-#   waivers_at_head <task>        the waivers that count now, "<key><TAB><reason>".
+#   waiver_add, waivers_at_head   from waiver-lib.sh: the user's waivers at
+#                                 HEAD (a check, or a test's label).
 #
 #   baseline_parse <log> [root]   the failing tests in a test run's output, one
 #                                 "<file><TAB><name>" line each, sorted, no
@@ -158,33 +156,9 @@ _baseline_remove() {
   git -C "$REPO_ROOT" worktree prune
 }
 
-# ---------- waivers (#163) ----------
-# .work/<task>/waivers holds one "<sha><TAB><key><TAB><reason><TAB><UTC time>"
-# line per waiver. Only lines for HEAD count, so a new commit cancels them.
-waiver_file() { echo "$(task_dir "$1")/waivers"; }
-
-# waiver_add <task> <key> <reason>: waive <key> at HEAD, replacing an earlier
-# waiver of the same key at HEAD. waive-failure.sh calls it; nothing else should.
-waiver_add() {
-  local f head reason
-  f="$(waiver_file "$1")"; head="$(git -C "$REPO_ROOT" rev-parse HEAD)"
-  reason="$(printf '%s' "$3" | tr '\t\n' '  ')"
-  mkdir -p "$(dirname "$f")"
-  if [ -f "$f" ]; then
-    HEAD_SHA="$head" KEY="$2" awk -F'\t' '!($1 == ENVIRON["HEAD_SHA"] && $2 == ENVIRON["KEY"])' "$f" > "$f.tmp"
-  else
-    : > "$f.tmp"
-  fi
-  printf '%s\t%s\t%s\t%s\n' "$head" "$2" "$reason" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$f.tmp"
-  mv "$f.tmp" "$f"
-}
-
-# waivers_at_head <task>: the waivers that count now, "<key><TAB><reason>" each.
-waivers_at_head() {
-  local f; f="$(waiver_file "$1")"
-  [ -f "$f" ] || return 0
-  HEAD_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD)" awk -F'\t' 'BEGIN { OFS = "\t" } $1 == ENVIRON["HEAD_SHA"] { print $2, $3 }' "$f"
-}
+# ---------- waivers (#163): waiver_add and waivers_at_head ----------
+# shellcheck disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/waiver-lib.sh"
 
 # _baseline_waiver <waivers> <key>: the reason <key> is waived, status 1 when it isn't.
 _baseline_waiver() {
