@@ -16,7 +16,7 @@ Read the project's standards files that exist: `CODING_STANDARDS.md`, `CONTRIBUT
 
 ## Steps
 1. Check that `verification.md` says `Result: PASS`. If it doesn't, stop. Its `- pre-existing:` Gap lines are tests that already fail on the base branch (ADR 0008): they aren't findings, and they don't make the result a FAIL. The same goes for its `- waived:` Gap lines: failures the user waived, with their reason (#163).
-2. Run `scripts/agent/review-signals.sh <task-id>` and read `review-signals.md`. On a second pass it covers only commits since your last review. Signals are leads: confirm each one in the code before reporting it.
+2. Run `scripts/agent/review-signals.sh <task-id>` and read `review-signals.md`. On a second pass it covers only commits since your last review. If it fails, stop and report its message. Signals are leads: confirm each one in the code before reporting it.
 3. Read the ACs in `requirements.md` and the "Affected modules" section of `plan.md`.
 4. Review file by file, starting with the most churn: `git diff <range> -- <file>`. Read surrounding code only where you need it (callers of a changed function, the interface it implements). Search, don't open whole directories.
 5. Go through the checklist below. If the code-review skill is available, also run it (Standards + Spec), and merge its findings into yours without duplicates.
@@ -119,7 +119,7 @@ Follow this section when the task is an MR review: the task id is `mr-<iid>`, an
 
 **"Review mr-<iid>."**
 1. Run `scripts/agent/fetch-duo-review.sh mr-<iid>` and read `.work/mr-<iid>/threads.json`: every open thread on the MR, from people and Duo. A point already raised there isn't a new finding: list it under `## Already raised`. Add "+1, see thread <id>" there only when you have new evidence for it.
-2. Run `scripts/agent/review-signals.sh mr-<iid>` and read `review-signals.md`. It reads the review worktree: the MR's diff against its target branch, or on a later run only the commits since your last review. Review the code there with `git -C <review worktree> diff <range> -- <file>` and the read tool.
+2. Run `scripts/agent/review-signals.sh mr-<iid>` and read `review-signals.md`. It reads the review worktree: the MR's diff against its target branch, or on a later run only the commits since your last review. Lockfiles and generated files aren't counted, as in the focus stop. If it fails (the target branch can't be read), stop and report its message: never review an empty range. Review the code there with `git -C <review worktree> diff <range> -- <file>` and the read tool.
 3. Read `requirements.md`: its ACs, its `Spec source:` line and its `## Spec gaps`. Check each AC against the diff. Each spec gap that the change makes matter is a finding with category `spec-gap`. When the Spec source is `MR description (weak)`, say in the Summary that the spec check was weak.
 4. Read `verification.md`. If it says `Result: FAIL`, each failing check is a finding, blocker or major (blocker when the build or the tests are broken), with the failing lines as its Scenario.
 5. **Focus:** if `focus.md` exists, review only what it lists. If the focus stop was approved without one, review the files with the most churn in review-signals.md, up to `MR_REVIEW_MAX_FILES`, and say in the Summary which files you left out.

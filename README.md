@@ -417,6 +417,7 @@ tests/test-duo-round.sh     # checks duo-round-lib.sh: review.json, the round ru
 tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, refusals, parked debt, MR reviews, --finished (and --list)
 tests/test-baseline.sh      # checks pre-existing failures: the test output parsers on real samples, the base-branch run in a scratch repo, and waive-failure.sh
 tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh
+tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, --full, the skip pattern, an unreadable target
 ```
 
 The pipeline itself lives in `payload/`. Bump `VERSION`, tag a release

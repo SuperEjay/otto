@@ -145,5 +145,25 @@ check "after a force-push, the review covers the whole MR again, not a range off
 sig mr-7 --full
 check "--full: the whole MR again" 'grep -q "full MR vs origin/main" $R/review-signals.md && grep -q "src/a.ts" $R/review-signals.md'
 
+# lockfiles and generated files (MR_REVIEW_SKIP_PATTERN) don't count, as in the router's focus stop
+echo '{"lockfileVersion": 3}' > "$WT/package-lock.json"; printf '// TODO in a bundle\n' > "$WT/src/app.min.js"
+git -C "$WT" add -A; git -C "$WT" commit -qm "a lockfile and a bundle"
+sig mr-7 --full
+check "a lockfile and a minified bundle stay out of the churn table and the red flags" '[ $rc -eq 0 ] && ! grep -q "package-lock.json" $R/review-signals.md && ! grep -q "app.min.js" $R/review-signals.md && grep -q "src/d.ts" $R/review-signals.md'
+check "... and a line says they weren't counted" 'grep -q "^Not counted: 2 lockfiles/generated files" $R/review-signals.md'
+bash -c 'source scripts/agent/config.sh; state_init T2 feature/T2'
+git checkout -q -b feature/T2 main; echo '{}' > package-lock.json; git add -A; git commit -qm "task lockfile"
+sig T2
+check "a task review still lists a lockfile (the skip pattern is for MR reviews)" '[ $rc -eq 0 ] && grep -q "package-lock.json" .work/T2/review-signals.md && ! grep -q "^Not counted" .work/T2/review-signals.md'
+git checkout -q main
+
+# the target branch can't be read: an error, never "No changes"
+bash -c 'source scripts/agent/config.sh; state_set_target_branch mr-7 no-such-branch && state_set_reviewed_sha mr-7 ""'
+rm -f $R/review-signals.md
+sig mr-7
+check "the MR's target branch can't be read: review-signals fails, writing nothing" '[ $rc -ne 0 ] && [ ! -f $R/review-signals.md ] && ! grep -q "No changes" "$T/out.txt"'
+check "... and says to run /review-mr again" 'grep -q "origin/no-such-branch" "$T/out.txt" && grep -q "/review-mr 7" "$T/out.txt"'
+bash -c 'source scripts/agent/config.sh; state_set_target_branch mr-7 main'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
