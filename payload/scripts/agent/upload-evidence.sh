@@ -7,7 +7,7 @@
 # or if any approved file or the manifest changed after you approved it, or if
 # HEAD has moved past the commit the evidence was approved at. Before anything
 # is sent, the comment and every text file are checked by the leak gate
-# (leak-lib.sh).
+# (leak-lib.sh): the comment here, the files by clickup.sh attach.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/evidence-lib.sh"
@@ -51,13 +51,9 @@ msg="$EV/.clickup-evidence-comment.md"
     echo "• ${caption:-$file}"
   done < <(manifest_items "$EV/evidence.md")
 } > "$msg"
+# The comment is checked here as well as by clickup.sh comment, so a refusal
+# comes before the files are attached; attach checks the text files (#182).
 leak_check_post "$TASK" "the evidence comment" "$msg" || exit 1
-for f in "${files[@]}"; do
-  # Text files only (grep -I skips binary ones such as screenshots).
-  if [ ! -s "$f" ] || grep -qI . "$f"; then
-    leak_check_post "$TASK" "$(basename "$f")" "$f" || exit 1
-  fi
-done
 
 "$(dirname "$0")/clickup.sh" attach "$TASK" "${files[@]}"
 "$(dirname "$0")/clickup.sh" comment "$TASK" "$msg"
