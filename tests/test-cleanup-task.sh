@@ -125,6 +125,14 @@ check "no branch, no MR: refused like any task without an MR" '[ $rc -eq 1 ] && 
 clean B1 --force
 check "no branch, --force: the work folder goes, no branch to keep or name" '[ $rc -eq 0 ] && [ ! -e .work/B1 ] && ! grep -qi "unreadable\|branch" "$T/out.txt"'
 
+# ---------- a branch-only task (#202): finished at once, its branch kept ----------
+$S/start-task.sh O1 --branch-only > /dev/null 2>&1
+echo mine > o.txt   # you work on the branch by hand: untracked, and you're on it
+clean O1
+check "a branch-only task: finished at once, no MR needed; its work folder goes" '[ $rc -eq 0 ] && [ ! -e .work/O1 ]'
+check "a branch-only task: the branch is kept, here and on origin, and you stay on it" 'has_branch feature/O1 && on_remote feature/O1 && [ "$(git branch --show-current)" = feature/O1 ] && grep -q "Kept the branch feature/O1" "$T/out.txt" && [ -f o.txt ]'
+rm -f o.txt; git switch -q main
+
 # ---------- --finished: every task, skipping what it can't clean ----------
 rm -rf .work/T3 .work/T4 .work/T5 .work/T6
 task F1 21; mr 21 merged
@@ -134,13 +142,15 @@ task F4 24; mr 24 merged; debt F4 parked
 task F5
 review 25; mr 25 merged
 task F6 26   # no mr-26.json: the forge can't read it
+$S/start-task.sh F7 --branch-only > /dev/null 2>&1; git switch -q main
 
 # --finished --list (#140): what doctor reports, nothing removed.
 clean --finished --list
 check "--finished --list: exit 0" '[ $rc -eq 0 ]'
 check "--finished --list: task, iid and the MR's state for each task with an MR" 'grep -qx "F1 21 merged" "$T/out.txt" && grep -qx "F2 22 closed" "$T/out.txt" && grep -qx "F3 23 opened" "$T/out.txt" && grep -qx "F4 24 merged" "$T/out.txt" && grep -qx "mr-25 25 merged" "$T/out.txt"'
 check "--finished --list: an MR the forge can't read is unknown" 'grep -qx "F6 26 unknown" "$T/out.txt"'
-check "--finished --list: a task with no MR isn't listed, and nothing else is printed" '! grep -q F5 "$T/out.txt" && [ "$(wc -l < "$T/out.txt" | tr -d " ")" = 6 ]'
+check "--finished --list: a branch-only task is listed as finished, with no MR" 'grep -qx "F7 - branch-only" "$T/out.txt"'
+check "--finished --list: a task with no MR isn't listed, and nothing else is printed" '! grep -q F5 "$T/out.txt" && [ "$(wc -l < "$T/out.txt" | tr -d " ")" = 7 ]'
 check "--finished --list: nothing is removed" '[ -d .work/F1 ] && [ -d .work/F2 ] && [ -d .work/mr-25 ] && git show-ref --verify --quiet refs/heads/feature/F1-slug-F1'
 clean --finished --list --force
 check "--finished --list takes no other option" '[ $rc -eq 1 ] && [ -d .work/F1 ]'
@@ -149,6 +159,7 @@ rm -rf .work/F6
 clean --finished
 check "--finished: exit 0" '[ $rc -eq 0 ]'
 check "--finished: the merged and closed tasks are cleaned" '[ ! -e .work/F1 ] && [ ! -e .work/F2 ] && [ ! -e .work/mr-25 ]'
+check "--finished: a branch-only task is cleaned, its branch kept" '[ ! -e .work/F7 ] && has_branch feature/F7 && on_remote feature/F7 && grep -q "^Cleaned: .*F7" "$T/out.txt"'
 check "--finished: the open, no-MR and parked-debt tasks are kept" '[ -d .work/F3 ] && [ -d .work/F4 ] && [ -d .work/F5 ]'
 check "--finished: a summary of cleaned, skipped and still open" 'grep -q "^Cleaned: .*F1" "$T/out.txt" && grep -q "^Cleaned: .*mr-25" "$T/out.txt" && grep -q "^Skipped: F4 (parked debt" "$T/out.txt" && grep -q "^Still open: .*F3" "$T/out.txt" && grep -q "^Still open: .*F5" "$T/out.txt"'
 clean --finished --force

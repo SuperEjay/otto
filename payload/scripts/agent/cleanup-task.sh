@@ -11,6 +11,9 @@
 #                   that's still there is pointed out, never deleted.
 #   an MR review    its review worktree and .work/mr-<iid>/ (start-review.sh
 #                   <iid> --done runs this)
+#   branch-only     .work/<task-id>/ only, at once: a branch-only task (#202) is
+#                   finished as soon as its branch is pushed. The branch is
+#                   yours, here and on origin, and is kept; you may be on it.
 # It never touches the remote, and never switches branches or stashes.
 #
 # It refuses, and changes nothing, when the MR is open, the task has no MR, glab
@@ -28,7 +31,8 @@
 #
 # --finished --list changes nothing: one "<task> <iid> <state>" line for each task
 # that has an MR, the state as the forge gives it (opened, merged, closed, locked)
-# or unknown when it can't be read. doctor.sh reports from it (#140).
+# or unknown when it can't be read, and "<task> - branch-only" for each
+# branch-only task. doctor.sh reports from it (#140).
 set -uo pipefail
 source "$(dirname "$0")/config.sh"
 
@@ -49,7 +53,7 @@ _tasks() {
 # what it did, or the refusal; returns 0 cleaned, 1 refused (its reason in
 # WHY), 2 still open (the MR is open or there's no MR yet).
 clean_one() {
-  local task="$1" force="$2" drop="$3" dir kind iid state branch wt rel had kept
+  local task="$1" force="$2" drop="$3" dir kind iid state branch wt rel had kept only=""
   WHY=""
   case "$task" in
     ''|.|..|*/*|-*) WHY="not a task id: '$task'"; echo "$task is not a task id." >&2; return 1 ;;
@@ -61,8 +65,9 @@ clean_one() {
   kind="$(state_kind "$task")" || { WHY="unreadable state"; return 1; }
   iid="$(_state_optional "$task" MR_IID "")" || { WHY="unreadable state"; return 1; }
 
+  state_branch_only "$task" && only=yes   # finished at once (#202): no MR to wait for
   state=""
-  if [ "$force" != yes ]; then
+  if [ "$force" != yes ] && [ -z "$only" ]; then
     if [ -z "$iid" ]; then
       WHY="no MR yet"
       kept=" (the branch is kept)"; state_branchless "$task" && kept=""
@@ -80,7 +85,9 @@ clean_one() {
   fi
 
   branch=""
-  if [ "$kind" != MR_REVIEW ] && ! state_branchless "$task"; then   # no branch yet (ADR 0010): nothing to check or keep
+  # No branch yet (ADR 0010): nothing to check or keep. A branch-only task's
+  # branch is never touched, so being on it or a dirty checkout doesn't matter.
+  if [ "$kind" != MR_REVIEW ] && [ -z "$only" ] && ! state_branchless "$task"; then
     branch="$(state_branch "$task")" || { WHY="unreadable state"; return 1; }
     if [ "$(git -C "$REPO_ROOT" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$branch" ]; then
       WHY="on its branch"
@@ -107,6 +114,9 @@ clean_one() {
     had=false; [ -e "$wt" ] && had=true
     scratch_remove "$wt"   # git's record too; never follows the dependency links into the main checkout
     if $had; then echo "Removed the review worktree of !$iid."; fi
+  elif [ -n "$only" ]; then
+    branch="$(state_branch "$task" 2>/dev/null)"
+    echo "Kept the branch $branch: $task is a branch-only task, and the branch is yours."
   elif [ -z "$branch" ]; then
     :
   elif [ "$state" = merged ]; then
@@ -130,6 +140,7 @@ case "${1:-}" in
   --finished)
     if [ $# -eq 2 ] && [ "$2" = --list ]; then
       for t in $(_tasks); do
+        if state_branch_only "$t"; then echo "$t - branch-only"; continue; fi
         iid="$(_state_optional "$t" MR_IID "" 2>/dev/null)" || continue
         [ -n "$iid" ] || continue
         state="$(forge_mr_state "$iid" 2>/dev/null)" || state=unknown

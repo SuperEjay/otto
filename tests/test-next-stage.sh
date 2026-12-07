@@ -162,7 +162,7 @@ next R1
 check "no branch, no Route line: the requirements stop, saying the route is missing" '[[ "$out" == "stop requirements "* ]] && grep -q "Route" "$T/out.txt"'
 next R1 approve
 check "no Route line: approve refused, naming the line" '[ $rc -eq 1 ] && grep -q "Route:" "$T/out.txt" && ! grep -q "^Approved requirements" $R/status.md'
-for bad in "--branch" "--branch -x" "--mr abc" "--mr 7 8" 'x; rm -rf /' "--branch-only" "Feat Thing" "--branch feat/\$(id)"; do
+for bad in "--branch" "--branch -x" "--mr abc" "--mr 7 8" 'x; rm -rf /' "--branch-only -x" "--branch-only a b" "--branch-only feat/\$(id)" "--branch-onlyx" "Feat Thing" "--branch feat/\$(id)"; do
   route_md "$bad"; next R1; next R1 approve
   check "Route: $bad is refused at approve" '[ $rc -eq 1 ] && grep -q "Route:" "$T/out.txt"'
 done
@@ -180,7 +180,7 @@ check "no branch: never the planner or a later stage, even with a plan.md" '[ "$
 next R1
 check "asked again: the same route, no stalled stop" '[ "$out" = "route --branch feat/x" ]'
 check "run.log logs the route" 'grep -qE " route - round=" $R/run.log'
-for good in "export-csv" "--mr 142" "--branch release/2.1_fix"; do
+for good in "export-csv" "--mr 142" "--branch release/2.1_fix" "--branch-only" "--branch-only export-csv" "--branch-only release/2.0"; do
   route_md "$good"; next R1; next R1 approve; next R1
   check "Route: $good is applied as given" '[ "$out" = "route $good" ]'
 done
@@ -188,6 +188,24 @@ route_md "--branch feat/x"; next R1; next R1 approve
 bash -c 'source scripts/agent/config.sh; state_set_branch R1 feat/x'
 next R1
 check "once the route is applied, the run goes on past requirements" '[[ "$out" == "run "* ]] && [[ "$out" != "route "* ]] && [[ "$out" != "run requirements "* ]]'
+
+# ---------- a branch-only task (#202): the router never runs its stages ----------
+$S/start-task.sh R2 > "$T/out.txt" 2>&1
+printf '# R2: Release\n## Acceptance criteria\n- AC-1: x\n\n## Route\nRoute: --branch-only release/2.0\nWhy: the team only wants the branch\n' > .work/R2/requirements.md
+next R2
+check "a --branch-only route: the requirements stop says approving it pushes the branch and ends the run" '[[ "$out" == "stop requirements "* ]] && [[ "$out" == *"/start-task R2 --branch-only release/2.0"* ]] && [[ "$out" == *"ends the run"* ]]'
+next R2 approve; next R2
+check "approved: the --branch-only route, for the orchestrator to apply" '[ "$out" = "route --branch-only release/2.0" ]'
+bash -c 'source scripts/agent/config.sh; state_set_branch R2 release/2.0; state_set_branch_only R2'
+next R2
+check "after the --branch-only route is applied: the run ends, never the planner" '[[ "$out" == "end "* ]] && [[ "$out" == *"release/2.0"* ]]'
+bash -c 'source scripts/agent/config.sh; state_init O1; state_set_branch O1 feature/O1; state_set_branch_only O1'
+next O1
+check "a branch-only task: the run ends, naming its branch and how to hand it to the pipeline" '[ $rc -eq 0 ] && [[ "$out" == "end "* ]] && [[ "$out" == *"feature/O1"* ]] && [[ "$out" == *"/start-task O1 --branch feature/O1"* ]]'
+check "a branch-only task: no requirements agent, even with no requirements.md" '[ ! -f .work/O1/requirements.md ] && [[ "$out" != *"requirements"* ]]'
+check "a branch-only task: no pending stop, the end logged" 'grep -qx "Pending stop: " .work/O1/status.md && grep -qE " end - round=" .work/O1/run.log'
+next O1 approve
+check "a branch-only task: nothing to approve" '[ $rc -eq 1 ]'
 
 # ---------- plan: stops only on a flag or more than 6 slices ----------
 # plan_md <slices> [gaps] [migration] [flag] [team]: a plan with unchecked S slices.
@@ -419,7 +437,7 @@ check "an ASK in the Reason column isn't an ASK thread (#106)" '[[ "$out" == "st
 A="$ROOT/payload/.github/agents"
 check "planner template: the four Stop flags" 'grep -qx "## Stop flags" $A/planner.agent.md && [ "$(grep -cxE -- "- (Requirement gaps|Migration|Feature flag|Other team): no" $A/planner.agent.md)" -eq 4 ]'
 check "verifier template: Commit is the HEAD it checked, PASS or FAIL" 'grep -q "^Commit: <the HEAD you checked" $A/verifier.agent.md && ! grep -q "or none>" $A/verifier.agent.md'
-check "requirements template: the Route line, in the three shapes the router reads (ADR 0010)" 'grep -qx "## Route" $A/requirements.agent.md && grep -qxF "Route: <slug> | --branch <branch> | --mr <iid>" $A/requirements.agent.md'
+check "requirements template: the Route line, in the four shapes the router reads (ADR 0010, #202)" 'grep -qx "## Route" $A/requirements.agent.md && grep -qxF "Route: <slug> | --branch <branch> | --mr <iid> | --branch-only [name]" $A/requirements.agent.md'
 check "evidence template: Commit line" 'grep -q "^Commit: <the HEAD" $A/evidence.agent.md'
 check "review-responder: Round and Replied lines in review-triage.md" 'grep -q "Round: <n>" $A/review-responder.agent.md && grep -q "Replied: yes" $A/review-responder.agent.md'
 check "triage_md writes the table header of the review-responder's template (#106)" 'triage_md 1 no FIX; grep -qxF "$(sed -n "/^| Thread /p" $W/review-triage.md)" $A/review-responder.agent.md'

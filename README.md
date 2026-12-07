@@ -34,8 +34,11 @@ MR) or `--branch <branch>` adopts it and runs it through the same stages
 
 Not sure yet which branch the work belongs on? `/start-task <id>` with only the
 task id reads the requirements first. They propose a route (a new branch, an
-existing branch or your own MR), you approve it at the requirements stop, and
-only then is the branch made (ADR 0010).
+existing branch, your own MR or a starting branch only), you approve it at the
+requirements stop, and only then is the branch made (ADR 0010).
+
+Only need a branch to build on by hand? `/start-task <id> --branch-only [name]`
+creates it from the base branch, pushes it, and does nothing more (#202).
 
 It never merges the MR: that stays with you and your team. When an auto run
 can't be used (say, a VS Code update breaks subagents), fall back to
@@ -415,11 +418,11 @@ tests/test-start-review.sh  # checks the start of an MR review: which MRs, the r
 tests/test-post-review.sh   # checks posting an MR review's findings (diff or general threads), replies and review signals
 tests/test-findings.sh      # checks reading and changing code-review.md findings, against the reviewer agent's own templates
 tests/test-apply-suggestion.sh  # checks applying a review thread's suggestion block: moved lines, stale lines, refusals
-tests/test-start-task.sh    # checks starting a task, adopting your own branch or MR (--branch, --mr), and a start with only the id
+tests/test-start-task.sh    # checks starting a task, adopting your own branch or MR (--branch, --mr), a start with only the id, and --branch-only
 tests/test-portability.sh   # checks the scripts use nothing newer than macOS's bash 3.2
 tests/test-forge.sh         # checks forge-lib.sh, the only code that runs glab, against the shared fake glab (tests/lib/fake-glab)
 tests/test-duo-round.sh     # checks duo-round-lib.sh: review.json, the round rule, and review-triage.md against the review-responder's template
-tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, refusals, parked debt, MR reviews, --finished (and --list)
+tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, branch-only, refusals, parked debt, MR reviews, --finished (and --list)
 tests/test-baseline.sh      # checks pre-existing failures: the test output parsers on real samples, the base-branch run in a scratch repo, and waive-failure.sh
 tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh, and that every post runs it first
 tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, --full, the skip pattern, an unreadable target

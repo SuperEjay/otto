@@ -15,12 +15,15 @@
 #                                     evidence spec focus
 #       end <reason>                  the run is over until Duo reviews: the MR
 #                                     is open, or a Duo round is answered. In an
-#                                     MR review: the findings are posted
+#                                     MR review: the findings are posted. A
+#                                     branch-only task (#202): always, as it
+#                                     runs no stage
 #       route <args>                  the task has no branch yet and the user
 #                                     approved its requirements and route: run
 #                                     scripts/agent/start-task.sh <task-id> <args>
-#                                     (a slug, --branch <branch> or --mr <iid>),
-#                                     then ask again (ADR 0010)
+#                                     (a slug, --branch <branch>, --mr <iid> or
+#                                     --branch-only [name]), then ask again
+#                                     (ADR 0010)
 #   next-stage.sh <task-id> approve   the user explicitly approved the stop last
 #                                     printed: record it, so the run moves on
 #
@@ -31,6 +34,8 @@
 # a review finding has no decision, or the evidence isn't approved at HEAD.
 #
 # It walks the pipeline in order and the first unfinished step decides:
+#   branch-only       BRANCH_ONLY=yes in the task state (#202): end. Its branch
+#                     is made and pushed, and the user builds on it by hand.
 #   requirements.md   missing: run requirements. Not approved as it is now: stop.
 #                     A task with no branch yet (ADR 0010): the prompt asks for
 #                     a route, the stop shows it and approve needs a readable
@@ -82,8 +87,8 @@
 # Lines it reads, which the agents' templates write (anything missing or
 # unreadable is a stop no approval can pass):
 #   requirements.md        with no branch yet: "## Route" with "Route: <slug> |
-#                          --branch <branch> | --mr <iid>" (approve refuses
-#                          anything else)
+#                          --branch <branch> | --mr <iid> | --branch-only [name]"
+#                          (approve refuses anything else)
 #   plan.md                "## Stop flags" with "- Requirement gaps: yes|no",
 #                          "- Migration: …", "- Feature flag: …", "- Other team: …"
 #   verification.md        "Result: PASS|FAIL", "Commit: <HEAD it checked>"
@@ -281,11 +286,21 @@ check_plan() {
 # the routes (ADR 0010). The orchestrator runs it, so only these shapes pass.
 route_args() {
   local route slug='^[a-z0-9][a-z0-9-]*$' branch='^--branch [A-Za-z0-9._][A-Za-z0-9._/-]*$' mr='^--mr [0-9]+$'
+  local only='^--branch-only( [A-Za-z0-9._][A-Za-z0-9._/-]*)?$'   # start-task.sh checks the name further
   route="$(_last_value "$DIR/requirements.md" "Route:" Route | tr -s ' \t' '  ' | sed -E 's/^ +| +$//g')"
-  if [[ $route =~ $slug ]] || [[ $route =~ $branch ]] || [[ $route =~ $mr ]]; then printf '%s\n' "$route"; fi
+  if [[ $route =~ $slug ]] || [[ $route =~ $branch ]] || [[ $route =~ $mr ]] || [[ $route =~ $only ]]; then printf '%s\n' "$route"; fi
 }
 
 decide() {
+  # A branch-only task (#202): its branch is made and pushed, and the user
+  # builds on it by hand. The router runs none of its stages, whether it was
+  # started with --branch-only or got it as its route.
+  if state_branch_only "$TASK"; then
+    local only_branch; only_branch="$(state_branch "$TASK" 2>/dev/null)"
+    STAGE=branch-only
+    _end "Task $TASK is a branch-only task: its branch $only_branch is created and pushed, and the pipeline does nothing more for it. Build on it yourself. To hand it to the pipeline: /start-task $TASK --branch $only_branch. To remove its work folder (the branch stays): /cleanup $TASK."
+    return
+  fi
   STAGE=requirements
   local branchless="" route=""
   state_branchless "$TASK" && branchless=1
@@ -295,12 +310,14 @@ decide() {
   local fp; fp="$(_checksum requirements.md)"
   [ -n "$branchless" ] && route="$(route_args)"
   if [ -n "$branchless" ] && [ -z "$route" ]; then
-    APPROVE_BLOCK="$REL/requirements.md has no readable 'Route:' line under '## Route' (<slug>, --branch <branch> or --mr <iid>). Reply with the route you want; the requirements agent writes it."
+    APPROVE_BLOCK="$REL/requirements.md has no readable 'Route:' line under '## Route' (<slug>, --branch <branch>, --mr <iid> or --branch-only [name]). Reply with the route you want; the requirements agent writes it."
     _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here. It proposes no route the pipeline can apply (a 'Route:' line under '## Route'): reply with the one you want."; return
   fi
   if ! _approved requirements "$fp"; then
     if [ -n "$branchless" ]; then
-      _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it and its route: /start-task $TASK $route. To take another route, reply with it."; return
+      local after=""
+      [[ $route == --branch-only* ]] && after=" Approving creates and pushes the branch, and ends the run: you build on it yourself."
+      _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it and its route: /start-task $TASK $route.$after To take another route, reply with it."; return
     fi
     _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it."; return
   fi

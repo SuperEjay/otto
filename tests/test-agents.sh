@@ -62,6 +62,8 @@ done
 # ---------- each agent's own auto-run rules ----------
 check "requirements: the task state exists, so step 1 is skipped" 'auto requirements "skip step 1"'
 check "requirements: with no branch yet, it writes ## Route and rewrites it from a reply (ADR 0010)" 'auto requirements "No branch yet" && auto requirements "## Route" && auto requirements "rewrite the \`Route:\`"'
+check "requirements: a branch-only route ends the run once the branch is pushed (#202)" 'auto requirements "--branch-only"'
+check "requirements: the branch-only route in Picking the route and its Next line (#202)" 'section requirements "Picking the route" | grep -q "^- \`--branch-only \[name\]\`" && section requirements "Next step" | grep -q "branch-only"'
 check "requirements: no grill-me; open questions stay in the file" 'auto requirements "grill-me" && auto requirements "## Open questions"'
 check "planner: open questions don't stop it" 'auto planner "Skip step 1" && auto planner "still write the plan"'
 check "planner: blocking questions become Requirement gaps: yes" 'auto planner "## Requirement gaps" && auto planner "\- Requirement gaps: yes"'

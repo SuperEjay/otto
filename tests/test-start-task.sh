@@ -175,6 +175,50 @@ check "applying --mr on a teammate's MR: refused, the task keeps no branch" '[ $
 start B4 --branch feat/split
 check "applying --branch on a diverged branch: refused, the task keeps no branch" '[ $rc -ne 0 ] && grep -qi diverged "$T/out.txt" && st state_branchless B4 && [ "$(git branch --show-current)" = main ]'
 
+# ---------- --branch-only (#202, ADR 0010): create and push a starting branch, nothing more ----------
+home
+base_sha() { git rev-parse origin/main; }
+on_origin() { git ls-remote --heads origin "$1" | cut -f1; }
+start O1 --branch-only
+check "--branch-only alone: <prefix>/<task>, at origin/main" '[ $rc -eq 0 ] && [ "$(st state_branch O1)" = feature/O1 ] && [ "$(git rev-parse feature/O1)" = "$(base_sha)" ]'
+check "--branch-only: pushed to origin at origin/main, tracking it" '[ "$(on_origin feature/O1)" = "$(base_sha)" ] && [ "$(git rev-parse --abbrev-ref feature/O1@{u})" = origin/feature/O1 ]'
+check "--branch-only: BRANCH_ONLY=yes, not adopted, and you are on the branch" 'st state_branch_only O1 && [ -z "$(st state_adopted O1)" ] && [ "$(git branch --show-current)" = feature/O1 ]'
+check "--branch-only: says Otto does nothing more, and how to clean up" 'grep -q "pushed" "$T/out.txt" && grep -q "/cleanup O1" "$T/out.txt"'
+start O1 --branch-only
+check "--branch-only again, the branch still at origin/main: fine" '[ $rc -eq 0 ] && st state_branch_only O1'
+home
+start O2 --branch-only export-csv
+check "--branch-only <slug>: <prefix>/<task>-<slug>" '[ $rc -eq 0 ] && [ "$(st state_branch O2)" = feature/O2-export-csv ] && [ "$(on_origin feature/O2-export-csv)" = "$(base_sha)" ]'
+home
+start O3 --branch-only release/2.0
+check "--branch-only <name with a slash>: that name, as given" '[ $rc -eq 0 ] && [ "$(st state_branch O3)" = release/2.0 ] && [ "$(on_origin release/2.0)" = "$(base_sha)" ] && st state_branch_only O3'
+home
+start O2 --branch-only other/name
+check "--branch-only: a task already on another branch is refused" '[ $rc -ne 0 ] && grep -q feature/O2-export-csv "$T/out.txt" && [ -z "$(on_origin other/name)" ]'
+heads() { git for-each-ref --format='%(refname) %(objectname)' refs/heads; }
+for bad in "Bad_Name" "-x" "feat/\$(id)" "a b"; do
+  before="$(heads)"; start O4 --branch-only "$bad"
+  check "--branch-only '$bad': refused, nothing made" '[ $rc -ne 0 ] && [ ! -f .work/O4/state.env ] && [ "$(heads)" = "$before" ]'
+done
+BASE_BRANCH=release/base $S/start-task.sh O4 --branch-only release/base > "$T/out.txt" 2>&1; rc=$?
+check "--branch-only: the base branch itself is refused" '[ $rc -ne 0 ] && grep -q "base branch" "$T/out.txt" && [ -z "$(on_origin release/base)" ] && [ ! -f .work/O4/state.env ]'
+git branch -q feat/old "origin/main~1"
+start O4 --branch-only feat/old
+check "--branch-only: a local branch at another commit is refused" '[ $rc -ne 0 ] && grep -q "feat/old" "$T/out.txt" && [ -z "$(on_origin feat/old)" ] && [ ! -f .work/O4/state.env ] && [ "$(git branch --show-current)" = main ]'
+remote_branch feat/taken 1; home
+start O4 --branch-only feat/taken
+check "--branch-only: a branch on origin at another commit is refused" '[ $rc -ne 0 ] && grep -q "feat/taken" "$T/out.txt" && ! git show-ref --verify --quiet refs/heads/feat/taken && [ ! -f .work/O4/state.env ]'
+echo dirty >> a.txt
+start O4 --branch-only
+check "--branch-only on a dirty tree: refused, nothing pushed" '[ $rc -eq 1 ] && grep -q "uncommitted changes" "$T/out.txt" && [ -z "$(on_origin feature/O4)" ]'
+git checkout -q -- a.txt
+start O5; start O5 --branch-only
+check "--branch-only as the route of a bare start: the branch filled in, BRANCH_ONLY=yes" '[ $rc -eq 0 ] && [ "$(st state_branch O5)" = feature/O5 ] && st state_branch_only O5 && [ "$(on_origin feature/O5)" = "$(base_sha)" ]'
+home
+start O1 --branch feature/O1
+check "--branch on a branch-only task: adopted as usual, BRANCH_ONLY cleared" '[ $rc -eq 0 ] && [ "$(st state_adopted O1)" = branch ] && ! st state_branch_only O1'
+home
+
 # ---------- personal rules (#175, ADR 0009): refreshed at every task start ----------
 home
 COPY=.github/instructions/personal.instructions.md

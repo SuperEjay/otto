@@ -17,7 +17,7 @@ status: accepted (2026-12-07, after the requirements-first /start-task grilling,
   - a new branch and the whole delivery: `<slug>`,
   - an existing branch: `--branch <branch>` (ADR 0004),
   - your own open MR: `--mr <iid>` (ADR 0004),
-  - a new branch only: `--branch-only [name]`, a branch-only task (#202, see below).
+  - a new branch only: `--branch-only [name]`, a branch-only task (#202, see below): a name with a `/` is used as given, a slug makes `<BRANCH_PREFIX>/<id>-<slug>`, and nothing makes `<BRANCH_PREFIX>/<id>`.
 
   A branch name the task gives wins over `BRANCH_PREFIX`.
 - **The route is picked at the requirements stop.** Approving requirements.md approves its route; replying with another route sends it to the requirements agent, which rewrites the section, and the stop comes back. The router refuses approval while the `Route:` line isn't one of the shapes above, because the orchestrator runs it.
@@ -34,7 +34,12 @@ A route ends in the delivery stages, which commit and push to the branch. A team
 
 ## Branch-only tasks (#202)
 
-A **branch-only task** makes its branch from `origin/<BASE_BRANCH>`, pushes it once, and ends: the user does the work by hand. That push skips the ship gate: there's nothing to verify, review or approve. It is safe only because the branch's tip must equal `origin/<BASE_BRANCH>` at that moment, so the push publishes no commit that isn't already on the base branch. Any other tip goes through the ship gate as usual. #202 builds this; until then the router refuses `--branch-only` as a route.
+A **branch-only task** makes its branch from `origin/<BASE_BRANCH>`, pushes it once, and ends: the user does the work by hand. That push skips the ship gate: there's nothing to verify, review or approve. It is safe only because the branch's tip must equal `origin/<BASE_BRANCH>` at that moment, so the push publishes no commit that isn't already on the base branch. Any other tip goes through the ship gate as usual.
+
+- `start-task.sh <id> --branch-only [name]` refuses the base branch, a branch that already exists (here or on origin) at another commit, and uncommitted changes. It pushes with `git push -u origin <branch>`, never forced, itself, so the guard's "ask" covers it like any other publish.
+- The task state records `BRANCH_ONLY=yes`. There's no ClickUp write, the skill ends after the push, and the router prints `end` for such a task, whether it was started with `--branch-only` or got it as its route.
+- `/start-task <id> --branch <that branch>` later adopts it as usual and clears `BRANCH_ONLY`. "One branch per task" still holds.
+- `cleanup-task.sh` treats it as finished at once: it removes `.work/<id>/` and keeps the branch.
 
 ## Considered options
 

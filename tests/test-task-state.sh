@@ -148,6 +148,19 @@ st state_branchless T1;   check "state_branchless: no for a file with no BRANCH 
 st state_set_branch mr-7 feat/z; check "state_set_branch refuses an MR review" '[ $? -eq 1 ] && ! grep -q "^BRANCH=" .work/mr-7/state.env'
 st state_set_branch T9 feat/z; check "state_set_branch needs a task state" '[ $? -eq 1 ] && [ ! -e .work/T9/state.env ]'
 
+# ---------- a branch-only task (#202, ADR 0010) ----------
+st state_branch_only T6;  check "state_branch_only: no by default" '[ $? -eq 1 ] && out ""'
+st state_set_branch_only T6; st state_branch_only T6
+check "state_set_branch_only writes BRANCH_ONLY=yes" '[ $? -eq 0 ] && grep -qx BRANCH_ONLY=yes .work/T6/state.env'
+st state_set_branch_only T6
+check "state_set_branch_only twice: one line" '[ "$(grep -c "^BRANCH_ONLY=" .work/T6/state.env)" -eq 1 ]'
+st state_branch T6;       check "a branch-only task still has its branch" 'out feat/y'
+st state_clear_branch_only T6; st state_branch_only T6
+check "state_clear_branch_only removes it" '[ $? -eq 1 ] && ! grep -q "^BRANCH_ONLY=" .work/T6/state.env'
+st state_branch_only T9;  check "state_branch_only: no without a task state" '[ $? -eq 1 ] && out ""'
+st state_set_branch_only T9; check "state_set_branch_only needs a task state" '[ $? -eq 1 ] && [ ! -e .work/T9/state.env ]'
+st state_set_branch_only mr-7; check "state_set_branch_only refuses an MR review" '[ $? -eq 1 ] && ! grep -q "^BRANCH_ONLY=" .work/mr-7/state.env'
+
 st state_set_clickup_id mr-7 $'1\nKIND=DELIVERY'
 check "state_set_clickup_id refuses a newline" '[ $? -eq 1 ] && grep -q "Not writing CLICKUP_ID" "$T/err.txt" && grep -qx CLICKUP_ID=86def .work/mr-7/state.env'
 st state_set_clickup_id T9 1

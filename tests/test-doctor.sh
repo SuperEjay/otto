@@ -126,10 +126,14 @@ check "an open MR's task is fine: no line" '! grep -q "MR !8" "$T/out.txt"'
 check "a task with no MR yet: no line" '! grep -q "T9" "$T/out.txt"'
 rm "$FAKE_FORGE/mr-6.json"; doc
 check "an MR glab can't read: INFO, not a guess" 'line INFO "can.t tell whether MR !6 .T6. is finished"'
-glab_logged_out; doc
+glab_logged_out
+work_task T10 'TASK=T10\nBRANCH=release/2.0\nBRANCH_ONLY=yes\n'
+doc
 check "glab not logged in: the states are ignored, one INFO with the count" 'line INFO "tasks with an MR: 3" && ! grep -q "is merged" "$T/out.txt" && grep -q "/cleanup <task-id>" "$T/out.txt"'
-glab_on
-rm -rf .work/mr-5 .work/T6 .work/mr-8 .work/T9
+check "a branch-only task (#202): WARN it's finished, even without glab" 'line WARN "T10 is finished: a branch-only task" && grep -q "/cleanup T10" "$T/out.txt" && ! grep -q "MR !-" "$T/out.txt"'
+glab_on; doc
+check "a branch-only task with glab: the same WARN, no MR line" 'line WARN "T10 is finished: a branch-only task" && ! grep -q "MR !-" "$T/out.txt"'
+rm -rf .work/mr-5 .work/T6 .work/mr-8 .work/T9 .work/T10
 
 # ---------- e2e without Playwright (#112) ----------
 doc
