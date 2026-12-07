@@ -3,6 +3,7 @@
 #        start-task.sh <clickup-task-id> <short-slug>
 #        start-task.sh <clickup-task-id> --branch <branch>
 #        start-task.sh <clickup-task-id> --mr <iid>
+#        start-task.sh <clickup-task-id> --branch-only [<slug> | <name/with/slash>]
 # Creates (or switches to) the task branch and the .work/<task-id>/ folder, and
 # refreshes your personal rules from their master (personal-rules-lib.sh).
 #
@@ -18,12 +19,26 @@
 # With only the task id (ADR 0010), it writes a task state with no branch and
 # touches nothing in git: the requirements agent reads the task first and
 # proposes a route in requirements.md. Run this again with that route (a slug,
-# --branch or --mr) to apply it: the branch is made or adopted then, with every
-# check below, and filled in. Until then the task may only fetch and analyse
-# requirements; the router, the push scripts and clickup.sh's writes refuse it.
+# --branch, --mr or --branch-only) to apply it: the branch is made or adopted
+# then, with every check below, and filled in. Until then the task may only
+# fetch and analyse requirements; the router, the push scripts and clickup.sh's
+# writes refuse it.
 #
-# Refuses: uncommitted changes; a task already on another branch; a branch that
-# has diverged from origin (pushes are never forced); with --mr, an MR that
+# --branch-only (#202, ADR 0010) makes a starting branch and nothing more: you
+# build on it by hand. The branch is <name> when it has a "/" (release/2.0),
+# <BRANCH_PREFIX>/<task-id>-<slug> for a slug, or <BRANCH_PREFIX>/<task-id>
+# with neither. It is made from origin/<BASE_BRANCH>, switched to, pushed with
+# `git push -u origin <branch>` (never forced) and recorded with BRANCH_ONLY=yes.
+# That push is the only one outside the ship gate, and it's safe only because
+# the branch's tip must equal origin/<BASE_BRANCH>: it publishes no commit of
+# its own. No ClickUp write, and the router ends the run for such a task.
+# --branch (or a slug, or --mr) on it later hands it to the pipeline and clears
+# BRANCH_ONLY.
+#
+# Refuses: uncommitted changes; a task already on another branch; the base
+# branch; a branch that has diverged from origin (pushes are never forced); with
+# --branch-only, a branch that already exists, here or on origin, at a commit
+# other than origin/<BASE_BRANCH>; with --mr, an MR that
 # isn't yours (use /review-mr), isn't open, comes from a fork or targets a
 # branch other than BASE_BRANCH. A branch behind origin/<branch> is
 # fast-forwarded. One behind origin/<BASE_BRANCH> is only reported: rebasing or
@@ -31,12 +46,24 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
-USAGE="usage: start-task.sh <clickup-task-id> [<short-slug> | --branch <branch> | --mr <iid>]"
+USAGE="usage: start-task.sh <clickup-task-id> [<short-slug> | --branch <branch> | --mr <iid> | --branch-only [<slug> | <name/with/slash>]]"
 TASK="${1:?$USAGE}"
 MODE="${2:-}"
-ADOPT=""; MR=""
+ADOPT=""; MR=""; ONLY=""
 case "$MODE" in
   --branch) BRANCH="${3:?$USAGE}"; ADOPT=branch ;;
+  --branch-only)
+            [ $# -le 3 ] || { echo "$USAGE" >&2; exit 1; }
+            ONLY=yes; NAME="${3:-}"
+            # The router lets only safe characters through (route_args in
+            # next-stage.sh); this tells a slug from a full name, and refuses the rest.
+            if [ -z "$NAME" ]; then BRANCH="$BRANCH_PREFIX/$TASK"
+            elif [[ $NAME == */* && $NAME =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]]; then BRANCH="$NAME"
+            elif [[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]]; then BRANCH="$BRANCH_PREFIX/$TASK-$NAME"
+            else
+              echo "--branch-only takes a slug (lowercase words joined by -, for $BRANCH_PREFIX/$TASK-<slug>) or a branch name with a / (release/2.0). Got: $NAME" >&2; exit 1
+            fi
+            git check-ref-format --branch "$BRANCH" > /dev/null 2>&1 || { echo "$BRANCH isn't a valid branch name." >&2; exit 1; } ;;
   --mr)     MR="${3:?$USAGE}"; ADOPT=mr
             case "$MR" in ''|*[!0-9]*) echo "The MR iid must be a number, the 142 in !142. Got: $MR" >&2; exit 1 ;; esac ;;
   "")       ;;   # only the id: requirements first, no branch (ADR 0010)
@@ -132,6 +159,39 @@ if [ -f "$DIR/state.env" ]; then
 fi
 
 git fetch origin "$BASE_BRANCH" --quiet
+
+# A branch-only task (#202): the branch at origin/<BASE_BRANCH>, pushed once, and
+# nothing more. The push skips the ship gate, so its tip must be exactly
+# origin/<BASE_BRANCH>: it then publishes no commit that isn't already there.
+if [ -n "$ONLY" ]; then
+  base="$(git rev-parse "origin/$BASE_BRANCH")"
+  taken="already exists at a commit other than origin/$BASE_BRANCH. --branch-only only makes a new branch at origin/$BASE_BRANCH and pushes nothing else. Pick another name, or hand that branch to the pipeline with /start-task $TASK --branch $BRANCH."
+  if git show-ref --verify --quiet "refs/heads/$BRANCH" && [ "$(git rev-parse "refs/heads/$BRANCH")" != "$base" ]; then
+    echo "Your $BRANCH $taken" >&2; exit 1
+  fi
+  rc=0; on_origin="$(git ls-remote --exit-code --heads origin "refs/heads/$BRANCH")" || rc=$?
+  case "$rc" in
+    0) [ "$(cut -f1 <<<"$on_origin" | head -n1)" = "$base" ] || { echo "origin/$BRANCH $taken" >&2; exit 1; } ;;
+    2) ;;
+    *) echo "Can't ask origin about $BRANCH (git ls-remote exit $rc, see above). Check your connection and access, then run this again." >&2; exit 1 ;;
+  esac
+  if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    git switch --quiet "$BRANCH"
+  else
+    git switch --quiet --no-track -c "$BRANCH" "origin/$BASE_BRANCH"
+  fi
+  if [ "$(git rev-parse HEAD)" != "$base" ]; then   # the rule the push relies on, checked right before it
+    echo "$BRANCH isn't at origin/$BASE_BRANCH, so it won't be pushed outside the ship gate." >&2; exit 1
+  fi
+  git push --quiet -u origin "$BRANCH" || { echo "Couldn't push $BRANCH (see above). Nothing was recorded; run this again once it's fixed." >&2; exit 1; }
+  mkdir -p "$DIR/logs"
+  state_init "$TASK" "$BRANCH"
+  if state_branchless "$TASK"; then state_set_branch "$TASK" "$BRANCH"; fi   # the route applied (ADR 0010)
+  state_set_branch_only "$TASK"
+  echo "Task $TASK is branch-only: created $BRANCH from origin/$BASE_BRANCH and pushed it, and you're on it. Otto does nothing more for this task: build on it yourself. To hand it to the pipeline later: /start-task $TASK --branch $BRANCH. To remove its work folder (the branch stays): /cleanup $TASK."
+  exit 0
+fi
+
 if [ -z "$ADOPT" ]; then
   if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
     git switch --quiet "$BRANCH"
@@ -171,6 +231,7 @@ fi
 mkdir -p "$DIR/logs"
 state_init "$TASK" "$BRANCH"
 if state_branchless "$TASK"; then state_set_branch "$TASK" "$BRANCH"; fi   # the route applied (ADR 0010)
+state_clear_branch_only "$TASK"   # a branch-only task handed to the pipeline (#202)
 if [ -n "$ADOPT" ]; then
   state_set_adopted "$TASK" "$ADOPT"
   if [ "$ADOPT" = mr ]; then

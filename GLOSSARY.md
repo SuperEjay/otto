@@ -65,7 +65,7 @@ How a delivery task gets its branch, written as `/start-task`'s arguments after 
 _Avoid_: path, mode, start type
 
 **Branch-only task**:
-A task whose route is `--branch-only [name]` (#202): its branch is made from `origin/<BASE_BRANCH>` and pushed once, and the user does the work by hand. That push skips the ship gate, which is safe only because the branch's tip equals `origin/<BASE_BRANCH>` (ADR 0010).
+A task whose route is `--branch-only [name]` (`BRANCH_ONLY=yes` in its task state): its branch is made from `origin/<BASE_BRANCH>` and pushed once, and the user does the work by hand. The router runs none of its stages, and `/cleanup` treats it as finished at once, keeping the branch. That push skips the ship gate, which is safe only because the branch's tip equals `origin/<BASE_BRANCH>` (ADR 0010).
 _Avoid_: empty branch, starter branch
 
 **MR review**:

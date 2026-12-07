@@ -6,6 +6,7 @@ scripts/agent/next-stage.sh decides, and stops at ⏸. Manual mode: pick each ag
 from its "Next:" line.
 
               /start-task <id> [<slug> | --branch <branch> | --mr <iid>]
+                    │       (--branch-only [name]: push a starting branch, then stop)
                     │
                     ▼
               requirements ······················ ⏸ requirements: answer it, or approve
@@ -78,7 +79,9 @@ tree with no uncommitted changes, it records that commit in
 any other commit, so a commit added after verification can't slip out. A new
 MR also needs the evidence approved at that same commit. All three rules (right
 branch, verified commit, evidence approved at it) are the **ship gate**, in one
-file: `scripts/agent/ship-gate.sh`.
+file: `scripts/agent/ship-gate.sh`. The one push outside it is a branch-only
+task's new branch (see below), which is refused unless its tip is exactly
+`origin/<BASE_BRANCH>`, so it publishes no commit of its own.
 
 **Tests that already fail on the base branch** don't block the task (ADR 0008).
 When only `unit`, `integration` or `e2e` fail in a full run, `run-checks.sh`
@@ -134,7 +137,7 @@ its reply with a **Next:** line naming the agent to pick and what to say, e.g.
 | Path | What it is |
 |---|---|
 | `.github/agents/*.agent.md` | The eight stage agents (requirements, planner, implementer, verifier, reviewer, evidence, shipper, review-responder) and `pipeline`, the orchestrator of an auto run |
-| `.github/skills/start-task/SKILL.md` | `/start-task <id> <slug>` (or `--mr <iid>` / `--branch <branch>` to adopt your own work, or only `<id>` to pick the route after requirements): branch, work folder, ClickUp fetch, then on to requirements, or starts the auto run when **pipeline** is picked |
+| `.github/skills/start-task/SKILL.md` | `/start-task <id> <slug>` (or `--mr <iid>` / `--branch <branch>` to adopt your own work, only `<id>` to pick the route after requirements, or `--branch-only [name]` for a starting branch and nothing more): branch, work folder, ClickUp fetch, then on to requirements, or starts the auto run when **pipeline** is picked |
 | `.github/skills/fetch-review/SKILL.md` | `/fetch-review <id> [--force]`: pull Duo's open threads, then on to review-responder, or resumes the auto run when **pipeline** is picked |
 | `.github/skills/review-mr/SKILL.md` | `/review-mr <iid> [clickup-id]`: check out an existing MR for a read-only review and start its auto run when **pipeline** is picked; `/review-mr <iid> --done` cleans up (see "MR review (a teammate's MR)") |
 | `.github/skills/cleanup/SKILL.md` | `/cleanup <id>` or `/cleanup --finished`: once a task's MR is merged or closed, removes its branch (merged only), its `.work/` folder and, for an MR review, its worktree (see "Cleanup" under "Daily use: auto run") |
@@ -339,13 +342,35 @@ the task id. The task gets a work folder and its ClickUp fetch, but no branch.
 The requirements agent proposes one route in `requirements.md`'s `## Route`
 section, with the reason: a new branch (`<slug>`), an existing branch
 (`--branch <branch>`, for example one the task names, which wins over
-`BRANCH_PREFIX`) or your own open MR (`--mr <iid>`). Approving the requirements
+`BRANCH_PREFIX`), your own open MR (`--mr <iid>`) or a starting branch only
+(`--branch-only [name]`, see below). Approving the requirements
 stop approves that route; to take another, reply with it. The orchestrator
 then runs `start-task.sh` with the route, so every check (uncommitted changes,
 a diverged branch, an MR that isn't yours, the base branch) runs at that point.
 Until the branch exists, the task only fetches and analyses requirements: the
 router won't go past the requirements stop, and the push, MR and ClickUp write
 scripts refuse it.
+
+**Only a starting branch** (#202, ADR 0010): some tasks only need a branch that
+you or your teammates build on by hand. Run `/start-task 86c1abcde --branch-only`
+(or approve that route at the requirements stop):
+
+- **The name:** a name with a `/` is used as given (`--branch-only release/2.0`),
+  a slug makes `<BRANCH_PREFIX>/<id>-<slug>` (`--branch-only export-csv`), and
+  nothing makes `<BRANCH_PREFIX>/<id>`.
+- It creates the branch from `origin/<BASE_BRANCH>`, switches to it and pushes
+  it with `git push -u origin <branch>`, never forced. The guard asks before an
+  agent runs it.
+- It refuses the base branch itself, a branch that already exists (here or on
+  origin) at another commit, and uncommitted changes. The push skips the ship
+  gate, which is safe only because the branch's tip must equal
+  `origin/<BASE_BRANCH>`.
+- **Nothing else:** no ClickUp write, no requirements, plan or MR. The skill ends
+  after the push, and in an auto run the router prints `end`.
+- To hand the branch to the pipeline later: `/start-task 86c1abcde --branch
+  <branch>`, which adopts it as usual.
+- `/cleanup 86c1abcde` (and `/cleanup --finished`) treats it as finished at
+  once: it removes `.work/<id>/` and keeps the branch.
 
 ### Stops and what to reply
 
@@ -465,11 +490,13 @@ closed, run `/cleanup <id>` (any agent):
   before it got an MR: `/cleanup <id> --force` (the branch is kept).
 - `/cleanup --finished` cleans every finished task, skips what it can't clean
   yet, and ends with a summary.
+- A branch-only task is finished at once: `/cleanup` removes `.work/<id>/` and
+  keeps its branch, here and on origin, even while you're on it.
 - `scripts/agent/doctor.sh` lists every finished task with its `/cleanup`
   command. It gets them from `scripts/agent/cleanup-task.sh --finished --list`,
   which changes nothing and prints `<task> <iid> <state>` for each task with an
-  MR (`unknown` when glab can't read it). The guard asks before an agent runs a
-  cleanup.
+  MR (`unknown` when glab can't read it), and `<task> - branch-only` for each
+  branch-only task. The guard asks before an agent runs a cleanup.
 
 ### Pinned models in an auto run
 

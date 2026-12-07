@@ -200,6 +200,12 @@ sh allow 'grep MR_IID .work/T-1/state.env'
 sh allow 'scripts/agent/start-task.sh T-1 login-form'
 sh allow 'scripts/agent/start-task.sh T-1 --mr 142'        # adopting your own MR (ADR 0004)
 sh allow 'scripts/agent/start-task.sh T-1 --branch feat/x'
+sh ask   'scripts/agent/start-task.sh T-1 --branch-only'              # creates and pushes a branch (#202)
+sh ask   'bash scripts/agent/start-task.sh T-1 --branch-only release/2.0'
+sh deny  'scripts/agent/start-task.sh T-1 --branch-only && git push origin feat/x'   # no raw push alongside it
+sh deny  'scripts/agent/start-task.sh T-1 --branch-only; git push -u origin HEAD'
+sh deny  'git push -u origin feature/T-1 # start-task.sh T-1 --branch-only'
+sh deny  'scripts/agent/start-task.sh T-1 --branch-only && git push --force origin feature/T-1'
 sh allow 'scripts/agent/start-review.sh 142 86abc'
 sh allow 'scripts/agent/set-review-spec.sh 142 86abc'
 sh deny  'echo CLICKUP_ID=1 >> .work/mr-142/state.env'

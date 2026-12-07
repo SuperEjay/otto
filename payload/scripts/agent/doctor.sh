@@ -155,9 +155,16 @@ fi
 # /cleanup removes them, once its MR is merged or closed. Only asks GitLab when
 # glab is logged in. A task with no MR yet isn't finished. cleanup-task.sh
 # --finished --list says which tasks have an MR and its state (#140).
+# A branch-only task (#202) is finished at once, so no glab is needed for it.
 finished_tasks=()
 while IFS= read -r l; do
-  [ -n "$l" ] && finished_tasks+=("$l")
+  [ -n "$l" ] || continue
+  read -r task _ st <<<"$l"
+  if [ "$st" = branch-only ]; then
+    result WARN "$task is finished: a branch-only task, its branch pushed. Run /cleanup $task to remove its work folder (the branch is kept)"
+  else
+    finished_tasks+=("$l")
+  fi
 done < <(bash scripts/agent/cleanup-task.sh --finished --list 2>/dev/null)
 if [ "${#finished_tasks[@]}" -gt 0 ]; then
   if has glab && glab auth status >/dev/null 2>&1; then

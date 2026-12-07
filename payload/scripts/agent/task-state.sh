@@ -21,6 +21,9 @@
 #   state_clickup_id <task>     an MR review's ClickUp task       default empty
 #   state_target_branch <task>  the branch an MR review's MR targets  default empty
 #   state_adopted <task>        mr or branch for an adopted task (ADR 0004)  default empty
+#   state_branch_only <task>    status 0 for a branch-only task (BRANCH_ONLY=yes: its branch
+#                               was made and pushed, and nothing more runs, #202), 1
+#                               otherwise (also with no file); prints nothing
 #   state_review_round <task>   Duo review rounds counted so far  default 0
 #   state_review_seen <task>    the Duo round's seen set: "<thread>:<last note>,..."
 #                               (duo-round-lib.sh). A file from before #106 has
@@ -34,6 +37,8 @@
 #   state_set_clickup_id <task> <id>
 #   state_set_target_branch <task> <branch>
 #   state_set_adopted <task> mr|branch
+#   state_set_branch_only <task>           mark a branch-only task (not an MR review)
+#   state_clear_branch_only <task>         the task is handed to the pipeline after all
 #   state_set_mr_iid <task> <iid>
 #   state_set_review <task> <round> <seen>  the round and its seen set, always
 #                                           together; drops a REVIEW_IDS
@@ -84,7 +89,7 @@ state_is_review() { [ "$(state_kind "$1" 2>/dev/null)" = MR_REVIEW ]; }
 state_branch() {
   state_is_review "$1" && { echo "$1 is an MR review: it has no branch." >&2; return 1; }
   if state_branchless "$1"; then
-    echo "Task $1 has no branch yet: until its route is applied, it may only fetch and analyse requirements (ADR 0010). Apply the route in requirements.md with /start-task $1 <slug> | --branch <branch> | --mr <iid>." >&2
+    echo "Task $1 has no branch yet: until its route is applied, it may only fetch and analyse requirements (ADR 0010). Apply the route in requirements.md with /start-task $1 <slug> | --branch <branch> | --mr <iid> | --branch-only [name]." >&2
     return 1
   fi
   _state_required "$1" BRANCH "No BRANCH in $(_state_name "$1"). start-task.sh writes it, so the file was changed by hand or is damaged."
@@ -104,6 +109,7 @@ state_reviewed_sha() { _state_optional "$1" REVIEWED_SHA ""; }
 state_clickup_id()   { _state_optional "$1" CLICKUP_ID ""; }
 state_target_branch() { _state_optional "$1" TARGET_BRANCH ""; }
 state_adopted()      { _state_optional "$1" ADOPTED ""; }   # mr | branch: an adopted task (ADR 0004)
+state_branch_only()  { [ "$(_state_get "$1" BRANCH_ONLY 2>/dev/null)" = yes ]; }   # #202
 
 # _state_check <task> <KEY> <value>: refuse a value that would break the format.
 _state_check() {
@@ -160,6 +166,15 @@ state_set_adopted() {
   case "$2" in mr|branch) ;; *) echo "ADOPTED must be mr or branch, not: $2" >&2; return 1 ;; esac
   _state_require_file "$1" || return 1
   _state_put "$1" ADOPTED "$2"
+}
+state_set_branch_only() {
+  _state_require_file "$1" || return 1
+  state_is_review "$1" && { echo "$1 is an MR review: it has no branch." >&2; return 1; }
+  _state_put "$1" BRANCH_ONLY yes
+}
+state_clear_branch_only() {
+  _state_require_file "$1" || return 1
+  _state_drop "$1" BRANCH_ONLY
 }
 state_set_mr_iid() {
   _state_require_file "$1" && _state_check "$1" MR_IID "$2" || return 1

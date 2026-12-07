@@ -89,6 +89,8 @@ check "resume: /fetch-review, or Run/Continue <task-id>" 'sec "Starting a run" "
 check "start: /review-mr starts an MR review, the loop runs on mr-<iid>" 'sec "Starting a run" "/review-mr <iid> \[clickup-id\]" && sec "Starting a run" "mr-<iid>"'
 check "warning: Auto in the model picker cancels pinned models, once per run" 'sec "Starting a run" "\*\*Auto\*\*" && sec "Starting a run" "Copilot Free" && sec "Starting a run" "once"'
 check "warning: it doesn't block the run" 'sec "Starting a run" "don.t stop"'
+check "start: --branch-only is no run: the skill ends after the push (#202)" 'sec "Starting a run" "/start-task <task-id> --branch-only \[name\]" && sec "Starting a run" "no auto run"'
+check "route: a --branch-only route pushes the branch, then the router ends the run (#202)" 'sec "The loop" "\`--branch-only\`.*pushes" && sec "The loop" "prints \`end"'
 
 # ---------- rules ----------
 check "rules: never writes product code or any file" 'sec "Rules" "never write product code" && sec "Rules" "any file"'
@@ -100,6 +102,8 @@ check "rules: no stage work of its own" 'sec "Rules" "never do a stage.s work"'
 # ---------- the skills hand an auto run over to the orchestrator ----------
 SK="$ROOT/payload/.github/skills"
 check "/start-task: the pipeline agent starts the auto run" 'grep -q "If you are the \*\*pipeline\*\* agent, start the auto run" "$SK/start-task/SKILL.md"'
+check "/start-task: takes --branch-only [name] (#202)" 'grep -qx "argument-hint: \"<clickup-task-id> \[<short-slug> | --mr <iid> | --branch <branch> | --branch-only \[name\]\]\"" "$SK/start-task/SKILL.md"'
+check "/start-task: --branch-only ends the skill before the fetch and the hand-over, for every agent (#202)" 'awk "/--branch-only.*end your turn/ { b = NR } /clickup.sh fetch/ { f = NR } END { exit !(b && f && b < f) }" "$SK/start-task/SKILL.md"'
 check "/fetch-review: the pipeline agent continues the auto run" 'grep -q "If you are the \*\*pipeline\*\* agent, continue the auto run" "$SK/fetch-review/SKILL.md"'
 check "/fetch-review: the round limit comes before the hand-over" 'awk "/round limit/ { r = NR } /pipeline\*\* agent/ { p = NR } END { exit !(r && p && r < p) }" "$SK/fetch-review/SKILL.md"'
 # stops_before <skill> <n>: n script steps say "If it fails … pass on its message

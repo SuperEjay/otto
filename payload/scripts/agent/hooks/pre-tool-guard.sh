@@ -19,7 +19,8 @@
 #   deny  in an MR review (ADR 0003): changing the review worktree (pipeline-reviews/mr-<iid>/ in
 #         the git folder, whatever it's named: .git/, or another with --separate-git-dir),
 #         committing or pushing there, and any ClickUp write for an mr-<iid> task
-#   ask   anything that publishes: create-mr, push-branch, upload-evidence, ClickUp writes,
+#   ask   anything that publishes: create-mr, push-branch, start-task --branch-only (#202),
+#         upload-evidence, ClickUp writes,
 #         post-review-thread (a finding posted on someone else's MR), and a reply on
 #         an MR review's thread (never --resolve)
 #   ask   a cleanup (cleanup-task.sh, start-review.sh <iid> --done): it deletes a task's
@@ -271,6 +272,9 @@ if $is_shell; then
 
   if has 'scripts/agent/(create-mr|push-branch)\.sh'; then
     decide ask "This pushes code to GitLab. Approve only if you've given the go-ahead."
+  fi
+  if has 'start-task\.sh[[:space:]]+[^[:space:]]+[[:space:]]+--branch-only'; then
+    decide ask "This creates a branch-only task's branch from the base branch and pushes it to GitLab (#202). Approve only if you asked for that branch."
   fi
   if has 'upload-evidence\.sh' && ! has 'upload-evidence\.sh[[:space:]]+[^[:space:]]+[[:space:]]+--check'; then
     decide ask "This uploads your approved evidence to ClickUp."
