@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Usage: start-task.sh <clickup-task-id> <short-slug>
+# Usage: start-task.sh <clickup-task-id>
+#        start-task.sh <clickup-task-id> <short-slug>
 #        start-task.sh <clickup-task-id> --branch <branch>
 #        start-task.sh <clickup-task-id> --mr <iid>
 # Creates (or switches to) the task branch and the .work/<task-id>/ folder, and
@@ -14,6 +15,13 @@
 # adopted-commits.md (the branch's commits and changed files) for the planner,
 # and with --mr adopted-mr.md (the MR's title and description) for the shipper.
 #
+# With only the task id (ADR 0010), it writes a task state with no branch and
+# touches nothing in git: the requirements agent reads the task first and
+# proposes a route in requirements.md. Run this again with that route (a slug,
+# --branch or --mr) to apply it: the branch is made or adopted then, with every
+# check below, and filled in. Until then the task may only fetch and analyse
+# requirements; the router, the push scripts and clickup.sh's writes refuse it.
+#
 # Refuses: uncommitted changes; a task already on another branch; a branch that
 # has diverged from origin (pushes are never forced); with --mr, an MR that
 # isn't yours (use /review-mr), isn't open, comes from a fork or targets a
@@ -23,19 +31,35 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
-USAGE="usage: start-task.sh <clickup-task-id> <short-slug> | <clickup-task-id> --branch <branch> | <clickup-task-id> --mr <iid>"
+USAGE="usage: start-task.sh <clickup-task-id> [<short-slug> | --branch <branch> | --mr <iid>]"
 TASK="${1:?$USAGE}"
-MODE="${2:?$USAGE}"
+MODE="${2:-}"
 ADOPT=""; MR=""
 case "$MODE" in
   --branch) BRANCH="${3:?$USAGE}"; ADOPT=branch ;;
   --mr)     MR="${3:?$USAGE}"; ADOPT=mr
             case "$MR" in ''|*[!0-9]*) echo "The MR iid must be a number, the 142 in !142. Got: $MR" >&2; exit 1 ;; esac ;;
+  "")       ;;   # only the id: requirements first, no branch (ADR 0010)
   -*)       echo "$USAGE" >&2; exit 1 ;;
   *)        BRANCH="$BRANCH_PREFIX/$TASK-$MODE" ;;
 esac
 DIR="$(task_dir "$TASK")"
 MR_TITLE=""; MR_DESC=""   # for --mr: the MR's title and description
+source "$(dirname "$0")/personal-rules-lib.sh"
+
+# Only the id: a task state with no branch, and nothing done in git, so a dirty
+# tree doesn't matter yet. Its checks run when the route is applied.
+if [ -z "$MODE" ]; then
+  personal_rules_sync "$REPO_ROOT" > /dev/null
+  if [ -f "$DIR/state.env" ] && have="$(state_branch "$TASK" 2>/dev/null)"; then
+    echo "Task $TASK is already on branch $have. Work folder: ${DIR#"$REPO_ROOT"/}"
+    exit 0
+  fi
+  mkdir -p "$DIR/logs"
+  state_init "$TASK"
+  echo "Task $TASK has no branch yet: requirements first, then the route they propose (ADR 0010). Work folder: ${DIR#"$REPO_ROOT"/}"
+  exit 0
+fi
 
 # A task that starts dirty would commit your changes along with its own, and the
 # ship gate won't record VERIFIED over uncommitted changes (#161). So refuse,
@@ -73,7 +97,6 @@ fi
 
 # Your personal rules (ADR 0009): refreshed from the master at every start, so
 # an edit to the master reaches the next task. A missing master only warns.
-source "$(dirname "$0")/personal-rules-lib.sh"
 personal_rules_sync "$REPO_ROOT" > /dev/null
 
 if [ "$ADOPT" = mr ]; then
@@ -147,6 +170,7 @@ fi
 
 mkdir -p "$DIR/logs"
 state_init "$TASK" "$BRANCH"
+if state_branchless "$TASK"; then state_set_branch "$TASK" "$BRANCH"; fi   # the route applied (ADR 0010)
 if [ -n "$ADOPT" ]; then
   state_set_adopted "$TASK" "$ADOPT"
   if [ "$ADOPT" = mr ]; then

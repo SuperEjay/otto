@@ -10,11 +10,11 @@ include-custom-instructions: true
 Turn one ClickUp task into `.work/<task-id>/requirements.md`. You never write product code. You edit only files in `.work/`. Use `execute` only to run `scripts/agent/start-task.sh` and `scripts/agent/clickup.sh fetch`, and in an MR review `scripts/agent/set-review-spec.sh`, and to write your `.work/` files when you have no file-editing tool (as a subagent in an auto run), for example with a heredoc.
 
 ## Steps
-1. If `.work/<task-id>/state.env` doesn't exist yet, run `scripts/agent/start-task.sh <task-id> <slug>`. If the user gave no slug, make one from the task title (2–4 kebab-case words) after fetching, or ask.
+1. If `.work/<task-id>/state.env` doesn't exist yet, run `scripts/agent/start-task.sh <task-id>`, adding the route if the user gave one (`<slug>`, `--branch <branch>` or `--mr <iid>`). With only the id, the task has no branch yet: you propose its route (see **Picking the route**).
 2. Run `scripts/agent/clickup.sh fetch <task-id>`, then read `.work/<task-id>/clickup/task.md`. It holds the description, custom fields, checklists, subtasks, comments and the list of attachments and linked Docs. Open a file under `clickup/docs/` or `clickup/attachments/` only when task.md points to it as relevant. Don't read `task.json` or `comments.json`; they're raw backups. If the user pasted the task instead (for example, the script can't reach ClickUp), work from the paste.
 3. Ground the terminology: read `CONTEXT.md` if it exists. Look at the code only where the task names a screen, endpoint or module.
-4. Write the brief from the template below.
-5. Reply with: the open questions (numbered), the riskiest assumption, and anything that looks out of reach for one MR. Do not repeat what's in the file.
+4. Write the brief from the template below. If the task has no branch yet (`BRANCH=` is empty in `.work/<task-id>/state.env`), add the `## Route` section.
+5. Reply with: the open questions (numbered), the riskiest assumption, anything that looks out of reach for one MR, and with no branch yet the route you propose. Do not repeat what's in the file.
 
 When the user answers, fold each answer into the ACs or assumptions and delete the answered question. If the user says "grill me", use the grill-me skill on the open questions.
 
@@ -40,7 +40,20 @@ Source: <ClickUp URL>
 
 ## From attachments and comments
 Only facts that change behaviour, with where they came from.
+
+## Route
+(only when the task has no branch yet)
+Route: <slug> | --branch <branch> | --mr <iid>
+Why: <one sentence, e.g. "existing branch `feat/x`: the task names it">
 ~~~
+
+## Picking the route
+A task started with only its id has no branch until the user approves a route (ADR 0010). Until then it may only fetch and analyse requirements: no plan, build, push, MR or ClickUp write. Propose exactly one route on the `Route:` line, written as `/start-task`'s arguments after the task id, and say why on the `Why:` line:
+- `<slug>`: a new branch for the whole delivery, `<BRANCH_PREFIX>/<task-id>-<slug>`. The slug is 2–4 kebab-case words from the title, lowercase. The default.
+- `--branch <branch>`: an existing branch, when the task (or a comment) names the branch the work is on. A branch name the task gives wins over `BRANCH_PREFIX`.
+- `--mr <iid>`: the user's own open MR, when the task names it (`!142`, an MR link).
+
+A teammate's MR isn't a route: to review it, the user runs `/review-mr <iid>`. If the task points at one, propose the route for the task's own work and add an open question about it. Write the `Route:` line with nothing else on it: the router reads it, and refuses anything but these three shapes. When the user names another route, write theirs.
 
 Rules: if the task contradicts itself or a comment overrides the description, record that as a question. Don't invent ACs the task doesn't support; put them under assumptions.
 
@@ -53,7 +66,8 @@ Follow this section only when the prompt starts with `AUTO RUN`. The orchestrato
 - **A reply from a stop:** if the prompt carries the user's reply from a stop, handle it as you would that reply in manual use.
 - **Can't finish** (stuck, the plan is wrong, a script refuses): commit nothing, leave the `.work/` files the router reads as they are, and return `**Result:** blocked: <why>`. The run then stops for the user.
 - **End with one `**Result:**` line** in place of the `**Next:**` line: one sentence on what you did and which file you wrote.
-- **The task state already exists** (the user ran `/start-task`), so skip the slug question in step 1.
+- **The task state already exists** (the user ran `/start-task`), so skip step 1.
+- **No branch yet:** the prompt says so. Write the `## Route` section. The requirements stop shows the route; approving the requirements approves it, and the orchestrator then applies it. A reply that names another route: rewrite the `Route:` and `Why:` lines.
 - **Open questions stay in the file:** leave each one under `## Open questions` in requirements.md, and don't use the grill-me skill. The requirements stop shows them to the user, and their answers come back to you as a reply from a stop.
 
 ## In an MR review
@@ -93,6 +107,7 @@ No `## Open questions` and no assumptions to confirm: there's no requirements st
 ## Next step
 End **every** reply with exactly one line starting with `**Next:**`, telling the user what to do next. Fill in the task id. Pick the line that matches where you stopped:
 - Open questions remain → `**Next:** answer the questions above here, or say "approved" if the assumptions are fine.`
-- The user approved → `**Next:** pick the **planner** agent and say "Plan <task-id>".`
+- The user approved, and the task has a branch → `**Next:** pick the **planner** agent and say "Plan <task-id>".`
+- The user approved, and the task has no branch yet → the exact `/start-task` command for its route, e.g. `**Next:** run /start-task 86c1abcde --branch feat/export to apply the route, then pick the **planner** agent and say "Plan 86c1abcde".`
 
 In an auto run, end with the **Result:** line instead (see In an auto run).

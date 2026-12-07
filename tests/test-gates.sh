@@ -322,5 +322,20 @@ echo ok > $W/evidence/AC-1.md; approve
 cu $S/upload-evidence.sh T1
 check "clean evidence is uploaded; the comment has each caption, not the id or the file" '[ $? -eq 0 ] && grep -q "/attachment" "$T/curl.log" && grep -q "/comment" "$T/curl.log" && grep -qx "• works" $W/evidence/.clickup-evidence-comment.md && ! grep -q "AC-1" $W/evidence/.clickup-evidence-comment.md'
 
+# ---------- a task with no branch yet publishes nothing (#201, ADR 0010) ----------
+# Only fetching and analysing requirements: no push, no MR, no ClickUp write.
+$S/start-task.sh N1 > "$T/out.txt" 2>&1
+mkdir -p .work/N1/evidence; echo ok > .work/N1/evidence/AC-1.md
+: > "$STUB/writes.log"; remote_before="$(git ls-remote origin)"
+for s in push-branch create-mr upload-evidence; do
+  cu $S/$s.sh N1
+  check "no branch: $s.sh refuses through state_branch, nothing sent" '[ $? -ne 0 ] && grep -q "^Task N1 has no branch yet" "$T/out.txt" && [ ! -s "$T/curl.log" ] && [ ! -s "$STUB/writes.log" ] && [ "$(git ls-remote origin)" = "$remote_before" ]'
+done
+echo hello > "$T/note.md"
+for w in "comment N1 $T/note.md" "status N1" "attach N1 $T/note.md"; do
+  cu $S/clickup.sh $w
+  check "no branch: clickup.sh ${w%% *} refused, nothing sent" '[ $? -ne 0 ] && grep -q "no branch yet" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
+done
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

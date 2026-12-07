@@ -118,6 +118,13 @@ check "MR review, open: refused" '[ $rc -eq 1 ] && [ -d .work/mr-11 ] && [ -e "$
 clean mr-11 --force
 check "MR review, open, --force: cleaned up" '[ $rc -eq 0 ] && [ ! -e .work/mr-11 ] && [ ! -e "$(st review_worktree mr-11)" ]'
 
+# ---------- a task with no branch yet (#201, ADR 0010) ----------
+$S/start-task.sh B1 > /dev/null 2>&1
+clean B1
+check "no branch, no MR: refused like any task without an MR" '[ $rc -eq 1 ] && grep -q "no MR yet" "$T/out.txt" && [ -d .work/B1 ]'
+clean B1 --force
+check "no branch, --force: the work folder goes, no branch to keep or name" '[ $rc -eq 0 ] && [ ! -e .work/B1 ] && ! grep -qi "unreadable\|branch" "$T/out.txt"'
+
 # ---------- --finished: every task, skipping what it can't clean ----------
 rm -rf .work/T3 .work/T4 .work/T5 .work/T6
 task F1 21; mr 21 merged

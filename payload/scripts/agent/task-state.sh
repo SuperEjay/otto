@@ -13,7 +13,10 @@
 #   state_is_review <task>      status 0 for an MR review, 1 otherwise (also with no
 #                               file); prints nothing. Use it, not state_kind, to pick
 #                               a script's MR review behaviour.
-#   state_branch <task>         the task's branch                 required (none in an MR review)
+#   state_branch <task>         the task's branch                 required (none in an MR review;
+#                               empty until a bare /start-task's route is applied, ADR 0010)
+#   state_branchless <task>     status 0 for a delivery task whose BRANCH is still empty
+#                               (started with only its id, ADR 0010), 1 otherwise; prints nothing
 #   state_mr_iid <task>         the merge request's iid           required
 #   state_clickup_id <task>     an MR review's ClickUp task       default empty
 #   state_target_branch <task>  the branch an MR review's MR targets  default empty
@@ -24,7 +27,9 @@
 #                               REVIEW_IDS (checksums) instead, read here too  default empty
 #   state_reviewed_sha <task>   commit the reviewer last reviewed default empty
 #
-#   state_init <task> <branch>             create the file (no-op if it exists)
+#   state_init <task> [branch]             create the file (no-op if it exists); with
+#                                          no branch, BRANCH stays empty (ADR 0010)
+#   state_set_branch <task> <branch>       fill the branch in when the route is applied
 #   state_init_review <task> <iid>         the same, for an MR review
 #   state_set_clickup_id <task> <id>
 #   state_set_target_branch <task> <branch>
@@ -78,7 +83,17 @@ state_kind() { _state_optional "$1" KIND DELIVERY; }
 state_is_review() { [ "$(state_kind "$1" 2>/dev/null)" = MR_REVIEW ]; }
 state_branch() {
   state_is_review "$1" && { echo "$1 is an MR review: it has no branch." >&2; return 1; }
+  if state_branchless "$1"; then
+    echo "Task $1 has no branch yet: until its route is applied, it may only fetch and analyse requirements (ADR 0010). Apply the route in requirements.md with /start-task $1 <slug> | --branch <branch> | --mr <iid>." >&2
+    return 1
+  fi
   _state_required "$1" BRANCH "No BRANCH in $(_state_name "$1"). start-task.sh writes it, so the file was changed by hand or is damaged."
+}
+# A BRANCH line that is there but empty: a bare start. No line at all is damage.
+state_branchless() {
+  local value
+  state_is_review "$1" && return 1
+  value="$(_state_get "$1" BRANCH 2>/dev/null)" && [ -z "$value" ] || return 1
 }
 state_mr_iid() {
   _state_required "$1" MR_IID "No MR for $1 yet (no MR_IID in $(_state_name "$1")). Run scripts/agent/create-mr.sh $1 first."
@@ -116,9 +131,15 @@ _state_drop() {
 state_init() {
   local file; file="$(_state_file "$1")"
   [ -f "$file" ] && return 0
-  _state_check "$1" TASK "$1" && _state_check "$1" BRANCH "$2" || return 1
+  _state_check "$1" TASK "$1" && _state_check "$1" BRANCH "${2:-}" || return 1
   mkdir -p "$(dirname "$file")"
-  printf 'TASK=%s\nBRANCH=%s\nREVIEW_ROUND=0\n' "$1" "$2" > "$file"
+  printf 'TASK=%s\nBRANCH=%s\nREVIEW_ROUND=0\n' "$1" "${2:-}" > "$file"
+}
+state_set_branch() {
+  _state_require_file "$1" && _state_check "$1" BRANCH "$2" || return 1
+  state_is_review "$1" && { echo "$1 is an MR review: it has no branch." >&2; return 1; }
+  [ -n "$2" ] || { echo "Not writing an empty BRANCH to $(_state_name "$1")." >&2; return 1; }
+  _state_put "$1" BRANCH "$2"
 }
 state_init_review() {
   local file; file="$(_state_file "$1")"

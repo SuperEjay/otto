@@ -5,10 +5,13 @@ Auto run: the pipeline agent runs each stage as a subagent, in the order
 scripts/agent/next-stage.sh decides, and stops at ⏸. Manual mode: pick each agent
 from its "Next:" line.
 
-              /start-task <id> <slug>
+              /start-task <id> [<slug> | --branch <branch> | --mr <iid>]
                     │
                     ▼
               requirements ······················ ⏸ requirements: answer it, or approve
+                    │                               (only the id: approve its route too)
+                    ▼
+              start-task.sh applies the route (only the id: no branch until here)
                     │
                     ▼
               planner ··························· ⏸ plan: a Stop flag, or over 6 slices
@@ -131,7 +134,7 @@ its reply with a **Next:** line naming the agent to pick and what to say, e.g.
 | Path | What it is |
 |---|---|
 | `.github/agents/*.agent.md` | The eight stage agents (requirements, planner, implementer, verifier, reviewer, evidence, shipper, review-responder) and `pipeline`, the orchestrator of an auto run |
-| `.github/skills/start-task/SKILL.md` | `/start-task <id> <slug>` (or `--mr <iid>` / `--branch <branch>` to adopt your own work): branch, work folder, ClickUp fetch, then on to requirements, or starts the auto run when **pipeline** is picked |
+| `.github/skills/start-task/SKILL.md` | `/start-task <id> <slug>` (or `--mr <iid>` / `--branch <branch>` to adopt your own work, or only `<id>` to pick the route after requirements): branch, work folder, ClickUp fetch, then on to requirements, or starts the auto run when **pipeline** is picked |
 | `.github/skills/fetch-review/SKILL.md` | `/fetch-review <id> [--force]`: pull Duo's open threads, then on to review-responder, or resumes the auto run when **pipeline** is picked |
 | `.github/skills/review-mr/SKILL.md` | `/review-mr <iid> [clickup-id]`: check out an existing MR for a read-only review and start its auto run when **pipeline** is picked; `/review-mr <iid> --done` cleans up (see "MR review (a teammate's MR)") |
 | `.github/skills/cleanup/SKILL.md` | `/cleanup <id>` or `/cleanup --finished`: once a task's MR is merged or closed, removes its branch (merged only), its `.work/` folder and, for an MR review, its worktree (see "Cleanup" under "Daily use: auto run") |
@@ -330,6 +333,19 @@ already cover, the reviewer and fix loop work on it, and the shipper updates
 your MR, keeping your title and description, and assigns it to you if nobody
 is assigned. A teammate's MR is refused: use
 `/review-mr` for that.
+
+**Not sure of the route yet** (ADR 0010): run `/start-task 86c1abcde` with only
+the task id. The task gets a work folder and its ClickUp fetch, but no branch.
+The requirements agent proposes one route in `requirements.md`'s `## Route`
+section, with the reason: a new branch (`<slug>`), an existing branch
+(`--branch <branch>`, for example one the task names, which wins over
+`BRANCH_PREFIX`) or your own open MR (`--mr <iid>`). Approving the requirements
+stop approves that route; to take another, reply with it. The orchestrator
+then runs `start-task.sh` with the route, so every check (uncommitted changes,
+a diverged branch, an MR that isn't yours, the base branch) runs at that point.
+Until the branch exists, the task only fetches and analyses requirements: the
+router won't go past the requirements stop, and the push, MR and ClickUp write
+scripts refuse it.
 
 ### Stops and what to reply
 
@@ -610,7 +626,7 @@ reply. The usual path:
 | Step | Pick agent / run | Say |
 |---|---|---|
 | 1 | `/start-task 86c1abcde invoice-export` | (sets up, then tells you to pick requirements) |
-| 2 | **requirements** | `Analyse 86c1abcde`. Answer its questions, then say "approved". |
+| 2 | **requirements** | `Analyse 86c1abcde`. Answer its questions, then say "approved". Started with only the id (`/start-task 86c1abcde`)? Its **Next:** line gives the `/start-task` command that applies the route it proposed. |
 | 3 | **planner** | `Plan 86c1abcde`, then review `plan.md` |
 | 4 | **implementer** | `Build 86c1abcde`, then `Next slice` until all slices are done |
 | 5 | **verifier** | `Verify 86c1abcde`. FAIL goes back to the implementer. |

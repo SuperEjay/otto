@@ -49,7 +49,7 @@ A decision the pipeline made on the user's behalf during an auto run under a rul
 _Avoid_: default, implicit approval
 
 **Task state**:
-The scripts' record of a task in `.work/<id>/state.env`: its kind (delivery or MR review), its branch, merge request and Duo review round, and for an MR review its ClickUp task and target branch instead of a branch and round. Scripts read and write it only through `task-state.sh`; it is data, never run as code.
+The scripts' record of a task in `.work/<id>/state.env`: its kind (delivery or MR review), its branch (empty until its route is applied, ADR 0010), merge request and Duo review round, and for an MR review its ClickUp task and target branch instead of a branch and round. Scripts read and write it only through `task-state.sh`; it is data, never run as code.
 _Avoid_: state file, task env
 
 **Run log**:
@@ -57,8 +57,16 @@ The router's record of an auto run in `.work/<id>/run.log`: one line for each de
 _Avoid_: history, audit log, trace
 
 **Adopted task**:
-A delivery task started on a branch the user already has, with `/start-task <clickup-id> --branch <branch>` or, for their own open MR, `--mr <iid>` (ADR 0004). It runs the whole delivery route on top of the existing commits; the MR is recorded only when the shipper updates it.
+A delivery task started on a branch the user already has, with `/start-task <clickup-id> --branch <branch>` or, for their own open MR, `--mr <iid>` (ADR 0004), given up front or as the route approved at the requirements stop. It runs the whole delivery route on top of the existing commits; the MR is recorded only when the shipper updates it.
 _Avoid_: imported task, takeover
+
+**Route**:
+How a delivery task gets its branch, written as `/start-task`'s arguments after the task id: a new branch for the whole delivery (`<slug>`), an existing branch (`--branch`), the user's own open MR (`--mr`), or a new branch only (`--branch-only`, a branch-only task). Given up front, or, after `/start-task <id>` with only the id, proposed in requirements.md's `## Route` section and approved at the requirements stop (ADR 0010). Until it is applied the task has no branch, and may only fetch and analyse requirements. A teammate's MR is never a route: that's an MR review.
+_Avoid_: path, mode, start type
+
+**Branch-only task**:
+A task whose route is `--branch-only [name]` (#202): its branch is made from `origin/<BASE_BRANCH>` and pushed once, and the user does the work by hand. That push skips the ship gate, which is safe only because the branch's tip equals `origin/<BASE_BRANCH>` (ADR 0010).
+_Avoid_: empty branch, starter branch
 
 **MR review**:
 The pipeline's second route: a read-only review of an existing merge request, usually a teammate's, against its spec, started with `/review-mr <iid> [clickup-id]`. It finds bugs, technical debt and improvements, and posts only the findings the user picks. It never changes the MR's code.

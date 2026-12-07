@@ -60,7 +60,8 @@ for a in "${AGENTS[@]}"; do
   check "$a: Next step points to the Result line in an auto run" 'section $a "Next step" | grep -q "In an auto run, end with the \*\*Result:\*\* line instead"'
 done
 # ---------- each agent's own auto-run rules ----------
-check "requirements: no slug question, task state exists" 'auto requirements "skip the slug question"'
+check "requirements: the task state exists, so step 1 is skipped" 'auto requirements "skip step 1"'
+check "requirements: with no branch yet, it writes ## Route and rewrites it from a reply (ADR 0010)" 'auto requirements "No branch yet" && auto requirements "## Route" && auto requirements "rewrite the \`Route:\`"'
 check "requirements: no grill-me; open questions stay in the file" 'auto requirements "grill-me" && auto requirements "## Open questions"'
 check "planner: open questions don't stop it" 'auto planner "Skip step 1" && auto planner "still write the plan"'
 check "planner: blocking questions become Requirement gaps: yes" 'auto planner "## Requirement gaps" && auto planner "\- Requirement gaps: yes"'
