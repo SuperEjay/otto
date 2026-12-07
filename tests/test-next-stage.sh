@@ -150,6 +150,45 @@ check "lines are only ever appended" '[ "$(log_count)" -eq 5 ] && [ "$(log_line 
 check "status.md doesn't change because of run.log" '! grep -q "run.log" .work/T3/status.md'
 git switch -q "$(bash -c 'source scripts/agent/config.sh; state_branch T1')"   # start-task.sh switched to T3's branch
 
+# ---------- a task with no branch yet: requirements, then the route (#201, ADR 0010) ----------
+$S/start-task.sh R1 > "$T/out.txt" 2>&1
+R=.work/R1
+# route_md <route line>: requirements.md with a ## Route section holding that line.
+route_md() { printf '# R1: Export\n## Acceptance criteria\n- AC-1: x\n\n## Route\nRoute: %s\nWhy: the task names it\n' "$1" > $R/requirements.md; }
+next R1
+check "no branch, no requirements.md: the requirements agent, told to propose the route" '[ "$out" = "run requirements AUTO RUN. Analyse R1. It has no branch yet: propose its route under ## Route in requirements.md." ]'
+printf '# R1: Export\n## Acceptance criteria\n- AC-1: x\n' > $R/requirements.md
+next R1
+check "no branch, no Route line: the requirements stop, saying the route is missing" '[[ "$out" == "stop requirements "* ]] && grep -q "Route" "$T/out.txt"'
+next R1 approve
+check "no Route line: approve refused, naming the line" '[ $rc -eq 1 ] && grep -q "Route:" "$T/out.txt" && ! grep -q "^Approved requirements" $R/status.md'
+for bad in "--branch" "--branch -x" "--mr abc" "--mr 7 8" 'x; rm -rf /' "--branch-only" "Feat Thing" "--branch feat/\$(id)"; do
+  route_md "$bad"; next R1; next R1 approve
+  check "Route: $bad is refused at approve" '[ $rc -eq 1 ] && grep -q "Route:" "$T/out.txt"'
+done
+route_md "--branch feat/x"
+next R1
+check "the requirements stop shows the proposed route" '[[ "$out" == "stop requirements "* ]] && [[ "$out" == *"--branch feat/x"* ]]'
+next R1 approve
+check "approving requirements approves the route" '[ $rc -eq 0 ] && grep -q "^Approved requirements: " $R/status.md'
+next R1
+check "approved, still no branch: the route, for the orchestrator to apply" '[ $rc -eq 0 ] && [ "$out" = "route --branch feat/x" ]'
+check "the route is no pending stop" 'grep -qx "Pending stop: " $R/status.md'
+printf '# Plan\n## Stop flags\n- Requirement gaps: no\n- Migration: no\n- Feature flag: no\n- Other team: no\n## Slices\n- [ ] S1: x\n' > $R/plan.md
+next R1
+check "no branch: never the planner or a later stage, even with a plan.md" '[ "$out" = "route --branch feat/x" ]'
+next R1
+check "asked again: the same route, no stalled stop" '[ "$out" = "route --branch feat/x" ]'
+check "run.log logs the route" 'grep -qE " route - round=" $R/run.log'
+for good in "export-csv" "--mr 142" "--branch release/2.1_fix"; do
+  route_md "$good"; next R1; next R1 approve; next R1
+  check "Route: $good is applied as given" '[ "$out" = "route $good" ]'
+done
+route_md "--branch feat/x"; next R1; next R1 approve
+bash -c 'source scripts/agent/config.sh; state_set_branch R1 feat/x'
+next R1
+check "once the route is applied, the run goes on past requirements" '[[ "$out" == "run "* ]] && [[ "$out" != "route "* ]] && [[ "$out" != "run requirements "* ]]'
+
 # ---------- plan: stops only on a flag or more than 6 slices ----------
 # plan_md <slices> [gaps] [migration] [flag] [team]: a plan with unchecked S slices.
 plan_md() {
@@ -380,6 +419,7 @@ check "an ASK in the Reason column isn't an ASK thread (#106)" '[[ "$out" == "st
 A="$ROOT/payload/.github/agents"
 check "planner template: the four Stop flags" 'grep -qx "## Stop flags" $A/planner.agent.md && [ "$(grep -cxE -- "- (Requirement gaps|Migration|Feature flag|Other team): no" $A/planner.agent.md)" -eq 4 ]'
 check "verifier template: Commit is the HEAD it checked, PASS or FAIL" 'grep -q "^Commit: <the HEAD you checked" $A/verifier.agent.md && ! grep -q "or none>" $A/verifier.agent.md'
+check "requirements template: the Route line, in the three shapes the router reads (ADR 0010)" 'grep -qx "## Route" $A/requirements.agent.md && grep -qxF "Route: <slug> | --branch <branch> | --mr <iid>" $A/requirements.agent.md'
 check "evidence template: Commit line" 'grep -q "^Commit: <the HEAD" $A/evidence.agent.md'
 check "review-responder: Round and Replied lines in review-triage.md" 'grep -q "Round: <n>" $A/review-responder.agent.md && grep -q "Replied: yes" $A/review-responder.agent.md'
 check "triage_md writes the table header of the review-responder's template (#106)" 'triage_md 1 no FIX; grep -qxF "$(sed -n "/^| Thread /p" $W/review-triage.md)" $A/review-responder.agent.md'

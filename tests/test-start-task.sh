@@ -142,6 +142,39 @@ check "--mr with a non-number: refused" '[ $rc -ne 0 ] && grep -q "number" "$T/o
 start T14 --mr
 check "--mr without an iid: usage" '[ $rc -ne 0 ] && grep -q "usage" "$T/out.txt"'
 
+# ---------- only a task id (#201, ADR 0010): requirements first, no branch yet ----------
+home
+heads() { git for-each-ref --format='%(refname) %(objectname)' refs/heads; }
+before="$(heads)"
+start B1
+check "a bare start: a task state with no branch" '[ $rc -eq 0 ] && st state_branchless B1 && [ -d .work/B1/logs ]'
+check "a bare start creates no branch and switches nothing" '[ "$(heads)" = "$before" ] && [ "$(git branch --show-current)" = main ]'
+check "a bare start says the branch comes once the route is picked" 'grep -q "no branch yet" "$T/out.txt"'
+start B1
+check "a bare start again: fine, still no branch" '[ $rc -eq 0 ] && st state_branchless B1 && [ "$(heads)" = "$before" ]'
+echo dirty >> a.txt
+start B9
+check "a bare start on a dirty tree: fine, it switches and commits nothing" '[ $rc -eq 0 ] && st state_branchless B9 && [ "$(git branch --show-current)" = main ]'
+start B1 req
+check "applying a route on a dirty tree: refused, the task keeps no branch" '[ $rc -eq 1 ] && grep -q "uncommitted changes" "$T/out.txt" && st state_branchless B1 && [ "$(heads)" = "$before" ]'
+git checkout -q -- a.txt
+
+start B1 req
+check "applying the slug route: the branch is made and filled in" '[ $rc -eq 0 ] && [ "$(st state_branch B1)" = "feature/B1-req" ] && [ "$(git branch --show-current)" = feature/B1-req ] && [ "$(grep -c "^BRANCH=" .work/B1/state.env)" -eq 1 ] && [ -z "$(st state_adopted B1)" ]'
+start B1
+check "a bare start on a task that has a branch: fine, names it, switches nothing" '[ $rc -eq 0 ] && grep -q "feature/B1-req" "$T/out.txt" && [ "$(st state_branch B1)" = "feature/B1-req" ]'
+home
+start B2; start B2 --branch feat/mine
+check "applying the --branch route: adopted, adopted-commits.md written" '[ $rc -eq 0 ] && [ "$(st state_branch B2)" = feat/mine ] && [ "$(st state_adopted B2)" = branch ] && grep -q "feat/mine 1" .work/B2/adopted-commits.md'
+home
+start B3; start B3 --mr 7
+check "applying the --mr route: the MR's branch, ADOPTED=mr, adopted-mr.md" '[ $rc -eq 0 ] && [ "$(st state_branch B3)" = feat/mr7 ] && [ "$(st state_adopted B3)" = mr ] && [ -f .work/B3/adopted-mr.md ]'
+home
+start B4; start B4 --mr 8
+check "applying --mr on a teammate's MR: refused, the task keeps no branch" '[ $rc -ne 0 ] && grep -q "/review-mr 8" "$T/out.txt" && st state_branchless B4'
+start B4 --branch feat/split
+check "applying --branch on a diverged branch: refused, the task keeps no branch" '[ $rc -ne 0 ] && grep -qi diverged "$T/out.txt" && st state_branchless B4 && [ "$(git branch --show-current)" = main ]'
+
 # ---------- personal rules (#175, ADR 0009): refreshed at every task start ----------
 home
 COPY=.github/instructions/personal.instructions.md

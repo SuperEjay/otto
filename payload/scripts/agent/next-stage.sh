@@ -16,6 +16,11 @@
 #       end <reason>                  the run is over until Duo reviews: the MR
 #                                     is open, or a Duo round is answered. In an
 #                                     MR review: the findings are posted
+#       route <args>                  the task has no branch yet and the user
+#                                     approved its requirements and route: run
+#                                     scripts/agent/start-task.sh <task-id> <args>
+#                                     (a slug, --branch <branch> or --mr <iid>),
+#                                     then ask again (ADR 0010)
 #   next-stage.sh <task-id> approve   the user explicitly approved the stop last
 #                                     printed: record it, so the run moves on
 #
@@ -27,6 +32,10 @@
 #
 # It walks the pipeline in order and the first unfinished step decides:
 #   requirements.md   missing: run requirements. Not approved as it is now: stop.
+#                     A task with no branch yet (ADR 0010): the prompt asks for
+#                     a route, the stop shows it and approve needs a readable
+#                     one; approved, print the route. Nothing past this step
+#                     runs until start-task.sh fills the branch in.
 #   plan.md           missing: run planner (an adopted task, ADR 0004: told to
 #                     tick what the branch's commits cover). Requirements changed since the plan
 #                     was accepted: run planner. A Stop flag "yes" or more than
@@ -72,6 +81,9 @@
 #
 # Lines it reads, which the agents' templates write (anything missing or
 # unreadable is a stop no approval can pass):
+#   requirements.md        with no branch yet: "## Route" with "Route: <slug> |
+#                          --branch <branch> | --mr <iid>" (approve refuses
+#                          anything else)
 #   plan.md                "## Stop flags" with "- Requirement gaps: yes|no",
 #                          "- Migration: …", "- Feature flag: …", "- Other team: …"
 #   verification.md        "Result: PASS|FAIL", "Commit: <HEAD it checked>"
@@ -127,7 +139,7 @@ case "$CMD" in ""|approve) ;; *) echo "usage: next-stage.sh <task-id> [approve]"
 KIND="$(state_kind "$TASK" 2>/dev/null)" || {
   case "$TASK" in
     mr-*) echo "No task state for $TASK. Run /review-mr ${TASK#mr-} first." >&2 ;;
-    *) echo "No task state for $TASK. Run /start-task $TASK <slug> first." >&2 ;;
+    *) echo "No task state for $TASK. Run /start-task $TASK first." >&2 ;;
   esac
   exit 1
 }
@@ -220,6 +232,7 @@ _approved() { [ -n "$2" ] && [ "$(_status_value "Approved $1")" = "$2" ]; }
 _run()  { VERB=run;  WHAT="$1"; TEXT="AUTO RUN. $2"; }
 _stop() { VERB=stop; WHAT="$1"; STOP_FP="$2"; TEXT="$3"; }
 _end()  { VERB=end;  WHAT=""; TEXT="$1"; }
+_route() { VERB=route; WHAT=""; TEXT="$1"; }
 # _fix_run <key> <prompt>: back to the implementer for a fix. The key (the
 # commit it fixes) makes a round count once, however often this is asked.
 _fix_run() { FIX_KEY="$1"; _run implementer "$2"; }
@@ -263,13 +276,36 @@ check_plan() {
   PLAN_ACCEPTED="$pfp $rfp"
 }
 
+# route_args: the route in requirements.md's "## Route" section, as
+# start-task.sh's arguments after the task id, or empty when it isn't one of
+# the routes (ADR 0010). The orchestrator runs it, so only these shapes pass.
+route_args() {
+  local route slug='^[a-z0-9][a-z0-9-]*$' branch='^--branch [A-Za-z0-9._][A-Za-z0-9._/-]*$' mr='^--mr [0-9]+$'
+  route="$(_last_value "$DIR/requirements.md" "Route:" Route | tr -s ' \t' '  ' | sed -E 's/^ +| +$//g')"
+  if [[ $route =~ $slug ]] || [[ $route =~ $branch ]] || [[ $route =~ $mr ]]; then printf '%s\n' "$route"; fi
+}
+
 decide() {
   STAGE=requirements
-  if [ ! -f "$DIR/requirements.md" ]; then _run requirements "Analyse $TASK."; return; fi
+  local branchless="" route=""
+  state_branchless "$TASK" && branchless=1
+  if [ ! -f "$DIR/requirements.md" ]; then
+    _run requirements "Analyse $TASK.${branchless:+ It has no branch yet: propose its route under ## Route in requirements.md.}"; return
+  fi
   local fp; fp="$(_checksum requirements.md)"
+  [ -n "$branchless" ] && route="$(route_args)"
+  if [ -n "$branchless" ] && [ -z "$route" ]; then
+    APPROVE_BLOCK="$REL/requirements.md has no readable 'Route:' line under '## Route' (<slug>, --branch <branch> or --mr <iid>). Reply with the route you want; the requirements agent writes it."
+    _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here. It proposes no route the pipeline can apply (a 'Route:' line under '## Route'): reply with the one you want."; return
+  fi
   if ! _approved requirements "$fp"; then
+    if [ -n "$branchless" ]; then
+      _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it and its route: /start-task $TASK $route. To take another route, reply with it."; return
+    fi
     _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it."; return
   fi
+  # No branch yet: nothing past requirements runs until the route is applied.
+  if [ -n "$branchless" ]; then STAGE=route; _route "$route"; return; fi
 
   STAGE=plan
   if [ ! -f "$DIR/plan.md" ]; then _run planner "Plan $TASK.$ADOPTED_NOTE"; return; fi
@@ -635,6 +671,7 @@ case "$VERB" in
   run)  LINE="run $WHAT $TEXT" ;;
   stop) LINE="stop $WHAT $TEXT" ;;
   end)  LINE="end $TEXT" ;;
+  route) LINE="route $TEXT" ;;
 esac
 write_status
 log_run "$VERB" "$WHAT"

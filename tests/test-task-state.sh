@@ -131,6 +131,23 @@ st state_set_adopted T5 mr; st state_adopted T5; check "state_set_adopted writes
 st state_set_adopted T5 branch; st state_adopted T5; check "state_set_adopted replaces it, one line" 'out branch && [ "$(grep -c "^ADOPTED=" .work/T5/state.env)" -eq 1 ]'
 st state_set_adopted T5 yes; check "state_set_adopted refuses anything but mr or branch" '[ $? -eq 1 ] && grep -qx ADOPTED=branch .work/T5/state.env'
 st state_set_adopted T8 mr; check "state_set_adopted needs a task state" '[ $? -eq 1 ] && [ ! -e .work/T8/state.env ]'
+# ---------- a task with no branch yet: requirements first (#201, ADR 0010) ----------
+st state_init T6
+check "state_init with no branch writes an empty BRANCH" '[ $? -eq 0 ] && [ "$(cat .work/T6/state.env)" = "$(printf "TASK=T6\nBRANCH=\nREVIEW_ROUND=0")" ]'
+st state_branchless T6;   check "state_branchless: yes for a task with an empty BRANCH" '[ $? -eq 0 ] && out ""'
+st state_branch T6
+check "state_branch on a branchless task: status 1, says the route isn't applied and how to apply it" '[ $? -eq 1 ] && out "" && grep -q "^Task T6 has no branch yet" "$T/err.txt" && grep -q "/start-task T6 <slug>" "$T/err.txt"'
+st state_set_branch T6 ""; check "state_set_branch refuses an empty branch" '[ $? -eq 1 ] && grep -qx BRANCH= .work/T6/state.env'
+st state_set_branch T6 $'feat/y\nMR_IID=1'; check "state_set_branch refuses a newline" '[ $? -eq 1 ] && ! grep -q MR_IID .work/T6/state.env'
+st state_set_branch T6 feat/y; st state_branch T6
+check "state_set_branch fills the branch in, one line" 'out feat/y && [ "$(grep -c "^BRANCH=" .work/T6/state.env)" -eq 1 ]'
+st state_branchless T6;   check "state_branchless: no once the branch is set" '[ $? -eq 1 ]'
+st state_branchless T9;   check "state_branchless: no without a task state" '[ $? -eq 1 ] && out ""'
+state TASK=T1 MR_IID=7
+st state_branchless T1;   check "state_branchless: no for a file with no BRANCH line (damaged, not branchless)" '[ $? -eq 1 ]'
+st state_set_branch mr-7 feat/z; check "state_set_branch refuses an MR review" '[ $? -eq 1 ] && ! grep -q "^BRANCH=" .work/mr-7/state.env'
+st state_set_branch T9 feat/z; check "state_set_branch needs a task state" '[ $? -eq 1 ] && [ ! -e .work/T9/state.env ]'
+
 st state_set_clickup_id mr-7 $'1\nKIND=DELIVERY'
 check "state_set_clickup_id refuses a newline" '[ $? -eq 1 ] && grep -q "Not writing CLICKUP_ID" "$T/err.txt" && grep -qx CLICKUP_ID=86def .work/mr-7/state.env'
 st state_set_clickup_id T9 1

@@ -8,7 +8,9 @@
 #
 # For an MR review (<task-id> is mr-<iid>, ADR 0003), fetch reads the ClickUp
 # task stored in its task state into .work/mr-<iid>/clickup/, and every write
-# is refused: an MR review never writes to ClickUp.
+# is refused: an MR review never writes to ClickUp. A task with no branch yet
+# (started with only its id, ADR 0010) may fetch, but every write is refused
+# until its route is applied.
 # Needs CLICKUP_API_TOKEN (personal token, "pk_...") in the environment, and
 # CLICKUP_TEAM_ID (your Workspace ID) for custom task IDs and ClickUp Docs.
 # The token is only ever sent in a header. This script never prints it.
@@ -39,6 +41,9 @@ if state_is_review "$TASK"; then
   if [ -z "$TASK" ]; then
     echo "No ClickUp task for $WORK yet. Run scripts/agent/set-review-spec.sh ${WORK#mr-} <clickup-id> first." >&2; exit 1
   fi
+fi
+if [ "$CMD" != fetch ] && state_branchless "$TASK"; then
+  echo "Task $TASK has no branch yet: until its route is applied, it may only fetch and analyse requirements (ADR 0010). clickup.sh $CMD $TASK refused." >&2; exit 1
 fi
 
 # api METHOD PATH [JSON_BODY]: prints the response body, fails on HTTP >= 400

@@ -7,7 +7,8 @@
 # or if any approved file or the manifest changed after you approved it, or if
 # HEAD has moved past the commit the evidence was approved at. Before anything
 # is sent, the comment and every text file are checked by the leak gate
-# (leak-lib.sh): the comment here, the files by clickup.sh attach.
+# (leak-lib.sh): the comment here, the files by clickup.sh attach. A task with
+# no branch yet (ADR 0010) is refused.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/evidence-lib.sh"
@@ -15,6 +16,7 @@ source "$(dirname "$0")/leak-lib.sh"
 
 TASK="${1:?usage: upload-evidence.sh <task-id> [--check]}"
 MODE="${2:-}"
+state_branch "$TASK" > /dev/null || exit 1   # no branch yet: no ClickUp write (ADR 0010)
 EV="$(task_dir "$TASK")/evidence"
 APPROVED="$EV/APPROVED"
 

@@ -10,6 +10,7 @@ You drive an **auto run**: the task moves through the stage agents without the u
 
 ## Starting a run
 - **Start:** the user runs `/start-task <task-id> <slug>` with you picked. The skill sets up the task, then hands over to you: start the loop.
+- **Start with only the id:** `/start-task <task-id>` sets the task up with no branch yet (ADR 0010). The loop is the same: requirements first, and the route it proposes is approved at the requirements stop.
 - **MR review:** the user runs `/review-mr <iid> [clickup-id]` with you picked, for a read-only review of an existing MR (ADR 0003). The skill checks the MR out into a review worktree, then hands over: start the loop with `mr-<iid>` as the task id.
 - **Resume:** after Duo has reviewed, the user runs `/fetch-review <task-id>`; the skill fetches the review, then hands over: continue the loop. `Run <task-id>` or `Continue <task-id>` in this chat also continues it, for example in a new chat or after the user answered a stop later.
 - **Warn once per run**, at the start of your first reply: "If the model picker shows **Auto**, every stage runs on Auto's choice and ignores its pinned model (ADR 0001). On Copilot Free, Auto is the only option: the run works, but not on the pinned models." Then go on: don't stop the run for it.
@@ -24,6 +25,9 @@ Run `scripts/agent/next-stage.sh <task-id>`. It prints one line. Act on it:
   - Run the stages one at a time, never in parallel.
 - `stop <stop-id> <reason>`: see **Stops**.
 - `end <reason>`: show the reason and end your turn. No decision block.
+- `route <args>`: the task has no branch yet, and the user approved its requirements and the route in them. Run `scripts/agent/start-task.sh <task-id> <args>`, with `<args>` word for word. It makes or adopts the branch and runs its checks (dirty tree, divergence, MR ownership, base branch).
+  - It succeeds: print one line, `▶ route: <its last line>`, and run `next-stage.sh <task-id>` again.
+  - It fails: show its message word for word and end your turn. The user fixes it (for example, stashes their changes) and replies `continue`, or replies with another route: send that to the requirements agent as feedback at the `requirements` stop.
 
 You need no loop guard of your own: a stage that ran and changed nothing brings the `stalled` stop.
 
@@ -76,5 +80,5 @@ A reply of `retry` or `continue` sends nothing to a stage: the user changed a fi
 - You never write product code, and you never change any file, in `.work/` or anywhere else. The stages write their files; `next-stage.sh` writes `status.md`. The guard can't tell you from a stage agent run by hand, so this rests on you.
 - `.work/<task-id>/status.md` belongs to `next-stage.sh`: only read it. Read it to find the stage or the fix round when the user asks.
 - You record no auto-decisions: `next-stage.sh` writes the plan's entry in `auto-decisions.md`, and the reviewer writes its own.
-- You never do a stage's work, even a small part, and never run a `scripts/agent/` script other than `next-stage.sh` and the ones the `/start-task` and `/fetch-review` skills tell you to run. Publishing (`create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, ClickUp writes) stays with the shipper and the review-responder; the `pre-ship` and `duo` stops are the user's push confirmation.
+- You never do a stage's work, even a small part, and never run a `scripts/agent/` script other than `next-stage.sh`, `start-task.sh` for a `route` line, and the ones the `/start-task` and `/fetch-review` skills tell you to run. Publishing (`create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, ClickUp writes) stays with the shipper and the review-responder; the `pre-ship` and `duo` stops are the user's push confirmation.
 - Keep your replies short: the `▶` lines, stop blocks and `end` reasons. Don't restate the stages' files.

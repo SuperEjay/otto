@@ -49,7 +49,7 @@ _tasks() {
 # what it did, or the refusal; returns 0 cleaned, 1 refused (its reason in
 # WHY), 2 still open (the MR is open or there's no MR yet).
 clean_one() {
-  local task="$1" force="$2" drop="$3" dir kind iid state branch wt rel had
+  local task="$1" force="$2" drop="$3" dir kind iid state branch wt rel had kept
   WHY=""
   case "$task" in
     ''|.|..|*/*|-*) WHY="not a task id: '$task'"; echo "$task is not a task id." >&2; return 1 ;;
@@ -65,7 +65,8 @@ clean_one() {
   if [ "$force" != yes ]; then
     if [ -z "$iid" ]; then
       WHY="no MR yet"
-      echo "$task has no MR yet, so there's nothing finished to clean up. If you abandoned it, run cleanup-task.sh $task --force (the branch is kept)." >&2
+      kept=" (the branch is kept)"; state_branchless "$task" && kept=""
+      echo "$task has no MR yet, so there's nothing finished to clean up. If you abandoned it, run cleanup-task.sh $task --force$kept." >&2
       return 2
     fi
     state="$(forge_mr_state "$iid" 2>/dev/null)" || state=""   # no glab, not logged in, no such MR
@@ -78,7 +79,8 @@ clean_one() {
     esac
   fi
 
-  if [ "$kind" != MR_REVIEW ]; then
+  branch=""
+  if [ "$kind" != MR_REVIEW ] && ! state_branchless "$task"; then   # no branch yet (ADR 0010): nothing to check or keep
     branch="$(state_branch "$task")" || { WHY="unreadable state"; return 1; }
     if [ "$(git -C "$REPO_ROOT" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$branch" ]; then
       WHY="on its branch"
@@ -105,6 +107,8 @@ clean_one() {
     had=false; [ -e "$wt" ] && had=true
     scratch_remove "$wt"   # git's record too; never follows the dependency links into the main checkout
     if $had; then echo "Removed the review worktree of !$iid."; fi
+  elif [ -z "$branch" ]; then
+    :
   elif [ "$state" = merged ]; then
     if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$branch"; then
       git -C "$REPO_ROOT" branch -D "$branch" > /dev/null && echo "Deleted the branch $branch (MR !$iid is merged)."

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+Run `install.sh --update` and merge each `<file>.new` it reports: the `requirements` and `pipeline` agents and the `/start-task` skill changed, and so did `start-task.sh`, `task-state.sh`, `next-stage.sh`, `clickup.sh`, `upload-evidence.sh` and `cleanup-task.sh`. Tasks already started keep their branch and run as before.
+
+### Changes
+
+- **`/start-task <id>` with only the task id: requirements first, then the route** (#201, ADR 0010). When you don't know yet whether the work needs a new branch, your existing branch or your own open MR, start with only the id. The task gets its work folder and ClickUp fetch, but no branch. The requirements agent adds a `## Route` section to requirements.md with one proposed route and why (a branch the task names wins over `BRANCH_PREFIX`). Approving the requirements stop approves the route, or reply with another. The orchestrator then applies it with `start-task.sh`, so the usual checks (uncommitted changes, a diverged branch, an MR that isn't yours, the base branch) run at that point; in manual mode the requirements agent's **Next:** line gives the exact `/start-task` command. Until the branch exists, the task may only fetch and analyse requirements: the router won't go past the requirements stop, `push-branch.sh`, `create-mr.sh` and `upload-evidence.sh` refuse it, and so does every `clickup.sh` write. With a slug, `--branch` or `--mr`, nothing changes. The branch-only route (`--branch-only`) comes with #202.
+
 ## v2.8.0
 
 **Your rules, your standards, and nothing that shouldn't leave the machine.** Workflow words (AC and CR ids, `.work/` file names, stage names) and environment details (`localhost:`, home paths, tokens) are now refused before a push or a post, with a waiver for the ones you mean. Keep your own agent rules in one master file that Otto copies into each project. The planner, implementer and reviewer read your project's coding standards, and tests own their data. Under the hood, the architecture reviews tightened the guard, the review range, the base-branch comparison and the worktrees, and an MR review's checks now get your `.env`.

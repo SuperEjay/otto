@@ -32,6 +32,11 @@ Already started the work by hand? `/start-task <id> --mr <iid>` (your own open
 MR) or `--branch <branch>` adopts it and runs it through the same stages
 (ADR 0004).
 
+Not sure yet which branch the work belongs on? `/start-task <id>` with only the
+task id reads the requirements first. They propose a route (a new branch, an
+existing branch or your own MR), you approve it at the requirements stop, and
+only then is the branch made (ADR 0010).
+
 It never merges the MR: that stays with you and your team. When an auto run
 can't be used (say, a VS Code update breaks subagents), fall back to
 manual mode: pick each stage agent yourself, following the **Next:** line at
@@ -410,7 +415,7 @@ tests/test-start-review.sh  # checks the start of an MR review: which MRs, the r
 tests/test-post-review.sh   # checks posting an MR review's findings (diff or general threads), replies and review signals
 tests/test-findings.sh      # checks reading and changing code-review.md findings, against the reviewer agent's own templates
 tests/test-apply-suggestion.sh  # checks applying a review thread's suggestion block: moved lines, stale lines, refusals
-tests/test-start-task.sh    # checks starting a task, and adopting your own branch or MR (--branch, --mr)
+tests/test-start-task.sh    # checks starting a task, adopting your own branch or MR (--branch, --mr), and a start with only the id
 tests/test-portability.sh   # checks the scripts use nothing newer than macOS's bash 3.2
 tests/test-forge.sh         # checks forge-lib.sh, the only code that runs glab, against the shared fake glab (tests/lib/fake-glab)
 tests/test-duo-round.sh     # checks duo-round-lib.sh: review.json, the round rule, and review-triage.md against the review-responder's template
