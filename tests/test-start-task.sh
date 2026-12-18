@@ -355,5 +355,42 @@ check "an MR review (mr-<iid>): refused, no ClickUp call (ADR 0003)" '[ $rc -ne 
 task "to do" open; PATH="$T/cbin:$PATH" CLICKUP_API_TOKEN=pk_test $S/clickup.sh comment C3 "$T/out.txt" > "$T/out2.txt" 2>&1; rc=$?
 check "a task with no branch yet: start is its one ClickUp write; comment is still refused" '[ $rc -ne 0 ] && grep -q "ADR 0010" "$T/out2.txt" && [ ! -s "$CU/writes.log" ]'
 
+# ---------- clickup.sh status: the shipper's move to CLICKUP_REVIEW_STATUS, forward only (#225) ----------
+# cstatus <args>: clickup.sh status on C2 (a task with a branch), with the fake ClickUp.
+cstatus() { PATH="$T/cbin:$PATH" CLICKUP_API_BASE=http://cu.test/api CLICKUP_API_TOKEN=pk_test $S/clickup.sh status C2 "$@" > "$T/out.txt" 2>&1; rc=$?; }
+echo 'CLICKUP_REVIEW_STATUS="in review"' > .agent.env
+task "in progress" custom; cstatus
+check "status: moves an in-progress task forward to in review" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ] && grep -q "\"status\":\"in review\"" "$CU/writes.log" && grep -q "Moved ClickUp task C2 to \"in review\"" "$T/out.txt"'
+task "in review" custom; cstatus
+check "status: a task already in review (a re-ship): left alone, says so" '[ $rc -eq 0 ] && [ ! -s "$CU/writes.log" ] && grep -q "already at \"in review\", left alone" "$T/out.txt"'
+task "blocked" custom; cstatus
+check "status: a task past review (blocked, or QA): never moved backward" '[ $rc -eq 0 ] && [ ! -s "$CU/writes.log" ] && grep -q "already at \"blocked\", left alone" "$T/out.txt"'
+task "done" done; cstatus
+check "status: a done task is never reopened" '[ $rc -eq 0 ] && [ ! -s "$CU/writes.log" ] && grep -q "left alone" "$T/out.txt"'
+task "to do" closed; cstatus
+check "status: a closed task is never reopened, whatever the order" '[ $rc -eq 0 ] && [ ! -s "$CU/writes.log" ] && grep -q "left alone" "$T/out.txt"'
+task "in progress" custom; cstatus done
+check "status: an explicit status is refused with the usage, nothing sent" '[ $rc -eq 2 ] && grep -q "usage: clickup.sh status <task-id>" "$T/out.txt" && [ ! -s "$CU/calls.log" ]'
+echo 'CLICKUP_REVIEW_STATUS=""' > .agent.env
+task "in progress" custom; cstatus
+check "status: CLICKUP_REVIEW_STATUS empty: no ClickUp call, exit 0" '[ $rc -eq 0 ] && [ ! -s "$CU/calls.log" ] && grep -q "CLICKUP_REVIEW_STATUS" "$T/out.txt"'
+echo 'CLICKUP_REVIEW_STATUS="QA review"' > .agent.env
+task "in progress" custom; cstatus
+check "status: a status the list lacks: warns with the real statuses, exit 1, nothing written" '[ $rc -eq 1 ] && grep -qi "warning" "$T/out.txt" && grep -q "CLICKUP_REVIEW_STATUS" "$T/out.txt" && grep -q "to do, in progress, in review, blocked, done, closed" "$T/out.txt" && [ ! -s "$CU/writes.log" ]'
+
+
+# ---------- clickup.sh id: ClickUp's id rules in one place, no token needed (#225) ----------
+cid() { env -u CLICKUP_API_TOKEN PATH="$T/cbin:$PATH" $S/clickup.sh id "$1" > "$T/out.txt" 2>"$T/err.txt"; rc=$?; }
+task "to do" open
+cid 86u1abc
+check "id: a plain id is printed as it is, with no token and no ClickUp call" '[ $rc -eq 0 ] && [ "$(cat "$T/out.txt")" = 86u1abc ] && [ ! -s "$CU/calls.log" ]'
+cid "https://app.clickup.com/t/86u1abc?x=1#y"
+check "id: app.clickup.com/t/<id> gives <id>, query and fragment ignored" '[ $rc -eq 0 ] && [ "$(cat "$T/out.txt")" = 86u1abc ]'
+cid "app.clickup.com/t/9012345/DEV-123/"
+check "id: app.clickup.com/t/<team-id>/<CUSTOM-ID> gives the custom id" '[ $rc -eq 0 ] && [ "$(cat "$T/out.txt")" = DEV-123 ]'
+cid "https://example.com/t/abc"
+check "id: an unknown URL is refused with the accepted forms on stderr, nothing on stdout" '[ $rc -eq 1 ] && [ ! -s "$T/out.txt" ] && grep -q "Not a ClickUp task URL" "$T/err.txt" && grep -q "app.clickup.com/t/<team-id>/<CUSTOM-ID>" "$T/err.txt" && [ ! -s "$CU/calls.log" ]'
+check "start-task.sh holds no URL parsing of its own: it asks clickup.sh id" '! grep -q "app.clickup.com/t/" $S/start-task.sh && grep -q "clickup.sh\" id" $S/start-task.sh'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
