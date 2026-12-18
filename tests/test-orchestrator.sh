@@ -102,7 +102,8 @@ check "rules: no stage work of its own" 'sec "Rules" "never do a stage.s work"'
 # ---------- the skills hand an auto run over to the orchestrator ----------
 SK="$ROOT/payload/.github/skills"
 check "/start-task: the pipeline agent starts the auto run" 'grep -q "If you are the \*\*pipeline\*\* agent, start the auto run" "$SK/start-task/SKILL.md"'
-check "/start-task: takes --branch-only [name] (#202)" 'grep -qx "argument-hint: \"<clickup-task-id> \[<short-slug> | --mr <iid> | --branch <branch> | --branch-only \[name\]\]\"" "$SK/start-task/SKILL.md"'
+check "/start-task: takes --branch-only [name] (#202), and the id or its URL (#208)" 'grep -qx "argument-hint: \"<clickup-task-id | task-url> \[<short-slug> | --mr <iid> | --branch <branch> | --branch-only \[name\]\]\"" "$SK/start-task/SKILL.md"'
+check "/start-task: a URL goes to the script in single quotes, and its printed id is used from then on (#208)" 'grep -q "in single quotes" "$SK/start-task/SKILL.md" && grep -q "ClickUp task id: <id> (from the URL)" "$SK/start-task/SKILL.md" && grep -q "never the URL" "$SK/start-task/SKILL.md"'
 check "/start-task: --branch-only ends the skill before the fetch and the hand-over, for every agent (#202)" 'awk "/--branch-only.*end your turn/ { b = NR } /clickup.sh fetch/ { f = NR } END { exit !(b && f && b < f) }" "$SK/start-task/SKILL.md"'
 check "/fetch-review: the pipeline agent continues the auto run" 'grep -q "If you are the \*\*pipeline\*\* agent, continue the auto run" "$SK/fetch-review/SKILL.md"'
 check "/fetch-review: the round limit comes before the hand-over" 'awk "/round limit/ { r = NR } /pipeline\*\* agent/ { p = NR } END { exit !(r && p && r < p) }" "$SK/fetch-review/SKILL.md"'

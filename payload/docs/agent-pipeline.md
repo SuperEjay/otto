@@ -330,7 +330,11 @@ run, then goes on.
 
 1. Pick **pipeline** in the agent picker, and a model other than Auto in the
    model picker if your plan offers one.
-2. Run `/start-task 86c1abcde invoice-export`. The skill sets up the task, then
+2. Run `/start-task 86c1abcde invoice-export`. Instead of the id, you can paste
+   the task's URL, `'https://app.clickup.com/t/86c1abcde'` (or
+   `.../t/<team-id>/DEV-123` for a custom id), in single quotes when it has a
+   `?` or `&`: the id is taken out of it, and only the id is used for the work
+   folder, the state and the branch (#208). Any other URL is refused. The skill sets up the task, then
    hands over to the orchestrator. If a script fails (uncommitted changes, a
    ClickUp error), you get its message and the run doesn't start. For
    uncommitted changes, the message lists each tracked file as staged or

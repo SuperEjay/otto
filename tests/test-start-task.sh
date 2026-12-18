@@ -241,6 +241,36 @@ home; mkdir -p "$T/home/.config/otto"; echo "- From the fallback." > "$T/home/.c
 pstart "" T20 personal
 check "personal rules: unset falls back to ~/.config/otto/AGENTS.md (AC-2)" '[ $rc -eq 0 ] && grep -qx -- "- From the fallback." "$COPY"'
 
+# ---------- a ClickUp task URL in place of the id (#208) ----------
+: > .agent.env
+home; start "https://app.clickup.com/t/86u1abc" url-plain
+check "a URL: https://app.clickup.com/t/<id> gives <id>, its work folder .work/<id>/" '[ $rc -eq 0 ] && [ -f .work/86u1abc/state.env ] && [ "$(st state_branch 86u1abc)" = feature/86u1abc-url-plain ] && [ "$(git branch --show-current)" = feature/86u1abc-url-plain ]'
+check "... and says the id it took, first" '[ "$(head -n1 "$T/out.txt")" = "ClickUp task id: 86u1abc (from the URL)" ]'
+check "... the URL is never in a name: no work folder or branch with clickup.com in it" '! ls .work | grep -q clickup && ! git branch --list "*clickup*" | grep -q .'
+home; start "app.clickup.com/t/86u1def" url-nohttps
+check "without https://: the same id" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1def)" = feature/86u1def-url-nohttps ]'
+home; start "http://app.clickup.com/t/86u1ghi" url-http
+check "with http://: the same id" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1ghi)" = feature/86u1ghi-url-http ]'
+home; start "https://app.clickup.com/t/9012345/DEV-123" url-custom
+check "/t/<team-id>/<CUSTOM-ID> gives the custom id, its work folder .work/DEV-123/" '[ $rc -eq 0 ] && [ -f .work/DEV-123/state.env ] && [ "$(st state_branch DEV-123)" = feature/DEV-123-url-custom ] && grep -q "ClickUp task id: DEV-123" "$T/out.txt"'
+home; start "https://app.clickup.com/t/86u1jkl?comment=90&threadedComment=12#section" url-query
+check "a query string and #fragment are ignored" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1jkl)" = feature/86u1jkl-url-query ]'
+home; start "https://app.clickup.com/t/9012345/DEV-124#x" url-custfrag
+check "a fragment after a custom id is ignored" '[ $rc -eq 0 ] && [ "$(st state_branch DEV-124)" = feature/DEV-124-url-custfrag ]'
+home; start "https://app.clickup.com/t/86u1mno/"
+check "a trailing slash is fine; only the URL: a branchless task" '[ $rc -eq 0 ] && st state_branchless 86u1mno'
+home; start "https://app.clickup.com/t/86u1pqr" --branch-only
+check "a URL with --branch-only: the branch is named from the id" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1pqr)" = feature/86u1pqr ] && git ls-remote --exit-code --heads origin feature/86u1pqr > /dev/null'
+home
+for bad in "https://app.clickup.com/9012345/v/li/901" "https://example.com/t/abc" "https://app.clickup.com/t/" "https://app.clickup.com/t/a/b/c" "https://app.clickup.com/t/ab%20c" "app.clickup.com.evil.test/t/abc" "ftp://app.clickup.com/t/abc" "https://sharing.clickup.com/t/abc"; do
+  before="$(ls .work 2>/dev/null | sort | tr "\n" " ")"; br="$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")"
+  start "$bad" bad-url
+  check "an unknown URL is refused, showing the accepted forms, and creates nothing: $bad" '[ $rc -ne 0 ] && grep -q "app.clickup.com/t/<id>" "$T/out.txt" && grep -q "app.clickup.com/t/<team-id>/<CUSTOM-ID>" "$T/out.txt" && [ "$(ls .work 2>/dev/null | sort | tr "\n" " ")" = "$before" ] && [ "$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")" = "$br" ] && [ "$(git branch --show-current)" = main ]'
+done
+start 86u1stu bare-id
+check "a bare id still works as before, and prints no id line" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1stu)" = feature/86u1stu-bare-id ] && ! grep -q "ClickUp task id:" "$T/out.txt"'
+home
+
 # ---------- the ClickUp task: moved to CLICKUP_START_STATUS, you assigned (#205) ----------
 # A fake ClickUp API (curl on PATH): the task is $CU/task.json, its list
 # $CU/list.json, you are user 42. Each write is logged to $CU/writes.log and
