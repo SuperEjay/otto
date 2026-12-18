@@ -711,12 +711,13 @@ snap() { (cd .work && find . -type f -exec md5sum {} + | sort); }
 br="$(bash -c 'source scripts/agent/config.sh; state_branch T1')"; git switch -q "$br"
 before="$(snap)"
 next T1 --peek
-check "--peek: exit 0, '<stage> <the decision line>'" '[ $rc -eq 0 ] && [[ "$out" =~ ^[a-z-]+\ (run|stop|end|route)\  ]]'
+check "--peek: exit 0, '<stage> <the decision line>' first" '[ $rc -eq 0 ] && [[ "$(head -n1 <<<"$out")" =~ ^[a-z-]+\ (run|stop|end|route)\  ]]'
+check "--peek (#227): then 'next <phrase>' and 'wait [<phrase>]', three lines in all" '[ "$(wc -l <<<"$out" | tr -d " ")" = 3 ] && sed -n 2p <<<"$out" | grep -qE "^next (next: [a-z-]+|stopped at [a-z-]+|route approved|run ended)$" && sed -n 3p <<<"$out" | grep -qE "^wait( .+)?$"'
 check "--peek writes nothing in .work/ (no status.md, run.log or auto-decisions.md change)" '[ "$(snap)" = "$before" ]'
-peek_line="${out#* }"
+peek_all="$out"; peek_line="$(head -n1 <<<"$out")"; peek_line="${peek_line#* }"
 git switch -q main
 next T1 --peek
-check "--peek from another branch: the same decision, judged at the task branch's tip" '[ $rc -eq 0 ] && [ "${out#* }" = "$peek_line" ] && [ "$(snap)" = "$before" ]'
+check "--peek from another branch: the same decision, judged at the task branch's tip" '[ $rc -eq 0 ] && [ "$out" = "$peek_all" ] && [ "$(snap)" = "$before" ]'
 git switch -q "$br"
 next T1
 check "--peek's line is the one a normal call prints" '[ "$out" = "$peek_line" ]'
@@ -724,6 +725,23 @@ next T1 --peek approve
 check "--peek takes nothing after it" '[ $rc -eq 1 ] && grep -q "usage" "$T/out.txt"'
 next T1 approve --peek
 check "approve --peek is refused" '[ $rc -eq 1 ]'
+
+# The router owns what each stop waits on you for (#227): --peek says it.
+bash -c 'source scripts/agent/config.sh; state_init P1 feature/P1-x' > /dev/null 2>&1
+mkdir -p .work/P1; printf '# P1\n## Acceptance criteria\n- AC-1: x\n' > .work/P1/requirements.md
+next P1 --peek
+check "--peek at a requirements stop: stopped at requirements, its approval waits on you" '[ $rc -eq 0 ] && [ "$(sed -n 2,3p <<<"$out")" = "next stopped at requirements
+wait approve the requirements, or answer their open questions" ]'
+bash -c 'source scripts/agent/config.sh; state_init P2' > /dev/null 2>&1
+mkdir -p .work/P2; printf '# P2\n## Acceptance criteria\n- AC-1: x\n## Route\nRoute: p2-x\n' > .work/P2/requirements.md
+next P2 --peek
+check "--peek with no branch yet: the requirements and the route wait on you" '[ "$(sed -n 3p <<<"$out")" = "wait approve the requirements and the route" ]'
+next P2; next P2 approve; next P2 --peek
+check "--peek at an approved route: route approved, start-task applies it" '[ "$(sed -n 2,3p <<<"$out")" = "next route approved
+wait /start-task P2 p2-x applies it (or say continue to the pipeline agent)" ]'
+rm -f .work/P1/requirements.md; next P1 --peek
+check "--peek at a stage to run: next: <agent>, nothing waits" '[ "$(sed -n 2,3p <<<"$out")" = "next next: requirements
+wait" ]'
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

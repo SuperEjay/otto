@@ -543,13 +543,15 @@ prints one line per task in `.work/`:
 mr-150 (review) · findings · review worktree · MR !150 · stopped at findings · waiting on you: post, park or skip each finding
 ```
 
-- **Stage and next step:** the router's, from `scripts/agent/next-stage.sh
-  <id> --peek`, which decides exactly as in an auto run but writes nothing
-  (no `status.md`, `run.log`, `auto-decisions.md` or `changes.md`). Each task
-  is judged at its own branch's tip, so a task you're not on reads right too.
+- **Stage, next step and what's waiting on you:** the router's, in its own
+  words, from `scripts/agent/next-stage.sh <id> --peek`, which decides
+  exactly as in an auto run but writes nothing (no `status.md`, `run.log`,
+  `auto-decisions.md` or `changes.md`). Each task is judged at its own
+  branch's tip, so a task you're not on reads right too.
 - **Branch:** its name, `no branch yet` before its route is applied,
   `branch-only <name>`, or `review worktree` for an MR review.
-- **Waiting on you:** the stop it's at (the requirements and route, the plan,
+- **Waiting on you:** each stop says it (a stop whose file needs fixing
+  says so): the stop it's at (the requirements and route, the plan,
   the evidence and the MR go-ahead, the Duo round, a review's spec, focus or
   findings), or once the run ended: Duo's next review, a re-review, the
   cleanup, and parked debt in `tech-debt.md` to copy before `/cleanup`.

@@ -100,6 +100,15 @@ check "E1 (branch-only): branch-only, finished and ready to clean up" 'line E1 |
 check "F1 (MR open): its MR, Duo's review or /cleanup once merged, and the parked debt" 'line F1 | grep -q "MR !31" && line F1 | grep -q "/fetch-review F1" && line F1 | grep -q "/cleanup F1 once" && line F1 | grep -q "1 parked debt"'
 check "mr-9 (an MR review): the review marker, its MR, the spec waits on you" 'line mr-9 | grep -q "review" && line mr-9 | grep -q "MR !9" && line mr-9 | grep -q "spec" && line mr-9 | grep -q "waiting on you"'
 check "B1 has parked debt but no MR yet: no note, it only shows once there's an MR" '! line B1 | grep -q "parked"'
+# The words come from the router now (#227): every line is as it was when
+# tasks.sh kept its own table of stops (#209), byte for byte.
+check "every line, byte for byte, as /tasks printed it before the router owned the words" '[ "$(cat "$T/out.txt")" = "A1 · requirements · no branch yet · stopped at requirements · waiting on you: approve the requirements and the route
+B1 · build · feature/B1-build · next: implementer
+C1 · ship · feature/C1-ship · stopped at pre-ship · waiting on you: approve the evidence and the MR go-ahead
+E1 · branch-only · branch-only feature/E1 · run ended · waiting on you: finished, ready to clean up: /cleanup E1 (the branch stays)
+F1 · duo · feature/F1-done · MR !31 · run ended · waiting on you: Duo'"'"'s review: /fetch-review F1 once Duo has commented, or /cleanup F1 once the MR is merged; 1 parked debt in tech-debt.md to copy before /cleanup
+mr-9 (review) · spec · review worktree · MR !9 · stopped at spec · waiting on you: the spec: a ClickUp task or the ACs, or approve the MR description" ]'
+check "tasks.sh keeps no table of stop ids or verbs: the router's words, laid out" '! grep -qE "requirements\)|pre-ship\)|fix-limit\)|run\)|stop\)|end\)" scripts/agent/tasks.sh'
 
 # ---------- read-only, local only ----------
 check "no network: no curl or glab call at all" '[ ! -s "$T/net.log" ]'
@@ -110,6 +119,12 @@ check "you stay on the branch you were on" '[ "$(git branch --show-current)" = m
 git switch -q feature/C1-ship; nx C1; nx C1 approve; git switch -q main
 tasks
 check "C1's pre-ship stop approved on its branch: from main, the shipper is next, nothing waits (the evidence approval is read at C1's tip)" 'line C1 | grep -q "next: shipper" && ! line C1 | grep -q "waiting on you"'
+
+# ---------- a stop no approval passes (#227) ----------
+cp .work/B1/plan.md "$T/plan.keep"; sed 's/^- Migration: no$/- Migration: maybe/' "$T/plan.keep" > .work/B1/plan.md
+tasks
+check "B1's plan unreadable: stopped at plan, and a file needs fixing (not 'approve the plan')" 'line B1 | grep -q "stopped at plan · waiting on you: a file needs fixing: say continue to the pipeline agent to see which$"'
+cp "$T/plan.keep" .work/B1/plan.md
 
 # ---------- a task the router can't read ----------
 mv .github/agents/planner.agent.md "$T/planner.keep"
