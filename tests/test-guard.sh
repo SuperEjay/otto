@@ -450,5 +450,15 @@ done
 ed allow editFiles 'docs/pipeline-reviews/notes.md'
 sh allow 'echo x > docs/pipeline-reviews/notes.md'
 
+# ---------- the denial names state.env's writers (#228) ----------
+# The scripts REASON_state says write state.env must be the ones that call
+# task-state.sh's writers. A new writer has to be named there too.
+named="$(grep '^REASON_state=' "$GUARD" | sed 's/ write state\.env.*//; s/.*: //' | grep -oE '[a-z-]+\.sh' | sort -u)"
+calling="$(cd "$ROOT/payload/scripts/agent" && grep -lE '(^|[^a-z_])state_(init|init_review|set_[a-z_]+|clear_[a-z_]+) ' -- *.sh | grep -vx task-state.sh | sort -u)"
+if [ -n "$named" ] && [ "$named" = "$calling" ]; then pass=$((pass + 1)); else
+  fail=$((fail + 1)); echo "FAIL: the guard's state.env writers differ from the scripts that call state_init/state_set_*/state_clear_*:"
+  diff <(echo "$named") <(echo "$calling") | sed 's/^/      /'
+fi
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

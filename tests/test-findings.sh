@@ -108,5 +108,28 @@ sed -i 's/^- \*\*Decision:\*\* .*/- **Decision:** post/' "$T/mr.md"
 finding_set_thread "$T/mr.md" CR-1 d1
 check "MR review template: decided post and posted, it reads back" '[ "$(rec "$T/mr.md" CR-1)" = "CR-1|post||d1||" ]'
 
+# ---------- parked debt: tech-debt.md (#228) ----------
+D="$T/tech-debt.md"
+template "## tech-debt.md template" > "$D"
+check "debt_parked: the template's finding is parked, its heading printed" '[ "$(debt_parked "$D")" = "### CR-5 · major · Maintainability · \`src/billing/totals.ts:80-190\`" ]'
+cat > "$D" <<'EOF'
+# Tech debt parked during T1
+### CR-2 · minor · Naming · `a.ts:1`
+- **What:** w
+- **Status:** parked
+### CR-3 · major · Correctness · `b.ts:2`
+- **What:** w
+- **Status:** pulled in
+### CR-4 · minor · Naming · `c.ts:3`
+- **What:** w
+- **Status:** dropped (not worth it)
+### CR-6 · nit · Style · `d.ts:4`
+- **What:** w
+- **Status:** **Parked**.
+EOF
+check "debt_parked: only the parked ones, in order, however the word is marked up" '[ "$(debt_parked "$D" | cut -d" " -f2 | tr "\n" " ")" = "CR-2 CR-6 " ]'
+check "debt_parked: none parked prints nothing, and succeeds" 'sed -i.bak "s/parked/dropped/; s/Parked/Dropped/" "$D"; out="$(debt_parked "$D")" && [ -z "$out" ]'
+check "debt_parked: no file returns 1" '! debt_parked "$T/none.md" >/dev/null 2>&1'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

@@ -205,9 +205,13 @@ done < <(bash scripts/agent/cleanup-task.sh --finished --list 2>/dev/null)
 if [ "${#finished_tasks[@]}" -gt 0 ]; then
   if has glab && glab auth status >/dev/null 2>&1; then
     for entry in "${finished_tasks[@]}"; do
-      read -r task iid st _ <<<"$entry"   # a 4th field: where ClickUp moves (#207)
+      read -r task iid st note <<<"$entry"
+      # The rest of the line, on a merged delivery task with CLICKUP_DONE_STATUS
+      # set: '(moves to "<status>" on ClickUp)' (#207).
+      clickup=""
+      [[ $note =~ ^\(moves\ to\ \"(.*)\"\ on\ ClickUp\)$ ]] && clickup="; /cleanup also moves its ClickUp task to \"${BASH_REMATCH[1]}\""
       case "$st" in
-        merged|closed) result WARN "$task is finished: MR !$iid is $st. Run /cleanup $task to remove its branch, work folder or review worktree" ;;
+        merged|closed) result WARN "$task is finished: MR !$iid is $st. Run /cleanup $task to remove its branch, work folder or review worktree$clickup" ;;
         opened|locked) ;;
         *) result INFO "can't tell whether MR !$iid ($task) is finished: if it's merged or closed, run /cleanup $task" ;;
       esac

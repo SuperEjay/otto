@@ -155,6 +155,8 @@ check "an open MR's task is fine: no line" '! grep -q "MR !8" "$T/out.txt"'
 check "a task with no MR yet: no line" '! grep -q "T9" "$T/out.txt"'
 mrstate 6 merged; echo 'CLICKUP_DONE_STATUS="done"' >> .agent.env; doc
 check "a merged delivery task with CLICKUP_DONE_STATUS (#207): the same WARN, its state read right" 'line WARN "T6 is finished: MR !6 is merged" && ! grep -q "can.t tell whether MR !6" "$T/out.txt"'
+check "... and it says /cleanup moves its ClickUp task to that status (#228)" 'line WARN "T6 is finished: MR !6 is merged.*/cleanup also moves its ClickUp task to \"done\""'
+check "an MR review's merged WARN says nothing about ClickUp" '! grep "mr-5 is finished" "$T/out.txt" | grep -q ClickUp'
 sed -i '/^CLICKUP_DONE_STATUS="done"$/d' .agent.env
 rm "$FAKE_FORGE/mr-6.json"; doc
 check "an MR glab can't read: INFO, not a guess" 'line INFO "can.t tell whether MR !6 .T6. is finished"'
