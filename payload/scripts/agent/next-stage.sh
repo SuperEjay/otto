@@ -701,8 +701,5 @@ log_run "$VERB" "$WHAT"
 [ -n "$AUTO_PLAN" ] && record_auto_plan "$AUTO_PLAN"
 # The pre-ship stop shows the code (#211): changes.md, from HEAD, written again
 # each time the stop is shown. Not an input or part of the fingerprint.
-if [ "$VERB" = stop ] && [ "$WHAT" = pre-ship ] && ! changes_write "$TASK" "$DIR/changes.md"; then
-  printf '# Changes: %s\norigin/%s (the base branch) can not be read here, so the diff is missing. Run git fetch origin, then scripts/agent/next-stage.sh %s.\n' \
-    "$TASK" "$(review_target "$TASK")" "$TASK" > "$DIR/changes.md"
-fi
+if [ "$VERB" = stop ] && [ "$WHAT" = pre-ship ]; then changes_write "$TASK" "$DIR/changes.md" || true; fi
 echo "$LINE"
