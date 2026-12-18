@@ -1,10 +1,24 @@
 # Changelog
 
-## Unreleased
+## v2.9.0
 
-### Upgrading
+**Start from only the ClickUp id, see the code before it ships, and approve with a reply.** `/start-task` now takes just the task id or its URL: requirements come first and propose the route (a new branch, your branch, your MR, or a branch-only task), which you approve at the requirements stop. The pre-ship stop shows you every commit and diff alongside the evidence and the MR text, and one reply (`approve`, or `approve without AC-2`) approves the evidence and confirms the push. ClickUp gets one plain-language comment with each screenshot linked, and its status moves forward on start, ship and cleanup, never back. `/tasks` lists every task in progress and what it's waiting on you for. Agent commits carry no Co-authored-by trailer, and GitLab replies no `[pipeline]` prefix. Under the hood, the architecture review gave the routes, the stops' wait text, task shapes and the evidence approval one owner each.
 
-Run `install.sh --update` and merge each `<file>.new` it reports: the `requirements`, `pipeline`, `evidence`, `shipper`, `implementer`, `review-responder` and `reviewer` agents, the pipeline instructions and the `/start-task` and `/cleanup` skills changed, and so did `start-task.sh`, `reply-thread.sh`, `post-review-thread.sh`, `leak-lib.sh`, `task-state.sh`, `next-stage.sh` (#209 adds `--peek`), `findings-lib.sh`, `evidence-lib.sh`, `approve-evidence.sh`, `clickup.sh`, `upload-evidence.sh`, `cleanup-task.sh`, `doctor.sh` and the guard (`hooks/pre-tool-guard.sh`). New scripts: `changes-lib.sh`, `add-user-finding.sh`, `commit.sh` and `tasks.sh`, with the new `/tasks` skill. Tasks already started keep their branch and run as before. New, optional `.agent.env` setting: `CLICKUP_DONE_STATUS` (#207). A task waiting at the pre-ship stop shows it once more, and an evidence.md with checkboxes still reads (the ticks mean nothing now). A task waiting there with no `clickup-comment.md` first runs the shipper to write one.
+**Not yet tried for real** (only checked with the tests):
+- A task started from its ClickUp URL with only the id, its route approved at the requirements stop, through the pre-ship reply (`approve` and `approve without …`), the plain ClickUp comment with linked screenshots, and `/cleanup` moving it to done.
+- `CLICKUP_START_STATUS`, `CLICKUP_REVIEW_STATUS` and `CLICKUP_DONE_STATUS` against a real ClickUp list's status order.
+- A `--branch-only` task, and `/tasks` with several tasks in flight.
+- VS Code's Compare with Merge Base path from the pre-ship stop.
+- From v2.8.0 and v2.7.x, still: the leak gate and personal rules on a real task, the base-branch comparison and `waive-failure.sh` on a real project, and test 5b.
+
+### Upgrading to v2.9.0
+
+1. From v2.8.0 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.9.0: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.9.0/install.sh | bash -s -- --update`.
+2. Merge each `<file>.new` it reports: the `requirements`, `pipeline`, `evidence`, `shipper`, `implementer`, `review-responder` and `reviewer` agents, the pipeline instructions and the `/start-task` and `/cleanup` skills changed, and so did `start-task.sh`, `reply-thread.sh`, `post-review-thread.sh`, `leak-lib.sh`, `task-state.sh`, `next-stage.sh`, `findings-lib.sh`, `evidence-lib.sh`, `approve-evidence.sh`, `clickup.sh`, `upload-evidence.sh`, `cleanup-task.sh`, `doctor.sh` and the guard (`hooks/pre-tool-guard.sh`). New scripts: `changes-lib.sh`, `add-user-finding.sh`, `commit.sh`, `route-lib.sh` and `tasks.sh`, with the new `/tasks` skill.
+3. New, optional `.agent.env` settings: `CLICKUP_START_STATUS` (#205) and `CLICKUP_DONE_STATUS` (#207); see `.agent.env.example`. Your existing `.agent.env` isn't touched, and while they're empty the status is left alone. `doctor.sh` names each one that's empty.
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit), fully quit and reopen VS Code.
+
+Tasks already started keep their branch and run as before. A task waiting at the pre-ship stop shows it once more, and an evidence.md with checkboxes still reads (the ticks mean nothing now); one with no `clickup-comment.md` first runs the shipper to write one. `/start-task` now refuses a slug that isn't lowercase letters, digits and `-`, and a `--branch` name with other characters (#226): rename such a branch with `git branch -m`, or adopt it with `--mr <iid>`. `clickup.sh status` no longer takes a status of its own (#225).
 
 ### Changes
 
