@@ -255,7 +255,8 @@ admin policy that blocks MCP servers doesn't affect any of this.
    your `glab` login, that `CLICKUP_API_TOKEN` is exported (and in no file),
    settings `.agent.env` doesn't set, which personal rules master is in use,
    which project standards files the agents read,
-   line endings, the hook guard and your VS Code version, one line each, whether `BASE_BRANCH` is on origin, then
+   line endings, the hook guard, your VS Code version and its
+   `git.addAICoAuthor` setting (see "No Co-authored-by trailers"), one line each, whether `BASE_BRANCH` is on origin, then
    prints origin's default branch and the test tooling for your stack (step
    4), and changes nothing. Fix every FAIL. Run it again
    whenever something acts up, or when a teammate sets up.
@@ -551,6 +552,26 @@ limits remain:
 - **Copilot Free offers only Auto** in Agent Host, so there the run works, but
   not on the pinned models. A `model:` line the plan can't use is ignored
   without any error.
+
+### No Co-authored-by trailers
+
+Otto's commits are yours, so they carry no `Co-authored-by` trailer. VS Code
+(1.117 and later) adds `Co-authored-by: Copilot` to agent commits unless its
+`git.addAICoAuthor` setting is `"off"`. Agents commit only through
+`scripts/agent/commit.sh <id> <message-file> -- <files>` (#210). It stages
+exactly the files given, commits, and if the commit's message has any
+`Co-authored-by:` line (any name, any case), it amends that commit at once
+with the lines taken out, before anything records the commit. If a trailer
+comes back after that, it stops with a message. Commits you make yourself
+never go through it.
+
+To keep the trailer out of every commit, add this to your VS Code **user**
+`settings.json`. `doctor.sh` checks it (on Linux, macOS, and under WSL in your
+Windows profile) and prints this line if it's missing:
+
+```json
+"git.addAICoAuthor": "off"
+```
 
 ### Optional settings (alerts)
 

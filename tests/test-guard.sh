@@ -233,6 +233,8 @@ sh allow 'cat .work/T-1/status.md'
 sh allow 'scripts/agent/next-stage.sh T-1 approve'
 # A code reply at the pre-ship stop, passed to add-user-finding.sh in a quoted heredoc (#211).
 sh allow "$(printf '%s\n' "scripts/agent/add-user-finding.sh T-1 <<'REPLY'" 'Rename total to "grandTotal", keep $amount' 'REPLY')"
+sh allow 'scripts/agent/commit.sh T-1 .work/T-1/commit-msg.txt -- src/a.ts tests/a.test.ts'   # agents commit through it (#210)
+sub_sh allow 'scripts/agent/commit.sh T-1 .work/T-1/commit-msg.txt -- src/a.ts'
 # run.log: next-stage.sh appends a line per decision and approval (ADR 0002).
 ed deny  editFiles '.work/T-1/run.log'
 ed deny  create_file '/home/u/proj/.work/T-1/run.log'

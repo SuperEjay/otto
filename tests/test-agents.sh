@@ -227,6 +227,11 @@ check "reviewer: the checklist reports behaviour that changed without its docs" 
 check "rules: the rules stay short (under 90 lines)" '[ "$(wc -l < "$PI")" -lt 90 ]'
 # No agent tells an agent to put a workflow id or fix(review) in a commit or the MR.
 check "agents: no commit message with AC-n, CR-n or fix(review)" '! grep -nE "(commit|-m ).*(AC-n|CR-n|fix\(review\))|fix\(review\)|cover AC-n" "$A"/*.agent.md'
+# ---------- agents commit only through commit.sh (#210) ----------
+for ag in implementer review-responder; do
+  check "$ag: commits through scripts/agent/commit.sh, never a raw git commit" 'grep -qF "scripts/agent/commit.sh <task-id>" "$A/$ag.agent.md" && ! grep -q "git commit" "$A/$ag.agent.md"'
+done
+check "no agent runs a raw git commit" '! grep -l "git commit" "$A"/*.agent.md'
 check "evidence: uploaded files are named by behaviour, never by AC id" '! grep -nE "AC-[0-9n<][-a-z0-9<>]*\.(png|md)" "$A/evidence.agent.md"'
 check "shipper: the mr.md template has no AC ids or Acceptance criteria heading" '! awk "/^~~~markdown/{on=1;next} /^~~~/{on=0} on" "$A/shipper.agent.md" | grep -qE "AC-|AC,|Acceptance criteria"'
 

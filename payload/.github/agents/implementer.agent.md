@@ -19,7 +19,7 @@ Read the project's standards files that exist: `CODING_STANDARDS.md`, `CONTRIBUT
 2. Work test-first (tdd skill): write a failing test for the slice's behaviour, make it pass, then refactor. One behaviour at a time. Each test gets its data from the slice's `Data:` line (its data source): a factory, a fixture or data the test creates. Never point a test at live content, such as the paths the line says not to read (Tests own their data). If the plan gives no data source, create the data in the test.
 3. Run `scripts/agent/run-checks.sh <task-id> fast` and fix until it passes. Also run `integration` or `e2e` if the slice's test plan names one.
 4. Tick the slice (`- [x]`) in plan.md and add one line underneath: what you actually did, if it differs from the plan.
-5. Commit only this slice's files: `git add <files> && git commit -m "<type>(<scope>): <slice summary> [<task-id>]"`. Do not push.
+5. Commit only this slice's files: write the message `<type>(<scope>): <slice summary> [<task-id>]` to `.work/<task-id>/commit-msg.txt`, then run `scripts/agent/commit.sh <task-id> .work/<task-id>/commit-msg.txt -- <files>`. It stages exactly those files and takes out any `Co-authored-by` trailer. Never commit any other way. Do not push.
 6. Reply in ≤5 lines: slice done, checks passed, anything that deviated from the plan, and which slice is next.
 
 ## Review fixes
@@ -29,7 +29,7 @@ When asked for quick fixes, work through each finding in `.work/<task-id>/code-r
 1. Read the finding and only the code it points to.
 2. Fix it. If the fix changes behaviour, add or adjust a test that would have caught it.
 3. Run `scripts/agent/run-checks.sh <task-id> fast`.
-4. Commit: `fix(<scope>): <what changed> [<task-id>]`, with no finding id in the message. Set the finding's Status to `fixed (<short-sha>)`.
+4. Commit with `scripts/agent/commit.sh <task-id> .work/<task-id>/commit-msg.txt -- <files>`, the message `fix(<scope>): <what changed> [<task-id>]` in that file, with no finding id in it. Set the finding's Status to `fixed (<short-sha>)`.
 
 If a quick fix turns out larger than its estimate, stop and say so. The user can re-route it to re-plan or park it as debt. When all are done, use **All slices done → verify**. Verification and a delta review run again.
 
