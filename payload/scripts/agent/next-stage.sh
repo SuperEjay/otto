@@ -30,7 +30,12 @@
 #                                     (#209, /tasks). A delivery task is judged
 #                                     at its branch's tip (refs/heads/<branch>)
 #                                     rather than HEAD, so it's right for a task
-#                                     you're not on.
+#                                     you're not on. Two more lines follow
+#                                     (#227, for /tasks): "next <phrase>"
+#                                     (next: <agent>, stopped at <stop-id>,
+#                                     route approved, run ended) and
+#                                     "wait [<phrase>]": what's waiting on
+#                                     you, which every stop and end names
 #   next-stage.sh <task-id> approve [--without <ids>]
 #                                     the user explicitly approved the stop last
 #                                     printed: record it, so the run moves on.
@@ -150,6 +155,7 @@ source "$(dirname "$0")/findings-lib.sh"
 source "$(dirname "$0")/duo-round-lib.sh"
 source "$(dirname "$0")/review-lib.sh"
 source "$(dirname "$0")/changes-lib.sh"
+source "$(dirname "$0")/route-lib.sh"
 
 # A plan with more S slices than this stops for the user (ADR 0001).
 MAX_PLAN_SLICES=6
@@ -275,17 +281,21 @@ _checksum() {
 _approved() { [ -n "$2" ] && [ "$(_status_value "Approved $1")" = "$2" ]; }
 
 # ---------- the decision ----------
-# decide sets VERB (run|stop|end), WHAT (agent or stop id), TEXT (prompt or
-# reason), STAGE, and for a stop STOP_FP: the fingerprint an approval is tied to.
-_run()  { VERB=run;  WHAT="$1"; TEXT="AUTO RUN. $2"; }
-_stop() { VERB=stop; WHAT="$1"; STOP_FP="$2"; TEXT="$3"; }
-_end()  { VERB=end;  WHAT=""; TEXT="$1"; }
-_route() { VERB=route; WHAT=""; TEXT="$1"; }
+# decide sets VERB (run|stop|end|route), WHAT (agent or stop id), TEXT (prompt
+# or reason), STAGE, WAIT (what's waiting on you, for --peek and /tasks: #227)
+# and for a stop STOP_FP: the fingerprint an approval is tied to.
+# Every stop and end says what it waits on you for: one missing is a bug here,
+# and the router refuses to go on rather than show a stop /tasks can't name.
+_no_wait() { echo "next-stage.sh: the $1 has no 'waiting on you' text (a bug in next-stage.sh)." >&2; exit 1; }
+_run()  { VERB=run;  WHAT="$1"; TEXT="AUTO RUN. $2"; WAIT=""; }
+_stop() { VERB=stop; WHAT="$1"; STOP_FP="$2"; TEXT="$3"; WAIT="${4:-}"; [ -n "$WAIT" ] || _no_wait "$1 stop"; }
+_end()  { VERB=end;  WHAT=""; TEXT="$1"; WAIT="${2:-}"; [ -n "$WAIT" ] || _no_wait "end"; }
+_route() { VERB=route; WHAT=""; TEXT="$1"; WAIT="/start-task $TASK $1 applies it (or say continue to the pipeline agent)"; }
 # _fix_run <key> <prompt>: back to the implementer for a fix. The key (the
 # commit it fixes) makes a round count once, however often this is asked.
 _fix_run() { FIX_KEY="$1"; _run implementer "$2"; }
 # _unreadable <stop-id> <reason>: a stop no approval can pass; the file needs fixing.
-_unreadable() { VERB=stop; WHAT="$1"; STOP_FP=""; TEXT="$2"; }
+_unreadable() { VERB=stop; WHAT="$1"; STOP_FP=""; TEXT="$2"; WAIT="a file needs fixing: say continue to the pipeline agent to see which"; }
 
 # _plan_flag <name>: yes or no from "- <name>: yes|no" under "## Stop flags".
 _plan_flag() {
@@ -316,7 +326,7 @@ check_plan() {
   if [ "${#reasons[@]}" -gt 0 ]; then
     sfp="$(_checksum @unticked:plan.md requirements.md)"
     if ! _approved plan "$sfp"; then
-      local IFS=,; _stop plan "$sfp" "Review $REL/plan.md: it flags ${reasons[*]}."; return 1
+      local IFS=,; _stop plan "$sfp" "Review $REL/plan.md: it flags ${reasons[*]}." "approve the plan"; return 1
     fi
   else
     AUTO_PLAN="$n"
@@ -326,12 +336,14 @@ check_plan() {
 
 # route_args: the route in requirements.md's "## Route" section, as
 # start-task.sh's arguments after the task id, or empty when it isn't one of
-# the routes (ADR 0010). The orchestrator runs it, so only these shapes pass.
+# the routes (ADR 0010). The orchestrator runs it, so only what route-lib.sh's
+# route_parse accepts passes: the same check start-task.sh makes (#226).
 route_args() {
-  local route slug='^[a-z0-9][a-z0-9-]*$' branch='^--branch [A-Za-z0-9._][A-Za-z0-9._/-]*$' mr='^--mr [0-9]+$'
-  local only='^--branch-only( [A-Za-z0-9._][A-Za-z0-9._/-]*)?$'   # start-task.sh checks the name further
+  local route words
   route="$(_last_value "$DIR/requirements.md" "Route:" Route | tr -s ' \t' '  ' | sed -E 's/^ +| +$//g')"
-  if [[ $route =~ $slug ]] || [[ $route =~ $branch ]] || [[ $route =~ $mr ]] || [[ $route =~ $only ]]; then printf '%s\n' "$route"; fi
+  [ -n "$route" ] || return 0
+  read -r -a words <<< "$route"
+  if route_parse "$TASK" "${words[@]}" > /dev/null 2>&1; then printf '%s\n' "$route"; fi
 }
 
 decide() {
@@ -341,7 +353,8 @@ decide() {
   if state_branch_only "$TASK"; then
     local only_branch; only_branch="$(state_branch "$TASK" 2>/dev/null)"
     STAGE=branch-only
-    _end "Task $TASK is a branch-only task: its branch $only_branch is created and pushed, and the pipeline does nothing more for it. Build on it yourself. To hand it to the pipeline: /start-task $TASK --branch $only_branch. To remove its work folder (the branch stays): /cleanup $TASK."
+    _end "Task $TASK is a branch-only task: its branch $only_branch is created and pushed, and the pipeline does nothing more for it. Build on it yourself. To hand it to the pipeline: /start-task $TASK --branch $only_branch. To remove its work folder (the branch stays): /cleanup $TASK." \
+      "finished, ready to clean up: /cleanup $TASK (the branch stays)"
     return
   fi
   STAGE=requirements
@@ -354,15 +367,18 @@ decide() {
   [ -n "$branchless" ] && route="$(route_args)"
   if [ -n "$branchless" ] && [ -z "$route" ]; then
     APPROVE_BLOCK="$REL/requirements.md has no readable 'Route:' line under '## Route' (<slug>, --branch <branch>, --mr <iid> or --branch-only [name]). Reply with the route you want; the requirements agent writes it."
-    _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here. It proposes no route the pipeline can apply (a 'Route:' line under '## Route'): reply with the one you want."; return
+    _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here. It proposes no route the pipeline can apply (a 'Route:' line under '## Route'): reply with the one you want." \
+      "approve the requirements and the route"; return
   fi
   if ! _approved requirements "$fp"; then
     if [ -n "$branchless" ]; then
       local after=""
       [[ $route == --branch-only* ]] && after=" Approving creates and pushes the branch, and ends the run: you build on it yourself."
-      _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it and its route: /start-task $TASK $route.$after To take another route, reply with it."; return
+      _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it and its route: /start-task $TASK $route.$after To take another route, reply with it." \
+        "approve the requirements and the route"; return
     fi
-    _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it."; return
+    _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here, or approve it." \
+      "approve the requirements, or answer their open questions"; return
   fi
   # No branch yet: nothing past requirements runs until the route is applied.
   if [ -n "$branchless" ]; then STAGE=route; _route "$route"; return; fi
@@ -407,7 +423,8 @@ decide() {
       # Without Playwright, the user can check them in VS Code's browser (#123).
       has_playwright || gap_note="$gap_note Optional: pick the gap-checker agent and say \"Check the gaps for $TASK\"."
     fi
-    _stop pre-ship "$fp" "Before the push: review the code in $REL/changes.md (every commit and each file's diff; or in VS Code: Source Control, Graph, right-click the branch's latest commit, Compare with Merge Base), then $REL/evidence/evidence.md, $REL/mr.md, $REL/clickup-comment.md (the ClickUp comment, in plain words) and $REL/auto-decisions.md.$gap_note Reply approve to approve all the evidence and confirm the push, or approve without AC-2, AC-4 (the ids in evidence.md) to leave those items out of the upload. To change something, reply with it: retake AC-2: <note> for the evidence, or what to change in the code or the MR text."
+    _stop pre-ship "$fp" "Before the push: review the code in $REL/changes.md (every commit and each file's diff; or in VS Code: Source Control, Graph, right-click the branch's latest commit, Compare with Merge Base), then $REL/evidence/evidence.md, $REL/mr.md, $REL/clickup-comment.md (the ClickUp comment, in plain words) and $REL/auto-decisions.md.$gap_note Reply approve to approve all the evidence and confirm the push, or approve without AC-2, AC-4 (the ids in evidence.md) to leave those items out of the upload. To change something, reply with it: retake AC-2: <note> for the evidence, or what to change in the code or the MR text." \
+      "approve the evidence and the MR go-ahead"
     return
   fi
   _run shipper "Ship $TASK. The user confirmed the push at the pre-ship stop."
@@ -432,7 +449,8 @@ decide_review() {
     if _approved spec "$fp"; then
       _run requirements "The user approved the MR description as the spec for $TASK. Write the ACs from it, with Spec source: MR description (weak)."; return
     fi
-    _stop spec "$fp" "No ClickUp task found for !$iid (see $REL/requirements.md). Reply with a ClickUp task id or the acceptance criteria, or approve reviewing against the MR description alone (a weak spec check)."
+    _stop spec "$fp" "No ClickUp task found for !$iid (see $REL/requirements.md). Reply with a ClickUp task id or the acceptance criteria, or approve reviewing against the MR description alone (a weak spec check)." \
+      "the spec: a ClickUp task or the ACs, or approve the MR description"
     return
   fi
 
@@ -450,7 +468,7 @@ decide_review() {
     if ! _approved focus "$fp"; then
       local what="approve to review the $MR_REVIEW_MAX_FILES files with the most churn"
       [ -f "$DIR/focus.md" ] && what="approve to review what $REL/focus.md lists"
-      _stop focus "$fp" "!$iid changes $n files (more than MR_REVIEW_MAX_FILES=$MR_REVIEW_MAX_FILES, not counting lockfiles and generated files). Reply with what to review, or $what."
+      _stop focus "$fp" "!$iid changes $n files (more than MR_REVIEW_MAX_FILES=$MR_REVIEW_MAX_FILES, not counting lockfiles and generated files). Reply with what to review, or $what." "pick the files to review"
       return
     fi
   fi
@@ -485,7 +503,8 @@ decide_review() {
   fp="$(_checksum @nothreads:code-review.md)"
   if ! _approved findings "$fp"; then
     [ "${#pending[@]}" -gt 0 ] && APPROVE_BLOCK="Decide ${pending[*]} first (post, debt or skip); approval can't decide for you."
-    _stop findings "$fp" "Review $REL/code-review.md: mark each finding post, debt (kept in $REL/tech-debt.md) or skip. Approving posts the ones marked post, each with your confirmation."
+    _stop findings "$fp" "Review $REL/code-review.md: mark each finding post, debt (kept in $REL/tech-debt.md) or skip. Approving posts the ones marked post, each with your confirmation." \
+      "post, park or skip each finding"
     return
   fi
 
@@ -497,7 +516,8 @@ decide_review() {
     _run reviewer "Reply on the threads of the findings verified for $TASK: ${unreplied[*]}. Don't resolve them."; return
   fi
   local also=""; [ "$verified" -gt 0 ] && also=", $verified verified since posting"
-  _end "Review of !$iid done at $(_head --short): $posted posted, $debt parked in $REL/tech-debt.md, $skipped skipped$also. Run /review-mr $iid again after the author pushes."
+  _end "Review of !$iid done at $(_head --short): $posted posted, $debt parked in $REL/tech-debt.md, $skipped skipped$also. Run /review-mr $iid again after the author pushes." \
+    "/review-mr $iid again after the author pushes, or /cleanup $TASK once the MR is merged or closed"
 }
 
 # _review_files: the files the MR's review range counts (review-lib.sh), read
@@ -510,7 +530,8 @@ _review_files() { (cd "$HEAD_DIR" && review_files "$TASK"); }
 check_duo() {
   local round triage triage_round replied asks head pushed fp why=""
   round="$(state_review_round "$TASK")"
-  if [ "$round" = 0 ]; then _end "MR open. Run /fetch-review $TASK after Duo has reviewed it."; return; fi
+  if [ "$round" = 0 ]; then _end "MR open. Run /fetch-review $TASK after Duo has reviewed it." \
+    "Duo's review: /fetch-review $TASK once Duo has commented, or /cleanup $TASK once the MR is merged"; return; fi
   if ! triage="$(round_triage "$DIR/review-triage.md" 2>&1)"; then
     _unreadable duo "$REL/$triage. The review-responder must write it from the review-triage.md template in its instructions."; return
   fi
@@ -519,7 +540,8 @@ check_duo() {
     RESET_ROUNDS=1; _run review-responder "Triage $TASK."; return
   fi
   if [ "$replied" = yes ]; then
-    _end "Duo round $round is answered. Run /fetch-review $TASK after the next review."; return
+    _end "Duo round $round is answered. Run /fetch-review $TASK after the next review." \
+      "Duo's review: /fetch-review $TASK once Duo has commented, or /cleanup $TASK once the MR is merged"; return
   fi
 
   check_verified "Re-verify" || return
@@ -531,7 +553,8 @@ check_duo() {
     if ! _approved duo "$fp"; then
       [ "$asks" -gt 0 ] && why=" $asks ASK thread(s) wait for you; they get no reply."
       [ "$pushed" != "$head" ] && why="$why Approving confirms the push of the verified fixes."
-      _stop duo "$fp" "Review $REL/review-triage.md.$why"; return
+      _stop duo "$fp" "Review $REL/review-triage.md.$why" \
+        "the Duo round: the ASK threads, and the go-ahead to push and reply"; return
     fi
   fi
   _run review-responder "Push and reply $TASK."
@@ -599,7 +622,8 @@ check_review() {
     [ "${#pending[@]}" -gt 0 ] && why="$why no clear decision or route: ${pending[*]};" && APPROVE_BLOCK="Decide ${pending[*]} first (fix with a route, debt or skip); approval can't decide for you."
     [ "${#req[@]}" -gt 0 ] && why="$why routed to requirements: ${req[*]};"
     [ "${#replan[@]}" -gt 0 ] && why="$why routed to re-plan: ${replan[*]};"
-    _stop review "$fp" "Review $REL/code-review.md:${why%;}."
+    _stop review "$fp" "Review $REL/code-review.md:${why%;}." \
+      "approve the review findings that go back to the requirements or the plan"
     return 1
   fi
   if [ "${#quick[@]}" -gt 0 ]; then
@@ -617,7 +641,8 @@ apply_fix_round() {
   [ -n "$RESET_ROUNDS" ] && NEW_ROUND=0
   [ "$VERB" = run ] && [ -n "$FIX_KEY" ] && [ "$FIX_KEY" != "$key" ] || return 0
   if [ "$round" -ge "$MAX_AUTO_FIX_ROUNDS" ]; then
-    _stop fix-limit "$FIX_KEY" "$MAX_AUTO_FIX_ROUNDS fix rounds used (MAX_AUTO_FIX_ROUNDS) and the work still needs fixing: $TEXT Approve to allow more rounds, or tell me how to go on."
+    _stop fix-limit "$FIX_KEY" "$MAX_AUTO_FIX_ROUNDS fix rounds used (MAX_AUTO_FIX_ROUNDS) and the work still needs fixing: $TEXT Approve to allow more rounds, or tell me how to go on." \
+      "the fix rounds ran out: approve more, or step in"
     return 0
   fi
   NEW_ROUND=$(( round + 1 )); NEW_KEY="$FIX_KEY"
@@ -637,7 +662,8 @@ check_stall() {
   if _approved stalled "$INPUTS_FP"; then _drop_approval stalled; return 0; fi
   local offer="Approve to run it once more"
   _plan_update_stalled && offer="Approve to keep plan.md as it is for the new requirements"
-  _stop stalled "$INPUTS_FP" "$WHAT ran but changed nothing in $REL or the code. $offer, or tell me how to go on. It would get: $TEXT"
+  _stop stalled "$INPUTS_FP" "$WHAT ran but changed nothing in $REL or the code. $offer, or tell me how to go on. It would get: $TEXT" \
+    "a stage changed nothing: approve a rerun, or say how to go on"
 }
 # _plan_update_stalled: the stalled run is the planner updating plan.md for
 # changed requirements. Approving that stop accepts the plan as it is.
@@ -745,8 +771,18 @@ case "$VERB" in
   end)  LINE="end $TEXT" ;;
   route) LINE="route $TEXT" ;;
 esac
-# --peek (#209): the decision, and nothing written.
-if [ -n "$PEEK" ]; then echo "$STAGE $LINE"; exit 0; fi
+# --peek (#209): the decision, and nothing written. Then (#227) what comes
+# next and what's waiting on you, in /tasks' words.
+if [ -n "$PEEK" ]; then
+  case "$VERB" in
+    run)   next="next: $WHAT" ;;
+    stop)  next="stopped at $WHAT" ;;
+    route) next="route approved" ;;
+    end)   next="run ended" ;;
+  esac
+  printf '%s %s\nnext %s\nwait%s\n' "$STAGE" "$LINE" "$next" "${WAIT:+ $WAIT}"
+  exit 0
+fi
 write_status
 log_run "$VERB" "$WHAT"
 [ -n "$AUTO_PLAN" ] && record_auto_plan "$AUTO_PLAN"

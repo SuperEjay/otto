@@ -166,6 +166,42 @@ check "state_set_clickup_id refuses a newline" '[ $? -eq 1 ] && grep -q "Not wri
 st state_set_clickup_id T9 1
 check "state_set_clickup_id: no task state is an error" '[ $? -eq 1 ] && [ ! -e .work/T9/state.env ]'
 
+# ---------- a task's shape, its optional MR, and which tasks there are (#223) ----------
+# One word, checked in this order: review, branch-only, branchless, branch.
+state TASK=T1 BRANCH=feature/T1-gate
+st state_shape T1;        check "state_shape: a delivery task with its branch is branch" '[ $? -eq 0 ] && out branch && err ""'
+state TASK=T1 BRANCH= REVIEW_ROUND=0
+st state_shape T1;        check "state_shape: no branch yet is branchless (ADR 0010)" '[ $? -eq 0 ] && out branchless'
+state TASK=T1 BRANCH=feat/y BRANCH_ONLY=yes
+st state_shape T1;        check "state_shape: a branch-only task is branch-only (#202)" '[ $? -eq 0 ] && out branch-only'
+state TASK=T1 BRANCH= BRANCH_ONLY=yes
+st state_shape T1;        check "state_shape: branch-only wins over branchless" 'out branch-only'
+state TASK=T1 KIND=MR_REVIEW MR_IID=7 BRANCH= BRANCH_ONLY=yes
+st state_shape T1;        check "state_shape: an MR review is review, whatever else the file says" 'out review'
+state TASK=T1 MR_IID=7
+st state_shape T1;        check "state_shape: no BRANCH line (damaged) reads as branch, so state_branch reports it" 'out branch'
+st state_shape T9
+check "state_shape: no task state is an error" '[ $? -eq 1 ] && out "" && err "No .work/T9/state.env. Run scripts/agent/start-task.sh first."'
+
+state TASK=T1 BRANCH=b MR_IID=7
+st state_mr_iid_if_any T1; check "state_mr_iid_if_any: reads MR_IID" '[ $? -eq 0 ] && out 7 && err ""'
+state TASK=T1 BRANCH=b
+st state_mr_iid_if_any T1; check "state_mr_iid_if_any: no MR yet prints nothing, status 0" '[ $? -eq 0 ] && out "" && err ""'
+st state_mr_iid_if_any T9
+check "state_mr_iid_if_any: no task state is an error" '[ $? -eq 1 ] && out "" && err "No .work/T9/state.env. Run scripts/agent/start-task.sh first."'
+
+git init -q -b main "$T/list"
+( cd "$T/list"; mkdir -p scripts; cp -r "$ROOT/payload/scripts/agent" scripts/
+  bash -c 'source scripts/agent/config.sh; state_tasks' > "$T/out.txt" 2> "$T/err.txt" )
+check "state_tasks: no work folder prints nothing" '[ $? -eq 0 ] && out "" && err ""'
+( cd "$T/list"; mkdir -p .work/b2 .work/a1 .work/mr-3 .work/notes; touch .work/b2/state.env .work/a1/state.env .work/mr-3/state.env
+  bash -c 'source scripts/agent/config.sh; state_tasks' > "$T/out.txt" 2> "$T/err.txt" )
+check "state_tasks: each task with a state.env, by id; a folder without one is skipped" '[ $? -eq 0 ] && out "$(printf "a1\nb2\nmr-3")"'
+
+# Callers ask the public readers: _state_optional stays inside task-state.sh.
+grep -ln '_state_optional' scripts/agent/*.sh | grep -v '/task-state.sh$' > "$T/out.txt"
+check "no script outside task-state.sh calls _state_optional" 'out ""'
+
 # ---------- load_state and set_state are gone (ADR 0002) ----------
 # A script you changed (which --update keeps) that still calls them must stop
 # at the call with a message saying what to use, never run on with empty

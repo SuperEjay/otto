@@ -303,7 +303,12 @@ $S/review-signals.sh T1 --mark-reviewed > "$T/out.txt" 2>&1
 check "review-signals --mark-reviewed records HEAD" '[ $? -eq 0 ] && grep -qx "REVIEWED_SHA=$(git rev-parse HEAD)" $W/state.env'
 
 # ---------- task state is data, never run ----------
+# start-task.sh refuses such a slug now (#226), but an MR's source branch comes
+# from the forge unchecked, so the scripts must still treat it as data.
 $S/start-task.sh T2 'x$(touch${IFS}pwned)' > "$T/out.txt" 2>&1
+check "start-task.sh refuses a slug with \$(...), making no task" '[ $? -ne 0 ] && [ ! -e pwned ] && [ ! -d .work/T2 ]'
+b='feature/T2-x$(touch${IFS}pwned)'; git switch -q -c "$b" origin/main
+$S/start-task.sh T2 > /dev/null 2>&1; bash -c 'source scripts/agent/config.sh; state_set_branch T2 "$1"' _ "$b"
 $S/push-branch.sh T2 > "$T/out.txt" 2>&1
 check "a branch name with \$(...) isn't run by the scripts" '[ ! -e pwned ] && grep -q "No verified commit for T2" "$T/out.txt"'
 $S/fetch-duo-review.sh T2 > "$T/out.txt" 2>&1
@@ -332,7 +337,8 @@ git reset -q --hard "$before"
 printf 'const base = "http://localhost:3000"\n' > c.txt; git add c.txt; git commit -qm "feat: base url"; $S/run-checks.sh T1 all > /dev/null 2>&1
 $S/push-branch.sh T1 > "$T/out.txt" 2>&1
 check "AC-3: localhost: in code passes the push gate" '[ $? -eq 0 ] && pushed "$(git rev-parse HEAD)"'
-$S/start-task.sh T3 AC-4-total > /dev/null 2>&1; $S/run-checks.sh T3 all > /dev/null 2>&1
+# A slug is lowercase (#226), so the workflow word comes in an adopted branch name.
+git branch -q feature/T3-AC-4-total origin/main; $S/start-task.sh T3 --branch feature/T3-AC-4-total > /dev/null 2>&1; $S/run-checks.sh T3 all > /dev/null 2>&1
 $S/push-branch.sh T3 > "$T/out.txt" 2>&1
 check "AC-2: a workflow word in the branch name: refused" '[ $? -ne 0 ] && grep -q "branch name  \\\\bAC-\[0-9\]  feature/T3-AC-4-total" "$T/out.txt" && ! git ls-remote --exit-code origin feature/T3-AC-4-total > /dev/null'
 git switch -q feature/T1-gate
