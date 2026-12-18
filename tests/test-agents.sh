@@ -87,6 +87,7 @@ check "review-responder: ASK threads are left for the duo stop" 'auto review-res
 check "review-responder: triage returns even with no FIX items" 'auto review-responder "even with no FIX items"'
 check "review-responder: push and reply needs no further go-ahead" 'auto review-responder "\"Push and reply <task-id>\"" && auto review-responder "no further go-ahead"'
 check "review-responder: a suggestion block goes through apply-suggestion.sh, never GitLab's button" 'section review-responder "Triage and fix (\"Triage <task-id>\")" | grep -q "apply-suggestion.sh <task-id> <thread-id>" && section review-responder "Triage and fix (\"Triage <task-id>\")" | grep -q "Never use GitLab.s \*\*Apply suggestion\*\*"'
+check "review-responder and reviewer: no [pipeline] prefix on replies (#206)" '! grep -q "\[pipeline" "$A/review-responder.agent.md" "$A/reviewer.agent.md"'
 check "review-responder: a verbatim suggestion gets its own reply" 'grep -q "Applied the suggestion in <short-sha>." "$A/review-responder.agent.md"'
 check "review-responder: an open ASK thread keeps ASK without reading its code again (#98)" 'grep -q "Still waiting on you (round <n>)." "$A/review-responder.agent.md" && grep -q "Nothing new since round <n>" "$A/review-responder.agent.md"'
 check "planner: an adopted branch ticks what its commits cover (ADR 0004)" 'section planner "Adopted branch" | grep -q "adopted-commits.md" && section planner "Adopted branch" | grep -q "Tick .- \[x\]."'

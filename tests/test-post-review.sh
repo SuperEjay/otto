@@ -54,7 +54,7 @@ body() { jq -r "$2" "$STUB/thread-$1.json"; }
 # ---------- an added line: a diff thread on it ----------
 post 7 CR-1
 check "CR-1 is posted" '[ $rc -eq 0 ] && [ -f "$STUB/thread-1.json" ] && grep -q "Posted CR-1" "$T/out.txt"'
-check "it starts with the pipeline review header" '[ "$(body 1 ".body" | head -n1)" = "**[pipeline review] CR-1 · major · Correctness**" ]'
+check "it starts with the severity and category, no CR id or pipeline marker (#206)" '[ "$(body 1 ".body" | head -n1)" = "**major · Correctness**" ] && ! body 1 .body | grep -q "CR-" && ! body 1 .body | grep -q "pipeline"'
 check "the body has the finding, not its decision" 'body 1 .body | grep -q "problem 1" && body 1 .body | grep -q "do it right" && ! body 1 .body | grep -q "Decision"'
 check "an added line: anchored with new_line only, at the MR's diff refs" '[ "$(body 1 "[.position.position_type, .position.new_path, .position.new_line, .position.old_line, .position.base_sha, .position.head_sha] | map(tostring) | join(\" \")")" = "text src/a.ts 3 null $BASE $HEAD" ]'
 check "the thread id goes into code-review.md under CR-1" 'awk "/^### CR-1 /{on=1;next} /^### /{on=0} on" $R/code-review.md | grep -qx -- "- \*\*Thread:\*\* disc1"'
@@ -107,9 +107,9 @@ $S/reply-thread.sh mr-7 disc1 "$T/reply.md" --resolve > "$T/out.txt" 2>&1; rc=$?
 check "reply-thread.sh --resolve in an MR review: refused, nothing sent" '[ $rc -eq 1 ] && grep -q "never resolves a thread" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'
 $S/reply-thread.sh mr-7 disc1 "$T/reply.md" > "$T/out.txt" 2>&1; rc=$?
 check "reply-thread.sh in an MR review replies on the thread, and doesn't resolve it" '[ $rc -eq 0 ] && grep -q "Replied to disc1" "$T/out.txt" && [ "$(cat "$STUB/writes.log")" = "reply !7 disc1" ]'
-check "reply-thread.sh tags every reply as the pipeline one (#98)" '[ "$(cat "$STUB/reply-1.txt")" = "**[pipeline]** Verified in the new commits." ]'
+check "reply-thread.sh posts the message exactly as written, no prefix (#206)" '[ "$(cat "$STUB/reply-1.txt")" = "Verified in the new commits." ]'
 
-# ---------- the leak gate (#174): what an agent wrote is scanned, Otto's own prefixes aren't ----------
+# ---------- the leak gate (#174): what an agent wrote is scanned ----------
 : > "$STUB/writes.log"
 { finding 11 post 'src/a.ts:3' | sed 's/problem 11/problem 11, seen on localhost:3000/'
   finding 12 post 'src/a.ts:3' | sed 's/do it right/do it right, as CR-1 says/'
@@ -118,7 +118,7 @@ post 7 CR-11
 check "AC-3: localhost: in a review thread is refused, nothing sent" '[ $rc -eq 1 ] && grep -q "^Not posting" "$T/out.txt" && grep -qF "localhost:" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'
 post 7 CR-12
 check "a workflow word in a finding's text is refused, nothing sent" '[ $rc -eq 1 ] && grep -qF "\bCR-[0-9]" "$T/out.txt" && grep -qF "as CR-1 says" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'
-check "Otto's own [pipeline review] CR-n header isn't scanned (CR-1 above was posted)" '[ "$(body 1 ".body" | head -n1)" = "**[pipeline review] CR-1 · major · Correctness**" ]'
+check "the finding's CR id stays local: still under its heading, with its Thread line, in code-review.md" 'grep -q "^### CR-1 · major · Correctness" $R/code-review.md && awk "/^### CR-1 /{on=1;next} /^### /{on=0} on" $R/code-review.md | grep -qx -- "- \*\*Thread:\*\* disc1"'
 echo "Fixed, as AC-1 asks." > "$T/reply.md"
 $S/reply-thread.sh mr-7 disc1 "$T/reply.md" > "$T/out.txt" 2>&1; rc=$?
 check "a workflow word in a reply is refused, nothing sent" '[ $rc -eq 1 ] && grep -q "^Not posting" "$T/out.txt" && [ ! -s "$STUB/writes.log" ]'

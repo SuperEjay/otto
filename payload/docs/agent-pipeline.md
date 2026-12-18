@@ -591,10 +591,9 @@ They share nothing but the repository.
 6. **Post** (reviewer): each finding marked post becomes its own thread on the
    MR, through `scripts/agent/post-review-thread.sh`, and **you confirm every
    post**. A thread sits on the diff line when the finding's line is in the
-   diff, and is general otherwise. It starts with
-   `**[pipeline review] CR-n · <severity> · <category>**`, so the author can
-   tell it's AI-assisted, and it's posted under your GitLab account. There's no
-   summary comment.
+   diff, and is general otherwise. It starts with `**<severity> · <category>**`
+   and is posted under your GitLab account. The finding's CR-n id stays in
+   `code-review.md`, with the thread's id. There's no summary comment.
 
 The run then ends with the counts: posted, parked as debt, skipped.
 
@@ -742,9 +741,9 @@ details out: it refuses to push or post them (`scripts/agent/leak-lib.sh`).
   ClickUp comments (`clickup.sh comment`) and every attached text file
   (`clickup.sh attach`, which `upload-evidence.sh` uses) are checked for workflow words and **environment
   details**: `localhost:`, `127.0.0.1`, `/home/`, `/Users/`, `/tmp/` and
-  `pk_` tokens. Only what the agent wrote is checked: Otto's own
-  `**[pipeline]**` and `**[pipeline review] CR-n …**` prefixes are added after
-  the check, so they never trip it. The evidence comment lists each item's
+  `pk_` tokens. Replies are posted exactly as checked, with no prefix; a
+  review thread gets only its `**<severity> · <category>**` header after the
+  check. The evidence comment lists each item's
   caption, without its AC id.
 
 A refusal lists each hit as `<where>  <pattern>  <line>` (a file and line, a
