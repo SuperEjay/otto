@@ -23,8 +23,10 @@ stopping only where a decision is yours:
    tech debt (kept on your machine) or skip it.
 5. **Capture evidence:** a screenshot (with Playwright) or a short note for
    each acceptance criterion, which you check and approve.
-6. **Ship:** push the verified commit, open the MR, and attach the approved
-   evidence to the ClickUp task.
+6. **Ship:** push the verified commit, open the MR, and post one
+   plain-language comment on the ClickUp task (what changed, the scenarios
+   tested, each with a link to its screenshot, and the MR link), which you
+   review before the push.
 7. **Answer GitLab Duo's review:** triage its comments, fix (a Duo
    `suggestion` block is applied exactly as written), re-verify, push and reply.
 

@@ -58,7 +58,7 @@ Rules: name files by behaviour, `<behaviour-slug>.png`, never with an AC id: the
 Commit: <the HEAD the evidence shows: full `git rev-parse HEAD`>
 Branch `<branch>` · <base URL> · <date>
 
-Only the items you approve get uploaded to ClickUp. Leave any out by id.
+Only the screenshots you approve get uploaded to ClickUp. Leave any item out by id.
 
 - AC-1 · `export-button-on-invoice-list.png` · Export button shows on the invoice list
   ![AC-1](export-button-on-invoice-list.png)

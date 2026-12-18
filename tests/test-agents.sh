@@ -162,6 +162,14 @@ check "pipeline: an approval can name evidence to leave out: approve --without" 
 check "pipeline instructions: no evidence checkboxes, approval only on the user's reply" '! grep -qi "checkbox" "$ROOT/payload/pipeline-instructions.md" && grep -q "pre-ship" "$ROOT/payload/pipeline-instructions.md"'
 check "shipper: no checkbox wording" '! grep -qi "checkbox" "$A/shipper.agent.md"'
 
+# ---------- one plain-language ClickUp comment, screenshots linked (#213) ----------
+SH="$A/shipper.agent.md"
+check "shipper: the ClickUp comment template, as in the issue" 'grep -qx "\*\*Action Taken\*\*" "$SH" && grep -qx "\*\*Tested Scenarios\*\*" "$SH" && grep -qF -- "- ✅ <scenario in plain words> ([screenshot](evidence/<file>))" "$SH" && grep -qx "Merge request: <mr-link>" "$SH"'
+check "shipper: no AC ids, file paths, code names or commands in the comment" 'grep -qi "no AC ids, file paths, code names or commands" "$SH"'
+check "shipper: writes clickup-comment.md with mr.md, in the write run" 'grep -q "clickup-comment.md" "$SH" && auto shipper "clickup-comment.md"'
+check "shipper: no separate MR-link comment; upload-evidence.sh posts the one comment" '! grep -q "clickup.sh comment" "$SH" && grep -q "upload-evidence.sh <task-id>\`" "$SH"'
+check "pipeline: a reply about clickup-comment.md at pre-ship goes to the shipper" '[[ "$PRE" == *"clickup-comment.md"*"shipper"* ]]'
+
 # ---------- gap-checker: the user picks it at the pre-ship stop (#123) ----------
 G="$A/gap-checker.agent.md"
 check "gap-checker: exists, pinned to Claude Sonnet 5.5" '[ -f "$G" ] && frontmatter gap-checker | grep -qx "model: '"'"'Claude Sonnet 5.5'"'"'"'

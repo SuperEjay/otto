@@ -67,7 +67,8 @@
 #                     run requirements (or planner). Open quick fixes: run
 #                     implementer (a fix round). Otherwise settled.
 #   evidence          evidence/evidence.md "Commit:" = HEAD, or run evidence.
-#   pre-ship          mr.md missing: run shipper (write it, don't push). Then the
+#   pre-ship          mr.md or clickup-comment.md missing: run shipper (write
+#                     them, don't push). Then the
 #                     pre-ship stop; approving it records the evidence approval
 #                     too (ADR 0011). Approved, but the evidence approval no
 #                     longer holds (a file changed): the stop again.
@@ -120,8 +121,8 @@
 #                          on a re-review
 #
 # Approvals are tied to a checksum of what the stop is about (requirements.md;
-# plan.md and requirements.md; code-review.md; HEAD, mr.md, the evidence and
-# auto-decisions.md; HEAD and review-triage.md), so a change after approval
+# plan.md and requirements.md; code-review.md; HEAD, mr.md, clickup-comment.md,
+# the evidence and auto-decisions.md; HEAD and review-triage.md), so a change after approval
 # brings the stop back. fix-limit is tied to the fix it's about (verify or
 # review, and the commit), and stalled to a checksum of the run's inputs.
 # Ticks in plan.md don't count as a change: building a slice ticks it.
@@ -376,8 +377,9 @@ decide() {
   if [ "${ec:-}" != "$(git rev-parse HEAD)" ]; then _run evidence "Capture evidence for $TASK."; return; fi
 
   STAGE=ship
-  if [ ! -f "$DIR/mr.md" ]; then _run shipper "Write mr.md for $TASK. Don't push or create the MR."; return; fi
-  fp="$(_checksum @HEAD mr.md evidence/evidence.md auto-decisions.md)"
+  # The shipper writes mr.md and clickup-comment.md (#213) in that one run.
+  if [ ! -f "$DIR/mr.md" ] || [ ! -f "$DIR/clickup-comment.md" ]; then _run shipper "Write mr.md for $TASK. Don't push or create the MR."; return; fi
+  fp="$(_checksum @HEAD mr.md clickup-comment.md evidence/evidence.md auto-decisions.md)"
   # Approving records the evidence approval (ADR 0011); an evidence file
   # changed since voids it, and the stop comes back.
   if ! _approved pre-ship "$fp" || ! approval_verify "$TASK" > /dev/null 2>&1; then
@@ -388,7 +390,7 @@ decide() {
       # Without Playwright, the user can check them in VS Code's browser (#123).
       has_playwright || gap_note="$gap_note Optional: pick the gap-checker agent and say \"Check the gaps for $TASK\"."
     fi
-    _stop pre-ship "$fp" "Before the push: review the code in $REL/changes.md (every commit and each file's diff; or in VS Code: Source Control, Graph, right-click the branch's latest commit, Compare with Merge Base), then $REL/evidence/evidence.md, $REL/mr.md and $REL/auto-decisions.md.$gap_note Reply approve to approve all the evidence and confirm the push, or approve without AC-2, AC-4 (the ids in evidence.md) to leave those items out of the upload. To change something, reply with it: retake AC-2: <note> for the evidence, or what to change in the code or the MR text."
+    _stop pre-ship "$fp" "Before the push: review the code in $REL/changes.md (every commit and each file's diff; or in VS Code: Source Control, Graph, right-click the branch's latest commit, Compare with Merge Base), then $REL/evidence/evidence.md, $REL/mr.md, $REL/clickup-comment.md (the ClickUp comment, in plain words) and $REL/auto-decisions.md.$gap_note Reply approve to approve all the evidence and confirm the push, or approve without AC-2, AC-4 (the ids in evidence.md) to leave those items out of the upload. To change something, reply with it: retake AC-2: <note> for the evidence, or what to change in the code or the MR text."
     return
   fi
   _run shipper "Ship $TASK. The user confirmed the push at the pre-ship stop."
@@ -608,7 +610,7 @@ apply_fix_round() {
 # means the stage ran and changed nothing: stop instead of looping. Approving
 # that stop lets the stage run once more.
 INPUTS=(@HEAD requirements.md plan.md verification.md code-review.md evidence/evidence.md
-        evidence/APPROVED mr.md auto-decisions.md review-triage.md state.env @verified)
+        evidence/APPROVED mr.md clickup-comment.md auto-decisions.md review-triage.md state.env @verified)
 [ "$KIND" = MR_REVIEW ] && INPUTS=(@HEAD requirements.md focus.md verification.md code-review.md tech-debt.md state.env)
 check_stall() {
   [ "$VERB" = run ] || return 0

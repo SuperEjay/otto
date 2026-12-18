@@ -371,7 +371,11 @@ check "evidence at HEAD: past the evidence agent" '[ "$out" != "$EVIDENCE" ] && 
 check "evidence at HEAD, no mr.md: the shipper writes it without pushing" '[ "$out" = "run shipper AUTO RUN. Write mr.md for T1. Don'"'"'t push or create the MR." ]'
 printf 'Export invoices\n## What & why\nx\n' > $W/mr.md
 next T1
+check "mr.md but no clickup-comment.md: the shipper writes it, still without pushing (#213)" '[ "$out" = "run shipper AUTO RUN. Write mr.md for T1. Don'"'"'t push or create the MR." ]'
+printf '**Action Taken**\n- Invoices export as CSV.\n\nMerge request: <mr-link>\n' > $W/clickup-comment.md
+next T1
 check "mr.md written: the one pre-ship stop" '[[ "$out" == "stop pre-ship "*"evidence.md"*"mr.md"*"auto-decisions.md"* ]]'
+check "the pre-ship stop names clickup-comment.md for review (#213)" '[[ "$out" == *"clickup-comment.md"* ]]'
 check "the pre-ship stop: approve in chat, approve without, retake; no ticks, no terminal script (#212)" '[[ "$out" == *"approve without AC-2"*"retake AC-2"* ]] && [[ "$out" != *"approve-evidence.sh"* ]] && [[ "$out" != *"Tick"* ]]'
 check "no gaps in verification.md: the stop doesn't mention gaps (#114)" '[[ "$out" != *"gap"* ]]'
 cp $W/verification.md "$T/verification.keep"
@@ -426,6 +430,10 @@ git commit -q --allow-empty -m "after the chat approval"; next T1
 check "a new commit after the chat approval voids it: no ship, upload-evidence.sh --check refuses" '[ "$out" != "$SHIP" ] && ! $S/upload-evidence.sh T1 --check > /dev/null 2>&1'
 git reset -q --hard HEAD~1; next T1
 check "back at the approved commit: the shipper ships" '[ "$out" = "$SHIP" ]'
+echo "- Also exports an empty list." >> $W/clickup-comment.md; next T1
+check "clickup-comment.md changed after approval: the pre-ship stop again (#213)" '[[ "$out" == "stop pre-ship "* ]]'
+next T1 approve; next T1
+check "approved with the new comment: the shipper ships" '[ "$out" = "$SHIP" ]'
 echo "- CR-9: decided after the stop" >> $W/auto-decisions.md; next T1
 check "auto-decisions.md changed after approval: the pre-ship stop again" '[[ "$out" == "stop pre-ship "* ]]'
 next T1 approve; next T1

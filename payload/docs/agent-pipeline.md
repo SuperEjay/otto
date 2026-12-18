@@ -423,6 +423,8 @@ the evidence and the MR text: no extra stop, and none per slice.
   evidence run again (HEAD moved), and the stop comes back with a fresh
   changes.md. It counts as a fix round.
 - **To change the MR text**, reply about mr.md: the shipper rewrites it.
+- **To change the ClickUp comment**, reply about clickup-comment.md: the
+  shipper rewrites it too (see "The ClickUp comment").
 - **To change the evidence**, reply about it ("retake AC-2: show the empty
   state"): the evidence agent does it, and the stop comes back.
 
@@ -434,8 +436,8 @@ items left out aren't uploaded. The orchestrator runs `next-stage.sh <id>
 approve [--without AC-2,AC-4]`, which records the evidence approval
 (`evidence/APPROVED`) at HEAD and then the stop's approval. An id that isn't in
 evidence.md is refused, and nothing is recorded. Anything that changes
-afterwards (a commit, mr.md, evidence.md, or an evidence file) brings the stop
-back. VS Code still asks you to confirm the push itself.
+afterwards (a commit, mr.md, clickup-comment.md, evidence.md, or an evidence
+file) brings the stop back. VS Code still asks you to confirm the push itself.
 
 The run ends when the MR is open, and again each time a Duo round is answered: run `/fetch-review <id>` after Duo's next review. An MR review ends once its findings are posted.
 
@@ -778,8 +780,9 @@ details out: it refuses to push or post them (`scripts/agent/leak-lib.sh`).
   code: config defaults and tests need them.
 - **Before a post**: the MR title and description (`create-mr.sh`), thread
   replies (`reply-thread.sh`), review threads (`post-review-thread.sh`),
-  ClickUp comments (`clickup.sh comment`) and every attached text file
-  (`clickup.sh attach`, which `upload-evidence.sh` uses) are checked for workflow words and **environment
+  ClickUp comments (`clickup.sh comment`, and the task's one comment, which
+  `upload-evidence.sh` checks before it uploads anything) and every attached
+  text file (`clickup.sh attach`) are checked for workflow words and **environment
   details**: `localhost:`, `127.0.0.1`, `/home/`, `/Users/`, `/tmp/` and
   `pk_` tokens. Only what the agent wrote is checked: Otto's own
   `**[pipeline]**` and `**[pipeline review] CR-n …**` prefixes are added after
@@ -944,6 +947,45 @@ which commands you approve in the chat.
 
 Screenshots go to your ClickUp task, so the agent masks personal data and uses
 test accounts. Still check each one for customer data before you approve it.
+
+## The ClickUp comment (you, at the pre-ship stop)
+
+The people who read the ClickUp task often aren't technical, so each task gets
+one comment in plain words (#213). With mr.md, the shipper writes
+`.work/<id>/clickup-comment.md` from a fixed template:
+
+```markdown
+**Action Taken**
+- <what changed, in words a product owner understands>
+
+**Tested Scenarios**
+- ✅ <scenario in plain words> ([screenshot](evidence/<file>))
+
+Merge request: <mr-link>
+```
+
+It has no AC ids, file paths, code names or commands, and the leak gate checks
+it. You review it at the `pre-ship` stop: it's part of what that approval is
+tied to, so a change to it brings the stop back. The `evidence/<file>` links
+open the screenshots in the Markdown preview.
+
+When the shipper ships, `upload-evidence.sh`:
+1. uploads the approved screenshots (png, jpg, jpeg, gif, webp) to the task.
+   Text evidence isn't uploaded: it's in the MR's Evidence section, and in
+   plain words under Tested Scenarios.
+2. records each upload's URL in `evidence/UPLOADED`.
+3. swaps each `evidence/<file>` link for its ClickUp URL. A screenshot you
+   left out loses its link, but its scenario stays. `<mr-link>` becomes the MR's
+   link.
+4. posts the comment, once.
+
+If an upload fails, or ClickUp returns no URL for a screenshot, no comment is
+posted. Run it again: it reuses the URLs it saved, and uploads nothing twice.
+Once the comment is posted, a re-run does nothing. The links aren't inline
+images: ClickUp attaches files to the task, and its attachment URLs are private,
+so an embedded image would show as broken. For a different tone or language,
+put the instruction in your personal rules master (ADR 0009). There's no format
+setting.
 
 ## What `clickup.sh fetch` pulls
 
