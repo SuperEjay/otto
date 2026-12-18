@@ -150,6 +150,7 @@ source "$(dirname "$0")/findings-lib.sh"
 source "$(dirname "$0")/duo-round-lib.sh"
 source "$(dirname "$0")/review-lib.sh"
 source "$(dirname "$0")/changes-lib.sh"
+source "$(dirname "$0")/route-lib.sh"
 
 # A plan with more S slices than this stops for the user (ADR 0001).
 MAX_PLAN_SLICES=6
@@ -325,12 +326,14 @@ check_plan() {
 
 # route_args: the route in requirements.md's "## Route" section, as
 # start-task.sh's arguments after the task id, or empty when it isn't one of
-# the routes (ADR 0010). The orchestrator runs it, so only these shapes pass.
+# the routes (ADR 0010). The orchestrator runs it, so only what route-lib.sh's
+# route_parse accepts passes: the same check start-task.sh makes (#226).
 route_args() {
-  local route slug='^[a-z0-9][a-z0-9-]*$' branch='^--branch [A-Za-z0-9._][A-Za-z0-9._/-]*$' mr='^--mr [0-9]+$'
-  local only='^--branch-only( [A-Za-z0-9._][A-Za-z0-9._/-]*)?$'   # start-task.sh checks the name further
+  local route words
   route="$(_last_value "$DIR/requirements.md" "Route:" Route | tr -s ' \t' '  ' | sed -E 's/^ +| +$//g')"
-  if [[ $route =~ $slug ]] || [[ $route =~ $branch ]] || [[ $route =~ $mr ]] || [[ $route =~ $only ]]; then printf '%s\n' "$route"; fi
+  [ -n "$route" ] || return 0
+  read -r -a words <<< "$route"
+  if route_parse "$TASK" "${words[@]}" > /dev/null 2>&1; then printf '%s\n' "$route"; fi
 }
 
 decide() {
