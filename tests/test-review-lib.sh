@@ -81,5 +81,23 @@ git branch -q origin/no-such-branch "$FORK"
 lib 'review_base mr-7'
 check "a local branch called origin/<target> doesn't count as the target" '[ $rc -eq 1 ]'
 
+# ---------- changes.md (changes-lib.sh, #211): uses the full range ----------
+git checkout -q feature/T1
+reviewed "$(git rev-parse HEAD)"   # a reviewed head doesn't shrink changes.md to a delta
+mkdir -p "docs/a b"; echo doc > "docs/a b/c.md"; echo hi > "src/café.ts"; git mv src/a.ts src/renamed.ts
+git add -A; git commit -qm "more work"
+CH=.work/T1/changes.md
+chg() { bash -c "source $S/config.sh; source $S/review-lib.sh; source $S/changes-lib.sh; changes_write T1 $CH" > "$T/out.txt" 2>&1; rc=$?; }
+chg
+check "changes.md: both commits, though HEAD was reviewed" '[ $rc -eq 0 ] && grep -q "the work" $CH && grep -q "more work" $CH'
+check "changes.md: a path with \" b/\" in it keeps its whole name" 'grep -qx "## docs/a b/c.md" $CH'
+check "changes.md: a renamed file is headed by its new path" 'grep -qx "## src/renamed.ts" $CH'
+check "changes.md: a non-ASCII path reads as typed, not quoted" 'grep -qx "## src/café.ts" $CH'
+check "changes.md: one diff block per file" '[ "$(grep -c "^## " $CH)" -eq $(( 2 + $(git diff --name-only -M origin/main...HEAD | wc -l) )) ] && [ "$(grep -c "^\`\`\`*diff$" $CH)" -eq $(( $(grep -c "^## " $CH) - 2 )) ]'
+git update-ref -d refs/remotes/origin/main
+chg
+check "changes.md: the target can't be read: it says so, and returns 1" '[ $rc -eq 1 ] && grep -q "git fetch origin" $CH && ! grep -q "^## Commits" $CH'
+check "... and leaves no temp file" '[ ! -f $CH.tmp ]'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

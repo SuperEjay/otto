@@ -30,8 +30,8 @@ from its "Next:" line.
               evidence
                     │
                     ▼
-              shipper: writes mr.md ············· ⏸ pre-ship: YOU tick evidence.md and run
-                    │                               approve-evidence.sh
+              shipper: writes mr.md ············· ⏸ pre-ship: YOU review changes.md and
+                    │                               evidence.md, reply approve
                     ▼
               shipper: ship gate, push, MR, approved evidence to ClickUp
                     │
@@ -248,7 +248,8 @@ admin policy that blocks MCP servers doesn't affect any of this.
      then open `.work/<task-id>/clickup/task.md`.
    - **Statuses:** `/start-task` moves the task to `CLICKUP_START_STATUS`
      (default `"in progress"`) and assigns it to you; the shipper moves it to
-     `CLICKUP_REVIEW_STATUS` once the MR is open. Use each status's exact name
+     `CLICKUP_REVIEW_STATUS` once the MR is open; `/cleanup` moves it to
+     `CLICKUP_DONE_STATUS` (empty by default) once the MR is merged. Use each status's exact name
      in your ClickUp space. Empty leaves that step alone. The start is forward
      only: it reads the list's status order, and a task already at or past the
      start status, or done or closed, is left alone. It only ever adds you as an
@@ -266,7 +267,8 @@ admin policy that blocks MCP servers doesn't affect any of this.
    your `glab` login, that `CLICKUP_API_TOKEN` is exported (and in no file),
    settings `.agent.env` doesn't set, which personal rules master is in use,
    which project standards files the agents read,
-   line endings, the hook guard and your VS Code version, one line each, whether `BASE_BRANCH` is on origin, then
+   line endings, the hook guard, your VS Code version and its
+   `git.addAICoAuthor` setting (see "No Co-authored-by trailers"), one line each, whether `BASE_BRANCH` is on origin, then
    prints origin's default branch and the test tooling for your stack (step
    4), and changes nothing. Fix every FAIL. Run it again
    whenever something acts up, or when a teammate sets up.
@@ -409,12 +411,50 @@ afterwards, the stop comes back.
 | `review` | A finding without a clear decision (including a blocker recommended debt or skip), or a fix routed to requirements or re-plan | Decide those findings in code-review.md |
 | `fix-limit` | `MAX_AUTO_FIX_ROUNDS` fix rounds used and the work still needs fixing | Approve for more rounds, or say how to go on |
 | `stalled` | A stage ran and changed nothing | Read its **Result:** line in the block. Approve to run it once more, or say how to go on. When it's the planner updating plan.md for changed requirements, approving keeps the plan as it is |
-| `pre-ship` | Before the push | Review evidence.md, mr.md and auto-decisions.md, tick the evidence, run `scripts/agent/approve-evidence.sh <id>` in your own terminal, then approve. This approval is your push confirmation. |
+| `pre-ship` | Before the push | Review the code in changes.md, then evidence.md, mr.md and auto-decisions.md (see "Reviewing the code at pre-ship"). Reply `approve` to approve all the evidence and push, or `approve without AC-2, AC-4` to leave those items out of the upload (ADR 0011). This approval is your push confirmation. Or reply with a change to the code, the MR text or the evidence (`retake AC-2: <note>`). |
 | `duo` | After a Duo round: ASK threads, or fixes not yet pushed | Review review-triage.md, then approve the push or answer the ASK threads |
 | `spec` | MR review: no ClickUp task found for the MR | Reply with a ClickUp task id or the acceptance criteria, or approve reviewing against the MR description alone (the report says the spec check was weak) |
 | `focus` | MR review: the MR changes more than `MR_REVIEW_MAX_FILES` files (lockfiles and generated files don't count) | Reply with what to review, or approve to review the files with the most churn |
 | `findings` | MR review: always, once the review is written | Mark each finding in code-review.md post, debt or skip, then approve. Each post asks for your confirmation |
 | `plan`, `review`, `duo`, `verify`, `evidence`, `spec`, `focus` | The reason says a file is missing a line the router reads: plan.md's Stop flags, code-review.md after a review, review-triage.md's `Round:` or a Verdict other than `FIX`, `PUSH BACK` or `ASK`, verification.md's `Result:` or `Commit:`, evidence.md's `Commit:`, requirements.md's `Spec source:` in an MR review. Or, for `focus`, the MR's target branch can't be read: run `/review-mr <iid>` again | No approval passes it. Say what's wrong and the stage writes the file again, or fix the file yourself and reply `retry` |
+
+### Reviewing the code at pre-ship
+
+Each slice is committed as it's built, so VS Code's Source Control view shows
+nothing to review. The `pre-ship` stop is where you review the code, along with
+the evidence and the MR text: no extra stop, and none per slice.
+
+- **`.work/<id>/changes.md`**: written by `next-stage.sh` each time it shows
+  the stop, so it always matches HEAD. It lists every commit on the branch
+  (short sha and subject), the per-file stat against `origin/<BASE_BRANCH>`, and
+  each file's diff in a `diff` block. Open its Markdown preview to read it like
+  an MR. It's local only, never posted, and not part of what the stop's
+  approval is tied to (HEAD already is).
+- **In VS Code's own diff view**: open Source Control, then its Graph, right-click
+  the branch's latest commit and pick **Compare with Merge Base**. Every changed
+  file opens in one multi-file diff. VS Code has no command line for it.
+- **To change the code**, reply with what to change ("rename total to
+  grandTotal"). The orchestrator adds your words to code-review.md as a finding
+  from you (`User request`, Decision `fix`, Route `quick`, Status `open`, with
+  `add-user-finding.sh`). The implementer fixes it, then verify, review and
+  evidence run again (HEAD moved), and the stop comes back with a fresh
+  changes.md. It counts as a fix round.
+- **To change the MR text**, reply about mr.md: the shipper rewrites it.
+- **To change the ClickUp comment**, reply about clickup-comment.md: the
+  shipper rewrites it too (see "The ClickUp comment").
+- **To change the evidence**, reply about it ("retake AC-2: show the empty
+  state"): the evidence agent does it, and the stop comes back.
+
+When the orchestrator can't tell which of the three a reply is, it asks you.
+
+**Approving** is one reply (ADR 0011): `approve` approves every evidence item
+and confirms the push; `approve without AC-2, AC-4` approves the rest, and the
+items left out aren't uploaded. The orchestrator runs `next-stage.sh <id>
+approve [--without AC-2,AC-4]`, which records the evidence approval
+(`evidence/APPROVED`) at HEAD and then the stop's approval. An id that isn't in
+evidence.md is refused, and nothing is recorded. Anything that changes
+afterwards (a commit, mr.md, clickup-comment.md, evidence.md, or an evidence
+file) brings the stop back. VS Code still asks you to confirm the push itself.
 
 The run ends when the MR is open, and again each time a Duo round is answered: run `/fetch-review <id>` after Duo's next review. An MR review ends once its findings are posted.
 
@@ -458,6 +498,9 @@ starts with `AUTO RUN`. Run by hand, the agents work as before. In an auto run:
   an end), the fix round and the commit. Read it to see how a run got where it
   is. Only `next-stage.sh` writes it, and agents can't change it. It has no
   token or model counts: Copilot doesn't give them to scripts.
+- **`.work/<id>/changes.md`:** the branch's commits and diffs, written at the
+  `pre-ship` stop for you to review the code. See "Reviewing the code at
+  pre-ship".
 - **`.work/<id>/auto-decisions.md`:** each **auto-decision**: what the pipeline
   decided for you, when, why and under which rule. A plan that went on without
   a stop has an entry, and so does each review finding the reviewer decided.
@@ -493,7 +536,11 @@ A task leaves its branch and `.work/<id>/` behind. Once its MR is merged or
 closed, run `/cleanup <id>` (any agent):
 
 - **Merged:** deletes the local branch (even after a squash merge) and
-  `.work/<id>/`.
+  `.work/<id>/`. With `CLICKUP_DONE_STATUS` set (empty by default), it first
+  moves the ClickUp task forward to that status, by the same rules as the
+  start status: a task already there or past it, or done or closed, is left
+  alone. A failed move only warns, and the cleanup goes on. A closed MR,
+  `--force`, a branch-only task and an MR review never touch ClickUp.
 - **Closed:** deletes `.work/<id>/` and keeps the branch, printing the
   `git branch -D` command for when you're sure.
 - It never touches the remote. For a closed MR whose remote branch is still
@@ -511,7 +558,8 @@ closed, run `/cleanup <id>` (any agent):
   command. It gets them from `scripts/agent/cleanup-task.sh --finished --list`,
   which changes nothing and prints `<task> <iid> <state>` for each task with an
   MR (`unknown` when glab can't read it), and `<task> - branch-only` for each
-  branch-only task. The guard asks before an agent runs a cleanup.
+  branch-only task. With `CLICKUP_DONE_STATUS` set, a merged delivery task's
+  line ends with `(moves to "<status>" on ClickUp)`; nothing moves. The guard asks before an agent runs a cleanup.
 
 ### Pinned models in an auto run
 
@@ -525,6 +573,26 @@ limits remain:
 - **Copilot Free offers only Auto** in Agent Host, so there the run works, but
   not on the pinned models. A `model:` line the plan can't use is ignored
   without any error.
+
+### No Co-authored-by trailers
+
+Otto's commits are yours, so they carry no `Co-authored-by` trailer. VS Code
+(1.117 and later) adds `Co-authored-by: Copilot` to agent commits unless its
+`git.addAICoAuthor` setting is `"off"`. Agents commit only through
+`scripts/agent/commit.sh <id> <message-file> -- <files>` (#210). It stages
+exactly the files given, commits, and if the commit's message has any
+`Co-authored-by:` line (any name, any case), it amends that commit at once
+with the lines taken out, before anything records the commit. If a trailer
+comes back after that, it stops with a message. Commits you make yourself
+never go through it.
+
+To keep the trailer out of every commit, add this to your VS Code **user**
+`settings.json`. `doctor.sh` checks it (on Linux, macOS, and under WSL in your
+Windows profile) and prints this line if it's missing:
+
+```json
+"git.addAICoAuthor": "off"
+```
 
 ### Optional settings (alerts)
 
@@ -606,10 +674,9 @@ They share nothing but the repository.
 6. **Post** (reviewer): each finding marked post becomes its own thread on the
    MR, through `scripts/agent/post-review-thread.sh`, and **you confirm every
    post**. A thread sits on the diff line when the finding's line is in the
-   diff, and is general otherwise. It starts with
-   `**[pipeline review] CR-n · <severity> · <category>**`, so the author can
-   tell it's AI-assisted, and it's posted under your GitLab account. There's no
-   summary comment.
+   diff, and is general otherwise. It starts with `**<severity> · <category>**`
+   and is posted under your GitLab account. The finding's CR-n id stays in
+   `code-review.md`, with the thread's id. There's no summary comment.
 
 The run then ends with the counts: posted, parked as debt, skipped.
 
@@ -673,7 +740,7 @@ reply. The usual path:
 | 4 | **implementer** | `Build 86c1abcde`, then `Next slice` until all slices are done |
 | 5 | **verifier** | `Verify 86c1abcde`. FAIL goes back to the implementer. |
 | 6 | **reviewer** | `Review 86c1abcde`. Decide per finding; fixes loop back (see "Code review and tech debt"). |
-| 7 | **evidence** | `Capture evidence for 86c1abcde`, then review, tick and run `approve-evidence.sh` |
+| 7 | **evidence** | `Capture evidence for 86c1abcde`, then review and run `approve-evidence.sh` (`--without AC-2,...` to leave items out) |
 | 8 | **shipper** | `Ship 86c1abcde`. Confirm the push when VS Code asks. |
 | 9 | `/fetch-review 86c1abcde` | When Duo has reviewed: hands over to review-responder |
 | 10 | **review-responder** | `Triage 86c1abcde`, then approve the table. It commits the fixes without pushing. |
@@ -754,12 +821,13 @@ details out: it refuses to push or post them (`scripts/agent/leak-lib.sh`).
   code: config defaults and tests need them.
 - **Before a post**: the MR title and description (`create-mr.sh`), thread
   replies (`reply-thread.sh`), review threads (`post-review-thread.sh`),
-  ClickUp comments (`clickup.sh comment`) and every attached text file
-  (`clickup.sh attach`, which `upload-evidence.sh` uses) are checked for workflow words and **environment
+  ClickUp comments (`clickup.sh comment`, and the task's one comment, which
+  `upload-evidence.sh` checks before it uploads anything) and every attached
+  text file (`clickup.sh attach`) are checked for workflow words and **environment
   details**: `localhost:`, `127.0.0.1`, `/home/`, `/Users/`, `/tmp/` and
-  `pk_` tokens. Only what the agent wrote is checked: Otto's own
-  `**[pipeline]**` and `**[pipeline review] CR-n …**` prefixes are added after
-  the check, so they never trip it. The evidence comment lists each item's
+  `pk_` tokens. Replies are posted exactly as checked, with no prefix; a
+  review thread gets only its `**<severity> · <category>**` header after the
+  check. The evidence comment lists each item's
   caption, without its AC id.
 
 A refusal lists each hit as `<where>  <pattern>  <line>` (a file and line, a
@@ -872,11 +940,12 @@ you delete it.
 
 The evidence agent captures a screenshot for each UI acceptance criterion (or a
 short text file for non-UI ones), then writes
-`.work/<id>/evidence/evidence.md` with every item **unticked**.
+`.work/<id>/evidence/evidence.md`: a plain list of items, each an id, a file
+and a caption.
 
 No Playwright in the project? Screenshot ACs are text instead, and the manifest
 says so. To add your own screenshot, save the PNG in `.work/<id>/evidence/` and add
-a line for it, like the others: `` - [ ] AC-2 · `confirm-dialog.png` · what it shows ``.
+a line for it, like the others: `` - AC-2 · `confirm-dialog.png` · what it shows ``.
 Name it by what it shows, never by AC id: the file name is what ClickUp gets.
 
 **Checking the gaps yourself (no Playwright).** When `verification.md` lists
@@ -891,12 +960,15 @@ give subagents the browser tools. Its screenshots stay in the chat; to keep one
 as evidence, save it into `evidence/` yourself.
 
 1. Open `evidence.md` and press `Ctrl/Cmd+Shift+V` for the Markdown preview,
-   which shows the screenshots inline.
-2. In the file itself, tick `- [x]` on each item you approve. For anything you
-   want redone, write a note under it and tell the evidence agent "retake AC-2".
-3. In your own terminal, run `scripts/agent/approve-evidence.sh <id>`. It shows
-   what will and won't be uploaded and asks you to type `approve`.
-4. Click **Evidence approved → prepare the MR**.
+   which shows the screenshots inline. For anything you want redone, tell the
+   evidence agent "retake AC-2: <what to change>".
+2. **In an auto run**, reply at the `pre-ship` stop: `approve` for everything,
+   or `approve without AC-2, AC-4` to leave those items out (see "Reviewing the
+   code at pre-ship"). There are no checkboxes and no terminal step.
+3. **In manual mode**, run `scripts/agent/approve-evidence.sh <id>` in your own
+   terminal, with `--without AC-2,AC-4` to leave items out. It shows what will
+   and won't be uploaded and asks you to type `approve`. Then click
+   **Evidence approved → prepare the MR**.
 
 How the gate holds:
 - The approval stores a SHA-256 fingerprint of each approved file and of the manifest.
@@ -904,16 +976,57 @@ How the gate holds:
   approval, if anything changed after you approved it, or if new commits
   landed after you approved it.
 - Re-capturing evidence deletes the old approval.
-- Only ticked items are uploaded. Unticked ones stay on your machine.
-- Agents are told never to tick boxes or run the approve script, and the script
-  refuses to run without a real terminal.
+- Items you leave out aren't uploaded. They stay on your machine.
+- In an auto run, the orchestrator records the approval only on your own reply
+  at the `pre-ship` stop, at the same trust as the push confirmation it already
+  was (ADR 0011). Stage agents can't run `next-stage.sh`, and no agent may run
+  `approve-evidence.sh`, which refuses to run without a real terminal.
 
 This is a guardrail against mistakes and drift, not a security boundary: an
 agent with terminal access could in principle get around it. Keep an eye on
 which commands you approve in the chat.
 
 Screenshots go to your ClickUp task, so the agent masks personal data and uses
-test accounts. Still check each one for customer data before you tick it.
+test accounts. Still check each one for customer data before you approve it.
+
+## The ClickUp comment (you, at the pre-ship stop)
+
+The people who read the ClickUp task often aren't technical, so each task gets
+one comment in plain words (#213). With mr.md, the shipper writes
+`.work/<id>/clickup-comment.md` from a fixed template:
+
+```markdown
+**Action Taken**
+- <what changed, in words a product owner understands>
+
+**Tested Scenarios**
+- ✅ <scenario in plain words> ([screenshot](evidence/<file>))
+
+Merge request: <mr-link>
+```
+
+It has no AC ids, file paths, code names or commands, and the leak gate checks
+it. You review it at the `pre-ship` stop: it's part of what that approval is
+tied to, so a change to it brings the stop back. The `evidence/<file>` links
+open the screenshots in the Markdown preview.
+
+When the shipper ships, `upload-evidence.sh`:
+1. uploads the approved screenshots (png, jpg, jpeg, gif, webp) to the task.
+   Text evidence isn't uploaded: it's in the MR's Evidence section, and in
+   plain words under Tested Scenarios.
+2. records each upload's URL in `evidence/UPLOADED`.
+3. swaps each `evidence/<file>` link for its ClickUp URL. A screenshot you
+   left out loses its link, but its scenario stays. `<mr-link>` becomes the MR's
+   link.
+4. posts the comment, once.
+
+If an upload fails, or ClickUp returns no URL for a screenshot, no comment is
+posted. Run it again: it reuses the URLs it saved, and uploads nothing twice.
+Once the comment is posted, a re-run does nothing. The links aren't inline
+images: ClickUp attaches files to the task, and its attachment URLs are private,
+so an embedded image would show as broken. For a different tone or language,
+put the instruction in your personal rules master (ADR 0009). There's no format
+setting.
 
 ## What `clickup.sh fetch` pulls
 

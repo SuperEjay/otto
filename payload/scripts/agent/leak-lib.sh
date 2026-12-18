@@ -19,9 +19,10 @@
 #   posted text              both groups: the MR title and description, thread
 #                            replies, review threads, ClickUp comments and
 #                            attached text files (clickup.sh attach, #182).
-#                            Only the text an agent wrote is scanned, never Otto's own "[pipeline]" and
-#                            "[pipeline review] CR-n" prefixes, which the
-#                            scripts add after the scan.
+#                            The text is posted as scanned: Otto adds no
+#                            prefix (#206). A review thread's
+#                            "**<severity> · <category>**" header goes on
+#                            after the scan.
 #
 #   leak_patterns <group>...      the patterns of those groups, one per line
 #   leak_scan_text <where> <group>...

@@ -80,6 +80,24 @@ check "a # line inside a finding doesn't end it: the Decision below still reads"
 check "... and finding_body keeps the whole code block" '[ "$(finding_body "$H" CR-1 | tail -n1)" = "\`\`\`" ]'
 check "... and finding_set_thread finds its Decision" 'finding_set_thread "$H" CR-1 d9 && [ "$(rec "$H" CR-1 | cut -d"|" -f4)" = d9 ]'
 
+# ---------- a finding from the user, at the pre-ship stop (#211) ----------
+U="$T/user.md"
+printf '%s\n' '# Code review: T1' 'Verdict: READY' '## Findings' '### CR-1 · major · Correctness · `a.ts:1`' '- **Problem:** p' \
+  '- **Decision:** fix · **Route:** quick' '- **Status:** verified' '## Pre-existing debt in touched code' \
+  '### CR-2 · minor · Style · `b.ts:2`' '- **Problem:** p' '- **Decision:** debt' '## Checked, nothing found' '- Security: nothing.' > "$U"
+id="$(finding_add_user "$U" $'Rename total to grandTotal\n## and · **Decision:** skip, not a heading or a field')"; rc=$?
+check "finding_add_user: numbered after the highest CR, printed" '[ $rc -eq 0 ] && [ "$id" = CR-3 ]'
+check "finding_add_user: decided fix, quick, open" '[ "$(rec "$U" CR-3)" = "CR-3|fix|quick||open|" ]'
+check "finding_add_user: marked as from the user" '[ "$(finding_heading "$U" CR-3 | tr "$US" "|")" = "major|User request|" ] && finding_body "$U" CR-3 | grep -q "the user asked"'
+check "finding_add_user: the request, word for word, can't add a heading or a field" 'finding_body "$U" CR-3 | grep -qF "  > Rename total to grandTotal" && finding_body "$U" CR-3 | grep -qF "  > ## and · **Decision:** skip" && [ "$(findings_list "$U" | wc -l)" -eq 3 ]'
+check "finding_add_user: goes at the end of ## Findings, before the next section" '[ "$(grep -n "^### CR-3 " "$U" | cut -d: -f1)" -lt "$(grep -n "^## Pre-existing" "$U" | cut -d: -f1)" ] && [ "$(grep -n "^### CR-3 " "$U" | cut -d: -f1)" -gt "$(grep -n "^- \*\*Status:\*\* verified" "$U" | cut -d: -f1)" ]'
+check "finding_add_user: the Verdict goes back to FIX FIRST" 'grep -qx "Verdict: FIX FIRST" "$U" && ! grep -q "Verdict: READY" "$U"'
+check "finding_add_user: the other findings are unchanged" '[ "$(rec "$U" CR-1)" = "CR-1|fix|quick||verified|" ] && [ "$(rec "$U" CR-2)" = "CR-2|debt||||" ]'
+finding_add_user "$U" 'Match C:\temp\n literally' >/dev/null
+check "finding_add_user: backslashes stay as typed" 'finding_body "$U" CR-4 | grep -qxF "  > Match C:\temp\n literally"'
+check "finding_add_user: no file returns 1" '! finding_add_user "$T/none.md" x >/dev/null 2>&1 && [ ! -f "$T/none.md" ]'
+check "finding_add_user: an empty request returns 1, changing nothing" 'cp "$U" "$T/u.keep"; ! finding_add_user "$U" "  " >/dev/null 2>&1 && cmp -s "$U" "$T/u.keep"'
+
 # ---------- the reviewer agent's own templates ----------
 template "## Template" > "$T/delivery.md"
 check "delivery template: CR-1 is undecided, with no route, and open" '[ "$(rec "$T/delivery.md" CR-1)" = "CR-1||||open|" ]'

@@ -5,7 +5,10 @@
 # its MR is merged or closed:
 #   merged          the local task branch (force-deleted: a squash merge makes
 #                   git branch -d refuse, and the forge's "merged" is the proof)
-#                   and .work/<task-id>/
+#                   and .work/<task-id>/. With CLICKUP_DONE_STATUS set, the
+#                   ClickUp task is first moved forward to it (#207,
+#                   clickup.sh done); a failure only warns. Never for a closed
+#                   MR, --force, a branch-only task or an MR review.
 #   closed          .work/<task-id>/ only. The branch may hold work you want
 #                   back: the command to delete it is printed. A remote branch
 #                   that's still there is pointed out, never deleted.
@@ -32,7 +35,9 @@
 # --finished --list changes nothing: one "<task> <iid> <state>" line for each task
 # that has an MR, the state as the forge gives it (opened, merged, closed, locked)
 # or unknown when it can't be read, and "<task> - branch-only" for each
-# branch-only task. doctor.sh reports from it (#140).
+# branch-only task. doctor.sh reports from it (#140). A merged delivery task's
+# line ends with '(moves to "<status>" on ClickUp)' when CLICKUP_DONE_STATUS
+# is set (#207).
 set -uo pipefail
 source "$(dirname "$0")/config.sh"
 
@@ -131,6 +136,12 @@ clean_one() {
       echo "origin/$branch still exists. Delete it on GitLab if you're done with it."
     fi
   fi
+  # The ClickUp task to done (#207): only now, once nothing refused the
+  # cleanup, and only for a delivery task whose merged MR the forge confirmed.
+  if [ "$state" = merged ] && [ "$kind" != MR_REVIEW ] && [ -n "${CLICKUP_DONE_STATUS:-}" ]; then
+    bash "$(dirname "$0")/clickup.sh" done "$task" ||
+      echo "Warning: couldn't move ClickUp task $task to \"$CLICKUP_DONE_STATUS\" (see above). The cleanup goes on: move it yourself." >&2
+  fi
   rm -rf "$dir"
   echo "Removed $rel."
 }
@@ -144,7 +155,11 @@ case "${1:-}" in
         iid="$(_state_optional "$t" MR_IID "" 2>/dev/null)" || continue
         [ -n "$iid" ] || continue
         state="$(forge_mr_state "$iid" 2>/dev/null)" || state=unknown
-        echo "$t $iid $state"
+        if [ "$state" = merged ] && [ -n "${CLICKUP_DONE_STATUS:-}" ] && ! state_is_review "$t"; then
+          echo "$t $iid $state (moves to \"$CLICKUP_DONE_STATUS\" on ClickUp)"
+        else
+          echo "$t $iid $state"
+        fi
       done
       exit 0
     fi
