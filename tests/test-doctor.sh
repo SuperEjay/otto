@@ -45,7 +45,7 @@ git add -A; git commit -qm init
 # doc [env...]: run doctor.sh with the allowed PATH and a token exported, unless
 # the case says otherwise. Output in $T/out.txt, exit code in $rc.
 doc() {
-  env -i HOME="$T" PATH="$T/fake:$T/sys" FAKE_FORGE="${FAKE_FORGE:-}" CLICKUP_API_TOKEN="pk_test_123" "$@" \
+  env -i HOME="$T" PATH="$T/fake:$T/sys" FAKE_FORGE="${FAKE_FORGE:-}" CLICKUP_API_TOKEN="pk_test_123" OTTO_WINDOWS_USERS="$T/win" "$@" \
     bash scripts/agent/doctor.sh > "$T/out.txt" 2>&1; rc=$?
 }
 line() { grep -E "^$1 +$2" "$T/out.txt"; }   # line <PASS|WARN|FAIL|INFO> <ERE>: a result line
@@ -103,6 +103,25 @@ check "VS Code older than 1.106: FAIL" '[ $rc -eq 1 ] && line FAIL "VS Code 1\.9
 unfake code; doc
 check "no code on PATH: WARN, can't tell" '[ $rc -eq 0 ] && line WARN "can.t tell the VS Code version"'
 fake code 0 "1.146.0"
+
+# ---------- VS Code's git.addAICoAuthor (#210) ----------
+# HOME is $T, so the Linux user settings are $T/.config/Code/User; the Windows
+# profiles (WSL) are under $T/win, through OTTO_WINDOWS_USERS.
+VS="$T/.config/Code/User"; WINVS="$T/win/ann/AppData/Roaming/Code/User"; OFF='"git.addAICoAuthor": "off"'
+doc
+check "no VS Code settings.json: INFO, says so, and prints the line to add" 'line INFO "no VS Code settings.json" && grep -qF "$OFF" "$T/out.txt"'
+mkdir -p "$VS"; printf '{\n  "editor.fontSize": 14\n}\n' > "$VS/settings.json"; doc
+check "the setting missing: WARN, names the file, prints the line to add" 'line WARN "git.addAICoAuthor is not set" && grep -qF "$VS/settings.json" "$T/out.txt" && grep -qF "$OFF" "$T/out.txt"'
+printf '{\n  // "git.addAICoAuthor": "off",\n  "git.addAICoAuthor": "all"\n}\n' > "$VS/settings.json"; doc
+check "\"all\" (with \"off\" only in a comment): WARN" 'line WARN "git.addAICoAuthor is \"all\"" && [ $rc -eq 0 ]'
+printf '{\n  "git.addAICoAuthor": "off"\n}\n' > "$VS/settings.json"; doc
+check "\"off\": PASS" 'line PASS "git.addAICoAuthor is off" && ! line WARN "git.addAICoAuthor"'
+rm -r "$T/.config"; mkdir -p "$WINVS"; printf '{ "git.addAICoAuthor": "all" }\n' > "$WINVS/settings.json"; doc
+check "under WSL: the Windows profile's settings.json is read" 'line WARN "git.addAICoAuthor is \"all\"" && grep -qF "$WINVS/settings.json" "$T/out.txt"'
+printf '{ "git.addAICoAuthor": "off" }\n' > "$WINVS/settings.json"; doc
+check "... and \"off\" there: PASS" 'line PASS "git.addAICoAuthor is off"'
+rm -r "$T/win"
+
 fake uname 0 "MINGW64_NT-10.0"; doc
 check "Windows with Git Bash: FAIL, unsupported, use WSL" '[ $rc -eq 1 ] && line FAIL "Windows with Git Bash is unsupported" && grep -q "WSL" "$T/out.txt"'
 unfake uname
