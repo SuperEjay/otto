@@ -246,6 +246,17 @@ admin policy that blocks MCP servers doesn't affect any of this.
    - Set `CLICKUP_TEAM_ID` in `.agent.env`: the first number in any ClickUp URL.
    - Test it: `scripts/agent/start-task.sh <task-id> test && scripts/agent/clickup.sh fetch <task-id>`,
      then open `.work/<task-id>/clickup/task.md`.
+   - **Statuses:** `/start-task` moves the task to `CLICKUP_START_STATUS`
+     (default `"in progress"`) and assigns it to you; the shipper moves it to
+     `CLICKUP_REVIEW_STATUS` once the MR is open. Use each status's exact name
+     in your ClickUp space. Empty leaves that step alone. The start is forward
+     only: it reads the list's status order, and a task already at or past the
+     start status, or done or closed, is left alone. It only ever adds you as an
+     assignee. It runs on every route, `--branch-only` and a bare id included,
+     but never for an MR review. A wrong name, a failed call or a missing token
+     only warns, listing the list's real statuses for a wrong name. The branch
+     is made either way. An `.agent.env` from before this setting doesn't have
+     it: `doctor.sh` names each unset status setting with the line to add.
    - Personal API tokens are a separate setting from Copilot's MCP policy, but
      check your company allows them. If not, paste the task into the chat:
      the requirements agent works from a paste too.

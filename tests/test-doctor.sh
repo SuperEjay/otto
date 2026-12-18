@@ -61,6 +61,7 @@ done
 check "PASS: glab logged in" 'line PASS "glab is logged in"'
 check "PASS: the token is exported" 'line PASS "CLICKUP_API_TOKEN is exported"'
 check "PASS: .agent.env sets every setting" 'line PASS "\.agent\.env sets every setting"'
+check "both ClickUp status settings set: no line about them (#205)" '! grep -q "CLICKUP_START_STATUS isn.t set\|CLICKUP_REVIEW_STATUS isn.t set" "$T/out.txt"'
 check "PASS: no CRLF in the scripts" 'line PASS "no CRLF"'
 check "PASS: the guard blocked a test git push" 'line PASS "hook guard works"'
 check "PASS: VS Code 1.146.0" 'line PASS "VS Code 1\.146\.0"'
@@ -103,6 +104,13 @@ check "VS Code older than 1.106: FAIL" '[ $rc -eq 1 ] && line FAIL "VS Code 1\.9
 unfake code; doc
 check "no code on PATH: WARN, can't tell" '[ $rc -eq 0 ] && line WARN "can.t tell the VS Code version"'
 fake code 0 "1.146.0"
+# ---------- unset ClickUp status settings (#205) ----------
+cp .agent.env "$T/env.keep"
+sed -i '/^CLICKUP_START_STATUS=/d; s/^CLICKUP_REVIEW_STATUS=.*/CLICKUP_REVIEW_STATUS=""/' .agent.env; doc
+check "CLICKUP_START_STATUS missing: named, with the line to add" 'line INFO "CLICKUP_START_STATUS isn.t set" && grep -qF "CLICKUP_START_STATUS=\"in progress\"" "$T/out.txt"'
+check "CLICKUP_REVIEW_STATUS empty: named, with the line to add" 'line INFO "CLICKUP_REVIEW_STATUS isn.t set" && grep -qF "CLICKUP_REVIEW_STATUS=\"in review\"" "$T/out.txt"'
+cp "$T/env.keep" .agent.env
+
 fake uname 0 "MINGW64_NT-10.0"; doc
 check "Windows with Git Bash: FAIL, unsupported, use WSL" '[ $rc -eq 1 ] && line FAIL "Windows with Git Bash is unsupported" && grep -q "WSL" "$T/out.txt"'
 unfake uname

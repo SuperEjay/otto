@@ -13,7 +13,9 @@ Pick the **pipeline** agent, give it a ClickUp task id with
 stopping only where a decision is yours:
 
 1. **Read the task** (description, comments, attachments, linked docs) and write
-   the requirements, with open questions for you to answer.
+   the requirements, with open questions for you to answer. `/start-task` also
+   moves the ClickUp task to "in progress" and assigns it to you
+   (`CLICKUP_START_STATUS`; forward only, never a done task).
 2. **Plan** the work in small slices, listing the files each one touches.
 3. **Build** one slice at a time, then **verify** it with your project's own
    lint, type check and tests. No Playwright in the project? e2e is skipped and
