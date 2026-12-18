@@ -72,7 +72,7 @@ state   .work/*/run.log
 review  pipeline-reviews/mr-*/
 '
 REASON_secret="That file holds credentials or a saved login session. Agents never need to read or change it."
-REASON_record="verified-head, evidence/APPROVED|UPLOADED and .work/<id>/waivers are written only by the pipeline's scripts: run-checks.sh records the verified commit, the user approves evidence with approve-evidence.sh, the user waives a failing test with waive-failure.sh and a leak gate hit with waive-leak.sh. Run scripts/agent/run-checks.sh <task-id> all to re-verify."
+REASON_record="verified-head, evidence/APPROVED|UPLOADED and .work/<id>/waivers are written only by the pipeline's scripts: run-checks.sh records the verified commit, the user approves evidence at the pre-ship stop (next-stage.sh approve) or with approve-evidence.sh, the user waives a failing test with waive-failure.sh and a leak gate hit with waive-leak.sh. Run scripts/agent/run-checks.sh <task-id> all to re-verify."
 REASON_state="state.env (the task's state), .work/<id>/status.md (the auto run's record, including stop approvals) and .work/<id>/run.log (the run log) are written only by the pipeline's scripts: start-task.sh, start-review.sh, set-review-spec.sh, create-mr.sh, fetch-duo-review.sh and review-signals.sh --mark-reviewed write state.env, next-stage.sh writes status.md and run.log. Read them if you need to; don't change them. Only the user approves a stop."
 REASON_review="That's an MR review's worktree: the MR's code, checked out read-only (ADR 0003). An MR review never changes, commits or pushes it. Write what you found in .work/mr-<iid>/code-review.md instead."
 REASON_config="Pipeline config (agents and their models, hooks, prompts, skills, instructions, scripts, .agent.env, the install manifest) is user-owned, from the shell too. Tell the user what you'd change and why."
@@ -175,7 +175,7 @@ if $is_shell; then
   squash_path "$cmd"; path_cmd="$REPLY"   # the command, for matching protected paths
 
   has 'approve-evidence\.sh' &&
-    decide deny "Evidence approval is the user's job. Ask them to review evidence.md and run approve-evidence.sh themselves."
+    decide deny "Evidence approval is the user's job. In an auto run they reply approve at the pre-ship stop; otherwise ask them to review evidence.md and run approve-evidence.sh themselves."
   has 'waive-failure\.sh' &&
     decide deny "Waiving a failing test is the user's call. Tell them which failure blocks and why you think it isn't this branch's doing, and ask them to run the waive-failure.sh command run-checks.sh printed themselves."
   has 'waive-leak\.sh' &&
