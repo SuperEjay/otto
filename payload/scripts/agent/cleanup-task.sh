@@ -45,20 +45,11 @@ USAGE="usage: cleanup-task.sh <task-id | mr-<iid>> [--force] [--drop-debt] | cle
 source "$(dirname "$0")/forge-lib.sh"
 source "$(dirname "$0")/scratch-lib.sh"
 
-# _tasks: every task id in the work folder, one per line.
-_tasks() {
-  local f
-  for f in "$WORK_DIR"/*/state.env; do
-    [ -f "$f" ] && basename "$(dirname "$f")"
-  done
-  return 0
-}
-
 # clean_one <task> <force yes|no> <drop-debt yes|no>: clean one task up. Prints
 # what it did, or the refusal; returns 0 cleaned, 1 refused (its reason in
 # WHY), 2 still open (the MR is open or there's no MR yet).
 clean_one() {
-  local task="$1" force="$2" drop="$3" dir kind iid state branch wt rel had kept only=""
+  local task="$1" force="$2" drop="$3" dir shape iid state branch wt rel had kept
   WHY=""
   case "$task" in
     ''|.|..|*/*|-*) WHY="not a task id: '$task'"; echo "$task is not a task id." >&2; return 1 ;;
@@ -67,15 +58,15 @@ clean_one() {
   if [ ! -f "$dir/state.env" ]; then
     WHY="no task"; echo "No task $task in ${WORK_DIR#"$REPO_ROOT"/}/." >&2; return 1
   fi
-  kind="$(state_kind "$task")" || { WHY="unreadable state"; return 1; }
-  iid="$(_state_optional "$task" MR_IID "")" || { WHY="unreadable state"; return 1; }
+  shape="$(state_shape "$task")" || { WHY="unreadable state"; return 1; }
+  iid="$(state_mr_iid_if_any "$task")" || { WHY="unreadable state"; return 1; }
 
-  state_branch_only "$task" && only=yes   # finished at once (#202): no MR to wait for
   state=""
-  if [ "$force" != yes ] && [ -z "$only" ]; then
+  # A branch-only task is finished at once (#202): no MR to wait for.
+  if [ "$force" != yes ] && [ "$shape" != branch-only ]; then
     if [ -z "$iid" ]; then
       WHY="no MR yet"
-      kept=" (the branch is kept)"; state_branchless "$task" && kept=""
+      kept=" (the branch is kept)"; [ "$shape" = branchless ] && kept=""
       echo "$task has no MR yet, so there's nothing finished to clean up. If you abandoned it, run cleanup-task.sh $task --force$kept." >&2
       return 2
     fi
@@ -92,7 +83,7 @@ clean_one() {
   branch=""
   # No branch yet (ADR 0010): nothing to check or keep. A branch-only task's
   # branch is never touched, so being on it or a dirty checkout doesn't matter.
-  if [ "$kind" != MR_REVIEW ] && [ -z "$only" ] && ! state_branchless "$task"; then
+  if [ "$shape" = branch ]; then
     branch="$(state_branch "$task")" || { WHY="unreadable state"; return 1; }
     if [ "$(git -C "$REPO_ROOT" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$branch" ]; then
       WHY="on its branch"
@@ -114,12 +105,12 @@ clean_one() {
     return 1
   fi
 
-  if [ "$kind" = MR_REVIEW ]; then
+  if [ "$shape" = review ]; then
     wt="$(review_worktree "$task")"
     had=false; [ -e "$wt" ] && had=true
     scratch_remove "$wt"   # git's record too; never follows the dependency links into the main checkout
     if $had; then echo "Removed the review worktree of !$iid."; fi
-  elif [ -n "$only" ]; then
+  elif [ "$shape" = branch-only ]; then
     branch="$(state_branch "$task" 2>/dev/null)"
     echo "Kept the branch $branch: $task is a branch-only task, and the branch is yours."
   elif [ -z "$branch" ]; then
@@ -138,7 +129,7 @@ clean_one() {
   fi
   # The ClickUp task to done (#207): only now, once nothing refused the
   # cleanup, and only for a delivery task whose merged MR the forge confirmed.
-  if [ "$state" = merged ] && [ "$kind" != MR_REVIEW ] && [ -n "${CLICKUP_DONE_STATUS:-}" ]; then
+  if [ "$state" = merged ] && [ "$shape" != review ] && [ -n "${CLICKUP_DONE_STATUS:-}" ]; then
     bash "$(dirname "$0")/clickup.sh" done "$task" ||
       echo "Warning: couldn't move ClickUp task $task to \"$CLICKUP_DONE_STATUS\" (see above). The cleanup goes on: move it yourself." >&2
   fi
@@ -150,9 +141,9 @@ case "${1:-}" in
   '') echo "$USAGE" >&2; exit 1 ;;
   --finished)
     if [ $# -eq 2 ] && [ "$2" = --list ]; then
-      for t in $(_tasks); do
+      for t in $(state_tasks); do
         if state_branch_only "$t"; then echo "$t - branch-only"; continue; fi
-        iid="$(_state_optional "$t" MR_IID "" 2>/dev/null)" || continue
+        iid="$(state_mr_iid_if_any "$t" 2>/dev/null)" || continue
         [ -n "$iid" ] || continue
         state="$(forge_mr_state "$iid" 2>/dev/null)" || state=unknown
         if [ "$state" = merged ] && [ -n "${CLICKUP_DONE_STATUS:-}" ] && ! state_is_review "$t"; then
@@ -165,7 +156,7 @@ case "${1:-}" in
     fi
     [ $# -eq 1 ] || { echo "$USAGE" >&2; exit 1; }
     cleaned=(); skipped=(); open=()
-    for t in $(_tasks); do
+    for t in $(state_tasks); do
       echo "== $t"
       clean_one "$t" no no 2>&1; rc=$?
       case "$rc" in

@@ -450,6 +450,7 @@ tests/test-baseline.sh      # checks pre-existing failures: the test output pars
 tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh, and that every post runs it first
 tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, --full, the skip pattern, an unreadable target
 tests/test-scratch.sh       # checks the scratch checkouts (scratch-lib.sh): open, move, the .env copies, dependencies, a leftover folder, removal that never follows the links
+tests/test-route.sh         # checks the route grammar (route-lib.sh): each route, the branch it names, and the refusals the router and /start-task share
 ```
 
 The pipeline itself lives in `payload/`. Bump `VERSION`, tag a release

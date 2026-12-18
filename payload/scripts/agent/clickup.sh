@@ -3,7 +3,8 @@
 #
 #   clickup.sh fetch   <task-id>             Pull the task into .work/<task-id>/clickup/
 #   clickup.sh comment <task-id> <file>      Post the file's text as a task comment
-#   clickup.sh status  <task-id> ["<status>"] Move the task to a status (default: CLICKUP_REVIEW_STATUS)
+#   clickup.sh status  <task-id>             Move the task forward to CLICKUP_REVIEW_STATUS
+#                                            (the shipper, once the MR is open, #225)
 #   clickup.sh attach  <task-id> [--record <file>] <file>...
 #                                            Upload files as task attachments.
 #                                            --record appends "<name>\t<url>"
@@ -13,6 +14,11 @@
 #                                            and assign it to you (start-task.sh, #205)
 #   clickup.sh done    <task-id>             Move the task forward to CLICKUP_DONE_STATUS
 #                                            (cleanup-task.sh, once its MR is merged, #207)
+#   clickup.sh id      <task-id-or-url>      Print the task id a ClickUp task URL names
+#                                            (start-task.sh, #208, #225). Needs no token.
+#
+# Every status write goes forward only (move_forward): a task already at or
+# past the status, and any done or closed task, is left alone.
 #
 # For an MR review (<task-id> is mr-<iid>, ADR 0003), fetch reads the ClickUp
 # task stored in its task state into .work/mr-<iid>/clickup/, and every write
@@ -27,6 +33,35 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/leak-lib.sh"
+
+# task_id <id-or-url>: the task id the user means (#208, #225). A ClickUp task
+# URL in place of the id: anything with :// or clickup.com in it is read as
+# one. Accepted: app.clickup.com/t/<id> and app.clickup.com/t/<team-id>/<CUSTOM-ID>,
+# with or without http(s)://, any ?query or #fragment ignored. Anything else is
+# printed as given. An unknown URL: the accepted forms on stderr, exit 1.
+# No token and no ClickUp call: `clickup.sh id` runs before both are needed.
+task_id() {
+  local in="$1" u rest id=""
+  if [[ $in != *://* && $in != *clickup.com* ]]; then printf '%s\n' "$in"; return 0; fi
+  u="${in%%#*}"; u="${u%%\?*}"
+  case "$u" in https://*) u="${u#https://}" ;; http://*) u="${u#http://}" ;; esac
+  rest="${u#app.clickup.com/t/}"
+  if [ "$rest" != "$u" ]; then
+    rest="${rest%/}"
+    if [[ $rest =~ ^[A-Za-z0-9_-]+$ ]]; then id="$rest"
+    elif [[ $rest =~ ^[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)$ ]]; then id="${BASH_REMATCH[1]}"; fi
+  fi
+  if [ -z "$id" ]; then
+    echo "Not a ClickUp task URL: $in" >&2
+    echo "Give the task id, or its URL in one of these forms (with or without https://):" >&2
+    echo "  app.clickup.com/t/<id>" >&2
+    echo "  app.clickup.com/t/<team-id>/<CUSTOM-ID>" >&2
+    return 1
+  fi
+  printf '%s\n' "$id"
+}
+if [ "${1:-}" = id ]; then task_id "${2:?usage: clickup.sh id <task-id-or-url>}"; exit; fi
+
 require curl jq
 
 : "${CLICKUP_API_BASE:=https://api.clickup.com/api}"
@@ -227,12 +262,17 @@ comment() {
   echo "Commented on $TASK"
 }
 
+# status: move the task forward to CLICKUP_REVIEW_STATUS once its MR is open
+# (the shipper, on every ship). Forward only, like start and done (#225): a
+# re-ship never moves a task back from QA, nor reopens a done or closed one.
+# It takes no status of its own: every status write comes from a setting.
 status() {
-  local st="${3:-${CLICKUP_REVIEW_STATUS:-}}" tid
-  [ -n "$st" ] || { echo "No status given and CLICKUP_REVIEW_STATUS is not set: leaving the status alone."; return 0; }
-  tid="$(real_id "$TASK")"
-  api PUT "/v2/task/$tid" "$(jq -n --arg s "$st" '{status: $s}')" >/dev/null
-  echo "Moved $TASK to \"$st\""
+  local want="${CLICKUP_REVIEW_STATUS:-}" q task
+  [ $# -le 2 ] || { echo "usage: clickup.sh status <task-id>  (moves it forward to CLICKUP_REVIEW_STATUS; it takes no status of its own)" >&2; exit 2; }
+  [ -n "$want" ] || { echo "CLICKUP_REVIEW_STATUS isn't set: ClickUp task $TASK is left as it is."; return 0; }
+  q="$(id_query "$TASK")"
+  task="$(api GET "/v2/task/$TASK${q:+?$q}")" || return 1
+  move_forward "$task" "$want" CLICKUP_REVIEW_STATUS
 }
 
 attach() {

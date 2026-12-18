@@ -251,9 +251,10 @@ admin policy that blocks MCP servers doesn't affect any of this.
      (default `"in progress"`) and assigns it to you; the shipper moves it to
      `CLICKUP_REVIEW_STATUS` once the MR is open; `/cleanup` moves it to
      `CLICKUP_DONE_STATUS` (empty by default) once the MR is merged. Use each status's exact name
-     in your ClickUp space. Empty leaves that step alone. The start is forward
+     in your ClickUp space. Empty leaves that step alone. Every move is forward
      only: it reads the list's status order, and a task already at or past the
-     start status, or done or closed, is left alone. It only ever adds you as an
+     status, or done or closed, is left alone, so a re-ship never moves a task
+     back from QA. It only ever adds you as an
      assignee. It runs on every route, `--branch-only` and a bare id included,
      but never for an MR review. A wrong name, a failed call or a missing token
      only warns, listing the list's real statuses for a wrong name. The branch
