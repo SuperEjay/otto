@@ -187,7 +187,8 @@ KIND="$(state_kind "$TASK" 2>/dev/null)" || {
 HEAD_DIR="$REPO_ROOT"
 [ "$KIND" = MR_REVIEW ] && HEAD_DIR="$(review_worktree "$TASK")"
 # --peek judges a delivery task at its branch's tip, so a task you're not on
-# reads right too; evidence-lib.sh's approval_verify reads HEAD_REF as well.
+# reads right too. HEAD_REF is _head's alone: anything else judging the commit
+# is passed it (approval_verify, #224).
 HEAD_REF=HEAD
 if [ -n "$PEEK" ] && [ "$KIND" != MR_REVIEW ] && _b="$(state_branch "$TASK" 2>/dev/null)" &&
    git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$_b"; then
@@ -398,7 +399,7 @@ decide() {
   fp="$(_checksum @HEAD mr.md clickup-comment.md evidence/evidence.md auto-decisions.md)"
   # Approving records the evidence approval (ADR 0011); an evidence file
   # changed since voids it, and the stop comes back.
-  if ! _approved pre-ship "$fp" || ! approval_verify "$TASK" > /dev/null 2>&1; then
+  if ! _approved pre-ship "$fp" || ! approval_verify "$TASK" "$(_head)" > /dev/null 2>&1; then
     local gaps gap_note=""
     gaps="$(sed -n '/^## Gaps/,/^## /p' "$DIR/verification.md" 2>/dev/null | grep -c '^- ')" || true
     if [ "${gaps:-0}" -gt 0 ]; then
