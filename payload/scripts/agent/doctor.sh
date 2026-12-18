@@ -64,6 +64,16 @@ elif [ -f .agent.env.example ]; then
   if [ -n "$unset_keys" ]; then result WARN ".agent.env doesn't set: ${unset_keys% } (defaults apply; copy any you want from .agent.env.example)"
   else result PASS ".agent.env sets every setting in .agent.env.example"; fi
 fi
+# The ClickUp status settings (#205): unset or empty, that step leaves the
+# task's status alone. install.sh seeds only a new .agent.env (ADR 0007), so an
+# existing one doesn't get a new setting: name each, with the line to add.
+if [ -f .agent.env ]; then
+  for pair in 'CLICKUP_START_STATUS|in progress|/start-task' 'CLICKUP_REVIEW_STATUS|in review|the shipper, once the MR is open,'; do
+    IFS='|' read -r key example who <<<"$pair"
+    value="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$key=[\"']?([^\"']*)[\"']?[[:space:]]*\$/\2/p" .agent.env | tail -n1)"
+    [ -n "$value" ] || result INFO "$key isn't set, so $who leaves the ClickUp task's status alone. To have it move the task, add to .agent.env: $key=\"$example\" (your status's exact name)"
+  done
+fi
 
 # ---------- personal rules (ADR 0009) ----------
 # Which master install, /start-task and /review-mr copy your rules from. A
@@ -148,6 +158,32 @@ if printf '%s' "$code_version" | grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
   else result FAIL "VS Code $code_version is older than $MIN_CODE: update it (agents, skills and hooks need $MIN_CODE+)"; fi
 else
   result WARN "can't tell the VS Code version (no code on PATH): it needs $MIN_CODE or later"
+fi
+
+# ---------- VS Code's Co-authored-by trailer (#210) ----------
+# VS Code (1.117+) adds "Co-authored-by: Copilot" to agent commits unless
+# git.addAICoAuthor is "off". commit.sh takes it out of Otto's commits; turning
+# it off keeps it out of every commit. The user settings.json is in one of
+# these. Under WSL, VS Code runs on Windows, so it's in the Windows profile.
+# OTTO_WINDOWS_USERS stands in for /mnt/c/Users (for the tests).
+coauthor_off='"git.addAICoAuthor": "off"'
+vs_settings=()
+for f in "$HOME/.config/Code/User/settings.json" "$HOME/Library/Application Support/Code/User/settings.json" \
+         "${OTTO_WINDOWS_USERS:-/mnt/c/Users}"/*/AppData/Roaming/Code/User/settings.json; do
+  [ -f "$f" ] && vs_settings+=("$f")
+done
+if [ "${#vs_settings[@]}" -eq 0 ]; then
+  result INFO "no VS Code settings.json found (in ~/.config/Code/User, ~/Library/Application Support/Code/User or a Windows profile under /mnt/c/Users): make sure your user settings have $coauthor_off, or VS Code adds a Co-authored-by trailer to agent commits"
+else
+  for f in "${vs_settings[@]}"; do
+    # The last uncommented "git.addAICoAuthor" line wins, as in VS Code.
+    v="$(grep -E '^[[:space:]]*[{,]?[[:space:]]*"git\.addAICoAuthor"[[:space:]]*:' "$f" | tail -n1 | sed -E 's/.*"git\.addAICoAuthor"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/')"
+    if [ "$v" = off ]; then result PASS "git.addAICoAuthor is off in $f"
+    else
+      [ -n "$v" ] && what="\"$v\"" || what="not set"
+      result WARN "git.addAICoAuthor is $what in $f: add $coauthor_off, or VS Code adds a Co-authored-by trailer to agent commits (commit.sh takes it out of Otto's)"
+    fi
+  done
 fi
 
 # ---------- finished tasks to clean up (ADR 0003, #132) ----------

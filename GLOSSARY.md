@@ -23,7 +23,7 @@ The user's decision, made with `waive-failure.sh` and a reason, that a failing t
 _Avoid_: exemption, override, skip
 
 **Evidence approval**:
-The user's sign-off on a specific set of evidence files at a specific commit. It becomes invalid if any approved file changes or HEAD moves.
+The user's sign-off on a specific set of evidence files at a specific commit, recorded in `evidence/APPROVED`. In an auto run it is the user's reply at the pre-ship stop (`approve`, or `approve without AC-2` to leave items out, ADR 0011); in manual mode, `approve-evidence.sh` in their own terminal. It becomes invalid if any approved file or the manifest changes, or HEAD moves.
 _Avoid_: evidence sign-off, approval stamp
 
 ### Running a task

@@ -144,6 +144,33 @@ check "verifier: read-only: no tests added, nothing changed or committed" 'mr ve
 check "verifier: failures are findings, not fixes" 'mr verifier "finding, not a fix"'
 check "verifier: ACs are left to the reviewer" 'mr verifier "reviewer grades the acceptance criteria"'
 
+# ---------- the pre-ship stop: the user reviews the code there too (#211) ----------
+P="$A/pipeline.agent.md"
+PRE="$(grep -E '^\| `pre-ship` \|' "$P")"
+check "pipeline: the pre-ship row sorts a reply into code, MR text and evidence" '[[ "$PRE" == *"**code**"*"add-user-finding.sh"* ]] && [[ "$PRE" == *"**MR text**"*"shipper"* ]] && [[ "$PRE" == *"**evidence**"*"evidence"* ]]'
+check "pipeline: the pre-ship row asks when it can't tell which kind" '[[ "$PRE" == *"can"?"t tell"*"ask"* ]]'
+check "pipeline: add-user-finding.sh is one of the scripts it may run" 'section pipeline Rules | grep -q "add-user-finding.sh"'
+
+# ---------- approving the evidence in chat at the pre-ship stop (#212, ADR 0011) ----------
+E="$A/evidence.agent.md"
+check "evidence: the manifest is a plain list, no checkboxes anywhere" '! grep -qE "\- \[[ xX]\]" "$E" && ! grep -qiw "tick" "$E" && grep -qF -- "- AC-1 · \`" "$E"'
+check "evidence: its reply to the user has no run approve-evidence.sh step" '! grep -E "^   > " "$E" | grep -q "approve-evidence"'
+check "evidence: retakes keep the rest of the manifest as it is" 'grep -qi "retake" "$E"'
+check "evidence: the manual Next line approves with approve-evidence.sh [--without ...]" 'grep -E "^- Evidence ready" "$E" | grep -q "approve-evidence.sh <task-id> \[--without"'
+check "pipeline: the pre-ship row still starts with evidence, and routes retake to it" '[[ "$PRE" == "| \`pre-ship\` | **evidence**"*"retake AC-2"* ]]'
+check "pipeline: the pre-ship row knows approve without" '[[ "$PRE" == *"approve without"* ]]'
+check "pipeline: an approval can name evidence to leave out: approve --without" 'section pipeline "Answering a stop" | grep -q "approve without" && section pipeline "Answering a stop" | grep -qF "approve --without"'
+check "pipeline instructions: no evidence checkboxes, approval only on the user's reply" '! grep -qi "checkbox" "$ROOT/payload/pipeline-instructions.md" && grep -q "pre-ship" "$ROOT/payload/pipeline-instructions.md"'
+check "shipper: no checkbox wording" '! grep -qi "checkbox" "$A/shipper.agent.md"'
+
+# ---------- one plain-language ClickUp comment, screenshots linked (#213) ----------
+SH="$A/shipper.agent.md"
+check "shipper: the ClickUp comment template, as in the issue" 'grep -qx "\*\*Action Taken\*\*" "$SH" && grep -qx "\*\*Tested Scenarios\*\*" "$SH" && grep -qF -- "- ✅ <scenario in plain words> ([screenshot](evidence/<file>))" "$SH" && grep -qx "Merge request: <mr-link>" "$SH"'
+check "shipper: no AC ids, file paths, code names or commands in the comment" 'grep -qi "no AC ids, file paths, code names or commands" "$SH"'
+check "shipper: writes clickup-comment.md with mr.md, in the write run" 'grep -q "clickup-comment.md" "$SH" && auto shipper "clickup-comment.md"'
+check "shipper: no separate MR-link comment; upload-evidence.sh posts the one comment" '! grep -q "clickup.sh comment" "$SH" && grep -q "upload-evidence.sh <task-id>\`" "$SH"'
+check "pipeline: a reply about clickup-comment.md at pre-ship goes to the shipper" '[[ "$PRE" == *"clickup-comment.md"*"shipper"* ]]'
+
 # ---------- gap-checker: the user picks it at the pre-ship stop (#123) ----------
 G="$A/gap-checker.agent.md"
 check "gap-checker: exists, pinned to Claude Sonnet 5.5" '[ -f "$G" ] && frontmatter gap-checker | grep -qx "model: '"'"'Claude Sonnet 5.5'"'"'"'
@@ -201,6 +228,11 @@ check "reviewer: the checklist reports behaviour that changed without its docs" 
 check "rules: the rules stay short (under 90 lines)" '[ "$(wc -l < "$PI")" -lt 90 ]'
 # No agent tells an agent to put a workflow id or fix(review) in a commit or the MR.
 check "agents: no commit message with AC-n, CR-n or fix(review)" '! grep -nE "(commit|-m ).*(AC-n|CR-n|fix\(review\))|fix\(review\)|cover AC-n" "$A"/*.agent.md'
+# ---------- agents commit only through commit.sh (#210) ----------
+for ag in implementer review-responder; do
+  check "$ag: commits through scripts/agent/commit.sh, never a raw git commit" 'grep -qF "scripts/agent/commit.sh <task-id>" "$A/$ag.agent.md" && ! grep -q "git commit" "$A/$ag.agent.md"'
+done
+check "no agent runs a raw git commit" '! grep -l "git commit" "$A"/*.agent.md'
 check "evidence: uploaded files are named by behaviour, never by AC id" '! grep -nE "AC-[0-9n<][-a-z0-9<>]*\.(png|md)" "$A/evidence.agent.md"'
 check "shipper: the mr.md template has no AC ids or Acceptance criteria heading" '! awk "/^~~~markdown/{on=1;next} /^~~~/{on=0} on" "$A/shipper.agent.md" | grep -qE "AC-|AC,|Acceptance criteria"'
 
