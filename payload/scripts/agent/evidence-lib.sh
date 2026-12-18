@@ -3,6 +3,8 @@
 # don't run. The approval record (evidence/APPROVED) is written and checked only
 # here: next-stage.sh approve (the user's reply at the pre-ship stop, ADR 0011)
 # and approve-evidence.sh write it, upload-evidence.sh and the ship gate check it.
+# Callers never open it: upload-evidence.sh keys its upload record on
+# approval_id (#224).
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -66,13 +68,15 @@ approval_write() {
   rm -f "$ev/UPLOADED"
 }
 
-# approval_verify <task>
-# Succeeds when the approval exists, was given at HEAD, and no approved file
-# changed since. Prints the approved evidence files (not the manifest), one per
-# line, relative to the evidence folder. On failure, prints why to stderr and
-# returns 1. Approvals that recorded a short sha (v1.1.0) still match.
+# approval_verify <task> [<commit>]
+# Succeeds when the approval exists, was given at <commit> (any rev; default
+# HEAD), and no approved file changed since. next-stage.sh --peek passes the
+# task branch's tip (#209, #224). Prints the approved evidence files (not the
+# manifest), one per line, relative to the evidence folder. On failure, prints
+# why to stderr and returns 1. Approvals that recorded a short sha (v1.1.0)
+# still match.
 approval_verify() {
-  local ev approved at head hash name files=""
+  local ev approved at head hash name files="" commit="${2:-HEAD}"
   ev="$(task_dir "$1")/evidence"; approved="$ev/APPROVED"
   if [ ! -f "$approved" ]; then
     echo "Evidence is not approved yet. Review ${ev#"$REPO_ROOT"/}/evidence.md, then reply approve at the pre-ship stop, or run:" >&2
@@ -80,7 +84,8 @@ approval_verify() {
     return 1
   fi
   at="$(sed -nE '1s/.* at commit ([0-9a-f]{7,40}).*/\1/p' "$approved")"
-  head="$(git rev-parse "${HEAD_REF:-HEAD}")"   # next-stage.sh --peek: the task branch's tip (#209)
+  head="$(git rev-parse --verify --quiet "$commit^{commit}")" ||
+    { echo "Not a commit: $commit." >&2; return 1; }
   if [ -z "$at" ] || [ "${head#"$at"}" = "$head" ]; then
     echo "Evidence was approved at commit ${at:-(unknown)}, but HEAD is now ${head:0:7}." >&2
     echo "The screenshots may not show the code that ships. Re-capture with the evidence agent and approve again." >&2
@@ -96,6 +101,21 @@ approval_verify() {
     [ "$name" = "evidence.md" ] || files="$files$name"$'\n'
   done < "$approved"
   printf '%s' "$files"
+}
+
+# approval_id <task>: the approval's id, the sha256 of evidence/APPROVED. A
+# new approval gets a new id. Fails, printing nothing, when there's none.
+approval_id() {
+  local approved; approved="$(task_dir "$1")/evidence/APPROVED"
+  [ -f "$approved" ] || return 1
+  sha256 "$approved"
+}
+
+# approval_copied <task> <file>: succeeds when <file> is a byte copy of
+# evidence/APPROVED, as UPLOADED was before #213 for an approved set already up.
+approval_copied() {
+  local approved; approved="$(task_dir "$1")/evidence/APPROVED"
+  [ -f "$approved" ] && [ -f "$2" ] && cmp -s "$2" "$approved"
 }
 
 # approval_summary <task>: the approval's header, e.g. "approved <time> by <name> at commit <sha>".

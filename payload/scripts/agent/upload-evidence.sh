@@ -36,7 +36,6 @@ MODE="${2:-}"
 BRANCH="$(state_branch "$TASK")" || exit 1   # no branch yet: no ClickUp write (ADR 0010)
 DIR="$(task_dir "$TASK")"
 EV="$DIR/evidence"
-APPROVED="$EV/APPROVED"
 UPLOADED="$EV/UPLOADED"
 COMMENT="$DIR/clickup-comment.md"
 
@@ -46,11 +45,11 @@ if [ "$MODE" = "--check" ]; then
   exit 0
 fi
 
-# Before #213, UPLOADED was a copy of APPROVED: that set is already posted.
-if [ -f "$UPLOADED" ] && cmp -s "$UPLOADED" "$APPROVED"; then
+# Before #213, UPLOADED was a copy of the approval: that set is already posted.
+if approval_copied "$TASK" "$UPLOADED"; then
   echo "This approved set was already uploaded. Nothing to do."; exit 0
 fi
-stamp="# approval $(sha256 "$APPROVED")"
+stamp="# approval $(approval_id "$TASK")"
 if [ -f "$UPLOADED" ] && [ "$(head -n1 "$UPLOADED")" != "$stamp" ]; then rm -f "$UPLOADED"; fi
 if [ -f "$UPLOADED" ] && grep -q '^# posted ' "$UPLOADED"; then
   echo "The ClickUp comment for this approved set is already posted. Nothing to do."; exit 0

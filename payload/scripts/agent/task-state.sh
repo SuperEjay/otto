@@ -18,6 +18,7 @@
 #   state_branchless <task>     status 0 for a delivery task whose BRANCH is still empty
 #                               (started with only its id, ADR 0010), 1 otherwise; prints nothing
 #   state_mr_iid <task>         the merge request's iid           required
+#   state_mr_iid_if_any <task>  the same, or nothing when there's no MR yet  default empty
 #   state_clickup_id <task>     an MR review's ClickUp task       default empty
 #   state_target_branch <task>  the branch an MR review's MR targets  default empty
 #   state_adopted <task>        mr or branch for an adopted task (ADR 0004)  default empty
@@ -29,6 +30,15 @@
 #                               (duo-round-lib.sh). A file from before #106 has
 #                               REVIEW_IDS (checksums) instead, read here too  default empty
 #   state_reviewed_sha <task>   commit the reviewer last reviewed default empty
+#   state_shape <task>          the task's shape (#223), one word, checked in this order:
+#                                 review       an MR review (ADR 0003)
+#                                 branch-only  a branch-only task (#202)
+#                                 branchless   a delivery task with no branch yet (ADR 0010)
+#                                 branch       a delivery task with its branch
+#                               Switch on it instead of asking the predicates in turn.
+#                               A file with no BRANCH line is branch: state_branch reports it.
+#   state_tasks                 every task id in the work folder (each with a state.env),
+#                               one per line, by id; nothing when there are none
 #
 #   state_init <task> [branch]             create the file (no-op if it exists); with
 #                                          no branch, BRANCH stays empty (ADR 0010)
@@ -103,6 +113,7 @@ state_branchless() {
 state_mr_iid() {
   _state_required "$1" MR_IID "No MR for $1 yet (no MR_IID in $(_state_name "$1")). Run scripts/agent/create-mr.sh $1 first."
 }
+state_mr_iid_if_any() { _state_optional "$1" MR_IID ""; }
 state_review_round() { _state_optional "$1" REVIEW_ROUND 0; }
 state_review_seen()  { local v; v="$(_state_optional "$1" REVIEW_SEEN "")" || return 1; [ -n "$v" ] || v="$(_state_optional "$1" REVIEW_IDS "")" || return 1; printf '%s\n' "$v"; }
 state_reviewed_sha() { _state_optional "$1" REVIEWED_SHA ""; }
@@ -110,6 +121,23 @@ state_clickup_id()   { _state_optional "$1" CLICKUP_ID ""; }
 state_target_branch() { _state_optional "$1" TARGET_BRANCH ""; }
 state_adopted()      { _state_optional "$1" ADOPTED ""; }   # mr | branch: an adopted task (ADR 0004)
 state_branch_only()  { [ "$(_state_get "$1" BRANCH_ONLY 2>/dev/null)" = yes ]; }   # #202
+
+# The order of the checks lives here only, so callers never repeat it.
+state_shape() {
+  _state_require_file "$1" || return 1
+  if state_is_review "$1"; then echo review
+  elif state_branch_only "$1"; then echo branch-only
+  elif state_branchless "$1"; then echo branchless
+  else echo branch
+  fi
+}
+state_tasks() {
+  local f
+  for f in "$WORK_DIR"/*/state.env; do
+    [ -f "$f" ] && basename "$(dirname "$f")"
+  done
+  return 0
+}
 
 # _state_check <task> <KEY> <value>: refuse a value that would break the format.
 _state_check() {
