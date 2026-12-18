@@ -128,6 +128,37 @@ check "gate: short-sha approvals (v1.1.0 format) still match" '[ $? -eq 0 ]'
 gate T1 deploy
 check "gate: unknown action is refused" '[ $? -eq 2 ]'
 
+# ---------- evidence-lib: the commit is an argument, APPROVED has one owner (#224) ----------
+# ev <function> <args>: call an evidence-lib function; its output in $T/out.txt.
+ev() { bash -c 'source scripts/agent/config.sh; source scripts/agent/evidence-lib.sh; "$@"' _ "$@" > "$T/out.txt" 2>&1; }
+approve; at="$(git rev-parse HEAD)"
+git commit -q --allow-empty -m "after the approval"
+ev approval_verify T1 "$at"
+check "approval_verify <task> <commit>: the approved commit passes while HEAD has moved" '[ $? -eq 0 ] && grep -qx AC-1.md "$T/out.txt"'
+ev approval_verify T1
+check "approval_verify <task>: judges HEAD by default, refused once it moved" '[ $? -ne 0 ] && grep -q "approved at commit" "$T/out.txt"'
+ev approval_verify T1 HEAD
+check "approval_verify <task> <commit>: a commit that isn't the approved one is refused" '[ $? -ne 0 ] && grep -q "approved at commit" "$T/out.txt"'
+export HEAD_REF="$at"; ev approval_verify T1; rc=$?; unset HEAD_REF
+check "approval_verify reads no HEAD_REF from the environment" '[ $rc -ne 0 ]'
+git reset -q --keep "$at"
+ev approval_id T1
+check "approval_id: the sha256 of APPROVED, the id UPLOADED is keyed on" '[ $? -eq 0 ] && [ "$(cat "$T/out.txt")" = "$(sha256sum $W/evidence/APPROVED | cut -d" " -f1)" ]'
+cp $W/evidence/APPROVED "$T/copy"; echo other > "$T/other"
+ev approval_copied T1 "$T/copy"
+check "approval_copied: a byte copy of APPROVED (an UPLOADED from before #213) is recognised" '[ $? -eq 0 ]'
+ev approval_copied T1 "$T/other"
+check "approval_copied: any other file isn't" '[ $? -ne 0 ]'
+ev approval_copied T1 "$T/missing"
+check "approval_copied: a missing file isn't" '[ $? -ne 0 ]'
+mv $W/evidence/APPROVED "$T/approved.keep"
+ev approval_id T1
+check "approval_id with no approval: fails, prints nothing on stdout" '[ $? -ne 0 ]'
+ev approval_copied T1 "$T/copy"
+check "approval_copied with no approval: fails" '[ $? -ne 0 ]'
+mv "$T/approved.keep" $W/evidence/APPROVED
+check "upload-evidence.sh doesn't know the APPROVED file: evidence-lib owns it (#224)" '! grep -q APPROVED $S/upload-evidence.sh'
+
 # ---------- approve-evidence.sh: the user's terminal approval, no checkboxes (#212) ----------
 # ae <args> [answer]: approve-evidence.sh T1 <args> in a terminal (script gives it one), typing <answer>.
 ae() { local answer="$1"; shift; printf '%s\n' "$answer" | script -qec "$S/approve-evidence.sh T1 $([ $# -eq 0 ] || printf '%q ' "$@")" /dev/null > "$T/out.txt" 2>&1; aerc=$?; }

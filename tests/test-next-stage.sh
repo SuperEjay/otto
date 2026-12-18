@@ -436,7 +436,12 @@ next T1 approve; next T1
 check "approved with the new comment: the shipper ships" '[ "$out" = "$SHIP" ]'
 echo "- CR-9: decided after the stop" >> $W/auto-decisions.md; next T1
 check "auto-decisions.md changed after approval: the pre-ship stop again" '[[ "$out" == "stop pre-ship "* ]]'
-next T1 approve; next T1
+next T1 approve
+# --peek from another branch passes the task branch's tip to approval_verify (#224).
+br="$(git branch --show-current)"; git switch -q main
+next T1 --peek
+check "--peek from another branch: the approval is judged at the task branch's tip, so the shipper ships (#224)" '[ $rc -eq 0 ] && [ "$(head -n1 <<<"$out")" = "ship $SHIP" ]'
+git switch -q "$br"; next T1
 check "approved with the new auto-decision: the shipper ships" '[ "$out" = "run shipper AUTO RUN. Ship T1. The user confirmed the push at the pre-ship stop." ]'
 
 # ---------- the code review at the pre-ship stop: changes.md and a code change request (#211) ----------
