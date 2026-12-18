@@ -30,6 +30,10 @@ stopping only where a decision is yours:
 7. **Answer GitLab Duo's review:** triage its comments, fix (a Duo
    `suggestion` block is applied exactly as written), re-verify, push and reply.
 
+`<id>` can also be the task's URL, copied from ClickUp
+(`/start-task 'https://app.clickup.com/t/86c1abcde' <slug>`): the id is taken
+out of it (#208).
+
 Already started the work by hand? `/start-task <id> --mr <iid>` (your own open
 MR) or `--branch <branch>` adopts it and runs it through the same stages
 (ADR 0004).

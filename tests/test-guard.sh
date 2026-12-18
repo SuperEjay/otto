@@ -206,6 +206,9 @@ sh deny  'scripts/agent/start-task.sh T-1 --branch-only && git push origin feat/
 sh deny  'scripts/agent/start-task.sh T-1 --branch-only; git push -u origin HEAD'
 sh deny  'git push -u origin feature/T-1 # start-task.sh T-1 --branch-only'
 sh deny  'scripts/agent/start-task.sh T-1 --branch-only && git push --force origin feature/T-1'
+sh allow "scripts/agent/start-task.sh 'https://app.clickup.com/t/86c1abcde?comment=9&x=1#s' login-form"   # a task URL (#208)
+sh allow "scripts/agent/start-task.sh 'https://app.clickup.com/t/9012345/DEV-123'"
+sh ask   "scripts/agent/start-task.sh 'https://app.clickup.com/t/86c1abcde' --branch-only"   # still asks (#202)
 sh allow 'scripts/agent/start-review.sh 142 86abc'
 sh allow 'scripts/agent/set-review-spec.sh 142 86abc'
 sh deny  'echo CLICKUP_ID=1 >> .work/mr-142/state.env'
