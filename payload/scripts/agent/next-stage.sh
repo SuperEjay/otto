@@ -60,6 +60,11 @@
 #   evidence          evidence/evidence.md "Commit:" = HEAD, or run evidence.
 #   pre-ship          mr.md missing: run shipper (write it, don't push). Then the
 #                     pre-ship stop; approve needs the evidence approval at HEAD.
+#                     Showing it writes changes.md (changes-lib.sh, #211): the
+#                     code to review, not part of the fingerprint. A code change
+#                     the user asks for there is a finding from the user in
+#                     code-review.md (add-user-finding.sh): an open quick fix,
+#                     so the review step above sends it to the implementer.
 #                     Approved: run shipper (ship). MR_IID recorded: end.
 #   Duo round         REVIEW_ROUND 0: end. Newer than review-triage.md's "Round:":
 #                     run review-responder (triage). "Replied: yes": end. Then
@@ -127,6 +132,7 @@ source "$(dirname "$0")/ship-gate.sh"
 source "$(dirname "$0")/findings-lib.sh"
 source "$(dirname "$0")/duo-round-lib.sh"
 source "$(dirname "$0")/review-lib.sh"
+source "$(dirname "$0")/changes-lib.sh"
 
 # A plan with more S slices than this stops for the user (ADR 0001).
 MAX_PLAN_SLICES=6
@@ -363,7 +369,7 @@ decide() {
       # Without Playwright, the user can check them in VS Code's browser (#123).
       has_playwright || gap_note="$gap_note Optional: pick the gap-checker agent and say \"Check the gaps for $TASK\"."
     fi
-    _stop pre-ship "$fp" "Before the push: review $REL/evidence/evidence.md, $REL/mr.md and $REL/auto-decisions.md.$gap_note Tick the evidence you approve and run scripts/agent/approve-evidence.sh $TASK in your own terminal. Approving this stop confirms the push."
+    _stop pre-ship "$fp" "Before the push: review the code in $REL/changes.md (every commit and each file's diff; or in VS Code: Source Control, Graph, right-click the branch's latest commit, Compare with Merge Base), then $REL/evidence/evidence.md, $REL/mr.md and $REL/auto-decisions.md.$gap_note To change the code, the evidence or the MR text, reply with what to change. Tick the evidence you approve and run scripts/agent/approve-evidence.sh $TASK in your own terminal. Approving this stop confirms the push."
     return
   fi
   _run shipper "Ship $TASK. The user confirmed the push at the pre-ship stop."
@@ -693,4 +699,10 @@ esac
 write_status
 log_run "$VERB" "$WHAT"
 [ -n "$AUTO_PLAN" ] && record_auto_plan "$AUTO_PLAN"
+# The pre-ship stop shows the code (#211): changes.md, from HEAD, written again
+# each time the stop is shown. Not an input or part of the fingerprint.
+if [ "$VERB" = stop ] && [ "$WHAT" = pre-ship ] && ! changes_write "$TASK" "$DIR/changes.md"; then
+  printf '# Changes: %s\norigin/%s (the base branch) can not be read here, so the diff is missing. Run git fetch origin, then scripts/agent/next-stage.sh %s.\n' \
+    "$TASK" "$(review_target "$TASK")" "$TASK" > "$DIR/changes.md"
+fi
 echo "$LINE"

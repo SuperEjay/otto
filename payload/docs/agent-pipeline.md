@@ -30,8 +30,8 @@ from its "Next:" line.
               evidence
                     │
                     ▼
-              shipper: writes mr.md ············· ⏸ pre-ship: YOU tick evidence.md and run
-                    │                               approve-evidence.sh
+              shipper: writes mr.md ············· ⏸ pre-ship: YOU review changes.md, tick
+                    │                               evidence.md, run approve-evidence.sh
                     ▼
               shipper: ship gate, push, MR, approved evidence to ClickUp
                     │
@@ -394,12 +394,39 @@ afterwards, the stop comes back.
 | `review` | A finding without a clear decision (including a blocker recommended debt or skip), or a fix routed to requirements or re-plan | Decide those findings in code-review.md |
 | `fix-limit` | `MAX_AUTO_FIX_ROUNDS` fix rounds used and the work still needs fixing | Approve for more rounds, or say how to go on |
 | `stalled` | A stage ran and changed nothing | Read its **Result:** line in the block. Approve to run it once more, or say how to go on. When it's the planner updating plan.md for changed requirements, approving keeps the plan as it is |
-| `pre-ship` | Before the push | Review evidence.md, mr.md and auto-decisions.md, tick the evidence, run `scripts/agent/approve-evidence.sh <id>` in your own terminal, then approve. This approval is your push confirmation. |
+| `pre-ship` | Before the push | Review the code in changes.md, then evidence.md, mr.md and auto-decisions.md (see "Reviewing the code at pre-ship"). Tick the evidence, run `scripts/agent/approve-evidence.sh <id>` in your own terminal, then approve. This approval is your push confirmation. Or reply with a change to the code, the MR text or the evidence. |
 | `duo` | After a Duo round: ASK threads, or fixes not yet pushed | Review review-triage.md, then approve the push or answer the ASK threads |
 | `spec` | MR review: no ClickUp task found for the MR | Reply with a ClickUp task id or the acceptance criteria, or approve reviewing against the MR description alone (the report says the spec check was weak) |
 | `focus` | MR review: the MR changes more than `MR_REVIEW_MAX_FILES` files (lockfiles and generated files don't count) | Reply with what to review, or approve to review the files with the most churn |
 | `findings` | MR review: always, once the review is written | Mark each finding in code-review.md post, debt or skip, then approve. Each post asks for your confirmation |
 | `plan`, `review`, `duo`, `verify`, `evidence`, `spec`, `focus` | The reason says a file is missing a line the router reads: plan.md's Stop flags, code-review.md after a review, review-triage.md's `Round:` or a Verdict other than `FIX`, `PUSH BACK` or `ASK`, verification.md's `Result:` or `Commit:`, evidence.md's `Commit:`, requirements.md's `Spec source:` in an MR review. Or, for `focus`, the MR's target branch can't be read: run `/review-mr <iid>` again | No approval passes it. Say what's wrong and the stage writes the file again, or fix the file yourself and reply `retry` |
+
+### Reviewing the code at pre-ship
+
+Each slice is committed as it's built, so VS Code's Source Control view shows
+nothing to review. The `pre-ship` stop is where you review the code, along with
+the evidence and the MR text: no extra stop, and none per slice.
+
+- **`.work/<id>/changes.md`**: written by `next-stage.sh` each time it shows
+  the stop, so it always matches HEAD. It lists every commit on the branch
+  (short sha and subject), the per-file stat against `origin/<BASE_BRANCH>`, and
+  each file's diff in a `diff` block. Open its Markdown preview to read it like
+  an MR. It's local only, never posted, and not part of what the stop's
+  approval is tied to (HEAD already is).
+- **In VS Code's own diff view**: open Source Control, then its Graph, right-click
+  the branch's latest commit and pick **Compare with Merge Base**. Every changed
+  file opens in one multi-file diff. VS Code has no command line for it.
+- **To change the code**, reply with what to change ("rename total to
+  grandTotal"). The orchestrator adds your words to code-review.md as a finding
+  from you (`User request`, Decision `fix`, Route `quick`, Status `open`, with
+  `add-user-finding.sh`). The implementer fixes it, then verify, review and
+  evidence run again (HEAD moved), and the stop comes back with a fresh
+  changes.md. It counts as a fix round.
+- **To change the MR text**, reply about mr.md: the shipper rewrites it.
+- **To change the evidence**, reply about it ("retake AC-2"): the evidence agent
+  does it.
+
+When the orchestrator can't tell which of the three a reply is, it asks you.
 
 The run ends when the MR is open, and again each time a Duo round is answered: run `/fetch-review <id>` after Duo's next review. An MR review ends once its findings are posted.
 
@@ -443,6 +470,9 @@ starts with `AUTO RUN`. Run by hand, the agents work as before. In an auto run:
   an end), the fix round and the commit. Read it to see how a run got where it
   is. Only `next-stage.sh` writes it, and agents can't change it. It has no
   token or model counts: Copilot doesn't give them to scripts.
+- **`.work/<id>/changes.md`:** the branch's commits and diffs, written at the
+  `pre-ship` stop for you to review the code. See "Reviewing the code at
+  pre-ship".
 - **`.work/<id>/auto-decisions.md`:** each **auto-decision**: what the pipeline
   decided for you, when, why and under which rule. A plan that went on without
   a stop has an entry, and so does each review finding the reviewer decided.
