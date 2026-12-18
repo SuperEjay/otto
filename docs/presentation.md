@@ -1,10 +1,10 @@
 # From ClickUp task to reviewed merge request
 
-How Otto delivers and reviews work, as of v2.8.0. This
+How Otto delivers and reviews work, as of v2.9.0. This
 is the team presentation written out as a document, one section per slide. The
 speaker notes are under each slide's **Notes**.
 
-Status as of 2026-12-03.
+Status as of 2026-12-18.
 
 ---
 
@@ -287,21 +287,21 @@ the first real check.
 
 ## 12. How it's built: test-first, decided in the open
 
-| 2,123 | 8 | 16 |
+| 2,579 | 10 | 17 |
 |---|---|---|
-| automated checks across 21 test scripts, all passing on main | architecture decision records: the [auto run](adr/0001-auto-run-through-an-orchestrator-and-subagents.md), [making it the main path](adr/0002-v2-auto-run-is-the-main-path.md), [MR review](adr/0003-mr-review-a-second-route.md), [adopting a branch or MR](adr/0004-a-task-can-adopt-an-existing-branch-or-mr.md), [live checks never feed the ship gate](adr/0005-a-live-browser-check-never-feeds-the-ship-gate.md), [install seeds `.agent.env` from detection](adr/0007-install-seeds-a-new-agent-env-from-detection.md), [base-branch failures don't block shipping](adr/0008-the-ship-gate-allows-test-failures-that-already-happen-on-the-base-branch.md), and [Otto keeps a copy of your personal rules](adr/0009-otto-keeps-a-copy-of-your-personal-rules-and-overwrites-it.md) | releases so far, from v1.0.0 to v2.8.0, each tagged on GitHub |
+| automated checks across 24 test scripts, all passing on main | architecture decision records: the [auto run](adr/0001-auto-run-through-an-orchestrator-and-subagents.md), [making it the main path](adr/0002-v2-auto-run-is-the-main-path.md), [MR review](adr/0003-mr-review-a-second-route.md), [adopting a branch or MR](adr/0004-a-task-can-adopt-an-existing-branch-or-mr.md), [live checks never feed the ship gate](adr/0005-a-live-browser-check-never-feeds-the-ship-gate.md), [install seeds `.agent.env` from detection](adr/0007-install-seeds-a-new-agent-env-from-detection.md), [base-branch failures don't block shipping](adr/0008-the-ship-gate-allows-test-failures-that-already-happen-on-the-base-branch.md), [Otto keeps a copy of your personal rules](adr/0009-otto-keeps-a-copy-of-your-personal-rules-and-overwrites-it.md), [requirements before the branch](adr/0010-requirements-before-the-branch-and-branch-only-tasks.md), and [evidence approved by your reply](adr/0011-evidence-is-approved-by-the-users-reply-at-the-pre-ship-stop.md) | releases so far, from v1.0.0 to v2.9.0, each tagged on GitHub |
 
 Every change lands on its own branch, test first, with each new test proven to
 fail before the fix.
 
 ---
 
-## 13. Where it stands: v2.8.0 is out; v3 moves to the Copilot harness
+## 13. Where it stands: v2.9.0 is out; v3 moves to the Copilot harness
 
 | Status | What |
 |---|---|
-| ✅ **Done** | v2.1.0 to v2.8.0 released: MR review, adopting your own work, applied suggestions, UI work without Playwright, gap checks, and cleanup of finished tasks. v2.6.0 fixes the planner saving its plan in an auto run (tried on a real run) and goes back to the v2.4.0 stops. v2.6.1 assigns the MR to you. v2.7.0 renames it to Otto, lets tests that already fail on the base branch through (or ones you waive), and fills in `.agent.env` on install. v2.7.1 makes a Laravel base-branch run and MR review load their own app code, not your checkout's. v2.8.0 refuses pushes and posts that carry workflow words or environment details (the leak gate), copies your personal rules into each project, has the agents read your project's coding standards, and makes tests own their data. `/review-mr` has been tried on a real GitLab MR, and it works. Pinned models are confirmed on a paid plan (#67). |
-| 🔶 **In progress** | First real runs: the leak gate and personal rules on a real task, base-branch failures and the waiver on a Laravel project, a task in a project without Playwright, and gap-checker in VS Code. |
+| ✅ **Done** | v2.1.0 to v2.9.0 released: MR review, adopting your own work, applied suggestions, UI work without Playwright, gap checks, and cleanup of finished tasks. v2.6.0 fixes the planner saving its plan in an auto run (tried on a real run) and goes back to the v2.4.0 stops. v2.6.1 assigns the MR to you. v2.7.0 renames it to Otto, lets tests that already fail on the base branch through (or ones you waive), and fills in `.agent.env` on install. v2.7.1 makes a Laravel base-branch run and MR review load their own app code, not your checkout's. v2.8.0 refuses pushes and posts that carry workflow words or environment details (the leak gate), copies your personal rules into each project, has the agents read your project's coding standards, and makes tests own their data. v2.9.0 starts a task from only its ClickUp id or URL with requirements first, shows you the code at the pre-ship stop and takes your evidence approval as a reply, writes one plain ClickUp comment, moves the ClickUp status forward on start, ship and cleanup, and adds `/tasks`. `/review-mr` has been tried on a real GitLab MR, and it works. Pinned models are confirmed on a paid plan (#67). |
+| 🔶 **In progress** | First real runs: a v2.9.0 task from its URL through the pre-ship reply and `/cleanup`, the leak gate and personal rules on a real task, base-branch failures and the waiver on a Laravel project, a task in a project without Playwright, and gap-checker in VS Code. |
 | ➡️ **Next** | `/cleanup` on real tasks, and the v3 spike (#151): VS Code is removing the Local harness the auto run uses in February 2027, so v3 moves to the Copilot harness, aiming for mid-January 2027. |
 
 ---
