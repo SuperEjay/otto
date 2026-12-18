@@ -52,6 +52,10 @@ _Avoid_: default, implicit approval
 The scripts' record of a task in `.work/<id>/state.env`: its kind (delivery or MR review), its branch (empty until its route is applied, ADR 0010), merge request and Duo review round, and for an MR review its ClickUp task and target branch instead of a branch and round. Scripts read and write it only through `task-state.sh`; it is data, never run as code.
 _Avoid_: state file, task env
 
+**Task shape**:
+What a task is, as one word its task state answers (`state_shape`): `review` (an MR review), `branch-only` (a branch-only task), `branchless` (a delivery task whose route isn't applied yet) or `branch` (a delivery task with its branch), checked in that order. Scripts switch on the word instead of asking the task state's predicates in turn.
+_Avoid_: task type, mode
+
 **Run log**:
 The router's record of an auto run in `.work/<id>/run.log`: one line for each decision it prints and each approval it records, only ever appended. Only the router writes it; it is not one of the inputs that tell a stalled stage.
 _Avoid_: history, audit log, trace

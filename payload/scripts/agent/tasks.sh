@@ -19,17 +19,16 @@ source "$(dirname "$0")/config.sh"
 NEXT_STAGE="$(dirname "$0")/next-stage.sh"
 
 n=0
-for f in "$WORK_DIR"/*/state.env; do
-  [ -f "$f" ] || continue
+for t in $(state_tasks); do
   n=$((n + 1))
-  t="$(basename "$(dirname "$f")")"
-  iid="$(_state_optional "$t" MR_IID "" 2>/dev/null)" || iid=""
+  iid="$(state_mr_iid_if_any "$t" 2>/dev/null)" || iid=""
   label="$t"; review=""
-  if state_is_review "$t"; then label="$t (review)"; review=yes; where="review worktree"
-  elif state_branch_only "$t"; then where="branch-only $(state_branch "$t" 2>/dev/null)"
-  elif state_branchless "$t"; then where="no branch yet"
-  else where="$(state_branch "$t" 2>/dev/null)" || where="(unreadable state)"
-  fi
+  case "$(state_shape "$t" 2>/dev/null)" in
+    review)      label="$t (review)"; review=yes; where="review worktree" ;;
+    branch-only) where="branch-only $(state_branch "$t" 2>/dev/null)" ;;
+    branchless)  where="no branch yet" ;;
+    *)           where="$(state_branch "$t" 2>/dev/null)" || where="(unreadable state)" ;;
+  esac
 
   wait=""
   if ! decision="$(bash "$NEXT_STAGE" "$t" --peek 2>&1)"; then
