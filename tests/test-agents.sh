@@ -150,6 +150,18 @@ check "pipeline: the pre-ship row sorts a reply into code, MR text and evidence"
 check "pipeline: the pre-ship row asks when it can't tell which kind" '[[ "$PRE" == *"can"?"t tell"*"ask"* ]]'
 check "pipeline: add-user-finding.sh is one of the scripts it may run" 'section pipeline Rules | grep -q "add-user-finding.sh"'
 
+# ---------- approving the evidence in chat at the pre-ship stop (#212, ADR 0011) ----------
+E="$A/evidence.agent.md"
+check "evidence: the manifest is a plain list, no checkboxes anywhere" '! grep -qE "\- \[[ xX]\]" "$E" && ! grep -qiw "tick" "$E" && grep -qF -- "- AC-1 · \`" "$E"'
+check "evidence: its reply to the user has no run approve-evidence.sh step" '! grep -E "^   > " "$E" | grep -q "approve-evidence"'
+check "evidence: retakes keep the rest of the manifest as it is" 'grep -qi "retake" "$E"'
+check "evidence: the manual Next line approves with approve-evidence.sh [--without ...]" 'grep -E "^- Evidence ready" "$E" | grep -q "approve-evidence.sh <task-id> \[--without"'
+check "pipeline: the pre-ship row still starts with evidence, and routes retake to it" '[[ "$PRE" == "| \`pre-ship\` | **evidence**"*"retake AC-2"* ]]'
+check "pipeline: the pre-ship row knows approve without" '[[ "$PRE" == *"approve without"* ]]'
+check "pipeline: an approval can name evidence to leave out: approve --without" 'section pipeline "Answering a stop" | grep -q "approve without" && section pipeline "Answering a stop" | grep -qF "approve --without"'
+check "pipeline instructions: no evidence checkboxes, approval only on the user's reply" '! grep -qi "checkbox" "$ROOT/payload/pipeline-instructions.md" && grep -q "pre-ship" "$ROOT/payload/pipeline-instructions.md"'
+check "shipper: no checkbox wording" '! grep -qi "checkbox" "$A/shipper.agent.md"'
+
 # ---------- gap-checker: the user picks it at the pre-ship stop (#123) ----------
 G="$A/gap-checker.agent.md"
 check "gap-checker: exists, pinned to Claude Sonnet 5.5" '[ -f "$G" ] && frontmatter gap-checker | grep -qx "model: '"'"'Claude Sonnet 5.5'"'"'"'

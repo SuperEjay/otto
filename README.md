@@ -66,7 +66,9 @@ See
   stopping only where a decision is yours (requirements, a risky plan, unclear
   review findings, before the push). Before the push, you review the code
   (`changes.md`, every commit and diff), the evidence and the MR text in one
-  stop, and can reply with a code change. Never with **Auto** in the model picker: it
+  stop, and can reply with a code change. One reply, `approve` (or
+  `approve without AC-2` to leave an item out), approves the evidence and
+  confirms the push. Never with **Auto** in the model picker: it
   cancels the pinned models. See
   [Daily use: auto run](payload/docs/agent-pipeline.md#daily-use-auto-run).
 - **No MCP needed:** ClickUp goes through its REST API, GitLab through `glab`.

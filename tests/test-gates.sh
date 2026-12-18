@@ -76,7 +76,7 @@ rm -f $W/evidence/APPROVED
 # ---------- ship gate: the rules, called directly ----------
 gate() { bash -c 'source scripts/agent/config.sh; source scripts/agent/ship-gate.sh; gate_require "$@"' _ "$@" > "$T/out.txt" 2>&1; }
 approve() { bash -c 'source scripts/agent/config.sh; source scripts/agent/evidence-lib.sh; approval_write T1 AC-1.md' > /dev/null; }
-mkdir -p $W/evidence; printf -- '- [x] AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; echo ok > $W/evidence/AC-1.md
+mkdir -p $W/evidence; printf -- '- AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; echo ok > $W/evidence/AC-1.md
 
 # verified <task>: the verified commit, as the ship gate tells the router (gate_verified).
 verified() { v="$(bash -c 'source scripts/agent/config.sh; source scripts/agent/ship-gate.sh; gate_verified "$1"' _ "$1" 2> "$T/out.txt")"; vrc=$?; }
@@ -110,12 +110,12 @@ approve
 gate T1 new-mr
 check "gate: new MR allowed with evidence approved at the verified commit" '[ $? -eq 0 ]'
 # A screenshot the user saved by hand, listed in the manifest, is approved like any other file.
-printf -- '- [x] AC-1 · `AC-1.md` · works\n- [x] AC-2 · `AC-2-dialog.png` · export dialog (saved by hand)\n' > $W/evidence/evidence.md
+printf -- '- AC-1 · `AC-1.md` · works\n- AC-2 · `AC-2-dialog.png` · export dialog (saved by hand)\n' > $W/evidence/evidence.md
 printf 'PNG' > $W/evidence/AC-2-dialog.png
 bash -c 'source scripts/agent/config.sh; source scripts/agent/evidence-lib.sh; approval_write T1 AC-1.md AC-2-dialog.png' > /dev/null
 gate T1 new-mr
 check "gate: a hand-saved PNG in the manifest is approved and passes the gate (#114)" '[ $? -eq 0 ] && grep -q "AC-2-dialog.png" $W/evidence/APPROVED'
-printf -- '- [x] AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; rm -f $W/evidence/AC-2-dialog.png; approve
+printf -- '- AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; rm -f $W/evidence/AC-2-dialog.png; approve
 echo changed > $W/evidence/AC-1.md
 gate T1 new-mr
 check "gate: new MR refused when an approved file changed" '[ $? -ne 0 ] && grep -q "changed after approval" "$T/out.txt"'
@@ -127,6 +127,29 @@ gate T1 new-mr
 check "gate: short-sha approvals (v1.1.0 format) still match" '[ $? -eq 0 ]'
 gate T1 deploy
 check "gate: unknown action is refused" '[ $? -eq 2 ]'
+
+# ---------- approve-evidence.sh: the user's terminal approval, no checkboxes (#212) ----------
+# ae <args> [answer]: approve-evidence.sh T1 <args> in a terminal (script gives it one), typing <answer>.
+ae() { local answer="$1"; shift; printf '%s\n' "$answer" | script -qec "$S/approve-evidence.sh T1 $([ $# -eq 0 ] || printf '%q ' "$@")" /dev/null > "$T/out.txt" 2>&1; aerc=$?; }
+approved_files() { grep -v '^#' $W/evidence/APPROVED | awk '{print $2}' | tr '\n' ' '; }
+printf -- '# Evidence: T1\n- AC-1 · `AC-1.md` · works\n- AC-2 · `AC-2-dialog.png` · export dialog\n\n## Not captured\n- AC-3: covered by `tests/a.test.ts`\n' > $W/evidence/evidence.md
+printf 'PNG' > $W/evidence/AC-2-dialog.png; rm -f $W/evidence/APPROVED
+$S/approve-evidence.sh T1 < /dev/null > "$T/out.txt" 2>&1
+check "approve-evidence.sh needs a terminal" '[ $? -ne 0 ] && grep -q "needs a person" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+ae no
+check "approve-evidence.sh without typing approve: nothing recorded" '[ $aerc -ne 0 ] && [ ! -f $W/evidence/APPROVED ]'
+ae approve
+check "approve-evidence.sh: every item approved, no checkboxes needed; a Not captured note isn't an item" '[ $aerc -eq 0 ] && [ "$(approved_files)" = "evidence.md AC-1.md AC-2-dialog.png " ]'
+ae approve --without AC-2
+check "approve-evidence.sh --without AC-2: AC-2 left out, shown as not approved" '[ $aerc -eq 0 ] && [ "$(approved_files)" = "evidence.md AC-1.md " ] && grep -q "✗ AC-2-dialog.png" "$T/out.txt"'
+rm -f $W/evidence/APPROVED; ae approve --without AC-7
+check "approve-evidence.sh --without an id not in the manifest: refused before asking, nothing recorded" '[ $aerc -ne 0 ] && grep -q "AC-7" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+ae approve --with AC-2
+check "approve-evidence.sh with an unknown option: usage, nothing recorded" '[ $aerc -ne 0 ] && grep -q "usage" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+printf -- '# Evidence: T1\n- [ ] AC-1 · `AC-1.md` · works\n- [x]  AC-2  ·  `AC-2-dialog.png`  ·  export dialog\n' > $W/evidence/evidence.md
+ae approve --without ac-1
+check "a manifest from before #212 (checkboxes): the marks mean nothing, --without decides" '[ $aerc -eq 0 ] && [ "$(approved_files)" = "evidence.md AC-2-dialog.png " ]'
+printf -- '- AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; rm -f $W/evidence/AC-2-dialog.png; approve
 
 # ---------- the scripts go through the gate ----------
 echo five >> a.txt; git commit -qam "slice 2"
@@ -321,6 +344,10 @@ check "an uploaded text file with localhost: is refused before anything is sent"
 echo ok > $W/evidence/AC-1.md; approve
 cu $S/upload-evidence.sh T1
 check "clean evidence is uploaded; the comment has each caption, not the id or the file" '[ $? -eq 0 ] && grep -q "/attachment" "$T/curl.log" && grep -q "/comment" "$T/curl.log" && grep -qx "• works" $W/evidence/.clickup-evidence-comment.md && ! grep -q "AC-1" $W/evidence/.clickup-evidence-comment.md'
+printf -- '- AC-1 · `AC-1.md` · works\n- AC-2 · `AC-2.md` · left out\n' > $W/evidence/evidence.md; echo two > $W/evidence/AC-2.md
+ae approve --without AC-2
+cu $S/upload-evidence.sh T1
+check "approved without AC-2: only AC-1 is uploaded, and only its caption is in the comment (#212)" '[ $? -eq 0 ] && [ "$(grep -c "/attachment" "$T/curl.log")" -eq 1 ] && grep -qx "• works" $W/evidence/.clickup-evidence-comment.md && ! grep -q "left out" $W/evidence/.clickup-evidence-comment.md'
 
 # ---------- a task with no branch yet publishes nothing (#201, ADR 0010) ----------
 # Only fetching and analysing requirements: no push, no MR, no ClickUp write.

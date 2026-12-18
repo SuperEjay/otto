@@ -24,14 +24,23 @@
 #                                     (a slug, --branch <branch>, --mr <iid> or
 #                                     --branch-only [name]), then ask again
 #                                     (ADR 0010)
-#   next-stage.sh <task-id> approve   the user explicitly approved the stop last
-#                                     printed: record it, so the run moves on
+#   next-stage.sh <task-id> approve [--without <ids>]
+#                                     the user explicitly approved the stop last
+#                                     printed: record it, so the run moves on.
+#                                     At pre-ship it also records the evidence
+#                                     approval (ADR 0011): every item in
+#                                     evidence.md, or all but the ids given
+#                                     with --without ("AC-2,AC-4": commas or
+#                                     spaces, any case). --without is refused
+#                                     at any other stop; an id not in the
+#                                     manifest, or a missing file, is refused
+#                                     and records nothing
 #
 # Exit 0 for any decision. Exit 1 with the reason on stderr when it can't
 # decide (no task state yet: run /start-task or /review-mr first; a stage agent has no
 # "## In an auto run" section), or when approve refuses:
 # no stop is pending, the stop changed since it was shown, a file needs fixing,
-# a review finding has no decision, or the evidence isn't approved at HEAD.
+# a review finding has no decision, or at pre-ship an id or a file is wrong.
 #
 # It walks the pipeline in order and the first unfinished step decides:
 #   branch-only       BRANCH_ONLY=yes in the task state (#202): end. Its branch
@@ -59,7 +68,9 @@
 #                     implementer (a fix round). Otherwise settled.
 #   evidence          evidence/evidence.md "Commit:" = HEAD, or run evidence.
 #   pre-ship          mr.md missing: run shipper (write it, don't push). Then the
-#                     pre-ship stop; approve needs the evidence approval at HEAD.
+#                     pre-ship stop; approving it records the evidence approval
+#                     too (ADR 0011). Approved, but the evidence approval no
+#                     longer holds (a file changed): the stop again.
 #                     Showing it writes changes.md (changes-lib.sh, #211): the
 #                     code to review, not part of the fingerprint. A code change
 #                     the user asks for there is a finding from the user in
@@ -113,9 +124,7 @@
 # auto-decisions.md; HEAD and review-triage.md), so a change after approval
 # brings the stop back. fix-limit is tied to the fix it's about (verify or
 # review, and the commit), and stalled to a checksum of the run's inputs.
-# Ticks don't count as a change: building a slice ticks plan.md, and the user
-# ticks evidence.md and runs approve-evidence.sh after the pre-ship stop is
-# shown (approve then checks the evidence approval itself).
+# Ticks in plan.md don't count as a change: building a slice ticks it.
 # Fix rounds (MAX_AUTO_FIX_ROUNDS) count each return to the implementer once per
 # commit, and start over when a review settles, a Duo round starts or the user
 # approves the fix-limit or review stop; approving another stop keeps the count.
@@ -143,9 +152,19 @@ STAGE_AGENTS="requirements planner implementer verifier reviewer evidence shippe
 # one's "## In an MR review" section; an agent gets its mode, then goes here.
 REVIEW_AGENTS="requirements verifier reviewer"
 
-TASK="${1:?usage: next-stage.sh <task-id> [approve]}"
+USAGE="usage: next-stage.sh <task-id> [approve [--without <ids>]]"
+TASK="${1:?$USAGE}"
 CMD="${2:-}"
-case "$CMD" in ""|approve) ;; *) echo "usage: next-stage.sh <task-id> [approve]" >&2; exit 1 ;; esac
+WITHOUT=""   # approve --without: the evidence ids to leave out at pre-ship (ADR 0011)
+case "$CMD" in
+  "") [ $# -le 1 ] || { echo "$USAGE" >&2; exit 1; } ;;
+  approve)
+    if [ $# -gt 2 ]; then
+      [ "$3" = --without ] && WITHOUT="${*:4}"
+      [ -n "${WITHOUT//[[:space:],]/}" ] || { echo "$USAGE (--without needs the ids to leave out)" >&2; exit 1; }
+    fi ;;
+  *) echo "$USAGE" >&2; exit 1 ;;
+esac
 
 KIND="$(state_kind "$TASK" 2>/dev/null)" || {
   case "$TASK" in
@@ -214,10 +233,10 @@ _status_value() { _last_value "$STATUS" "$1: "; }
 # _checksum <file|@HEAD|@verified|@unticked:file|@nothreads:file>...: one
 # checksum over these inputs (a missing file counts too). @verified is the
 # verified commit, from the ship gate (gate_verified). @unticked:<file> reads every "- [x]"
-# as "- [ ]", so ticking a slice in plan.md or an item in evidence.md isn't a
-# change to what was approved. @nothreads:<file> leaves out the lines added
-# after approval (findings_without_added: Thread and Replied), so posting a
-# finding or replying on its thread isn't a change to the decisions approved.
+# as "- [ ]", so ticking a slice in plan.md isn't a change to what was
+# approved. @nothreads:<file> leaves out the lines added after approval
+# (findings_without_added: Thread and Replied), so posting a finding or
+# replying on its thread isn't a change to the decisions approved.
 _checksum() {
   local f verified
   for f in "$@"; do
@@ -358,10 +377,10 @@ decide() {
 
   STAGE=ship
   if [ ! -f "$DIR/mr.md" ]; then _run shipper "Write mr.md for $TASK. Don't push or create the MR."; return; fi
-  fp="$(_checksum @HEAD mr.md @unticked:evidence/evidence.md auto-decisions.md)"
-  if ! _approved pre-ship "$fp"; then
-    local why
-    why="$(approval_verify "$TASK" 2>&1 > /dev/null)" || APPROVE_BLOCK="$why"
+  fp="$(_checksum @HEAD mr.md evidence/evidence.md auto-decisions.md)"
+  # Approving records the evidence approval (ADR 0011); an evidence file
+  # changed since voids it, and the stop comes back.
+  if ! _approved pre-ship "$fp" || ! approval_verify "$TASK" > /dev/null 2>&1; then
     local gaps gap_note=""
     gaps="$(sed -n '/^## Gaps/,/^## /p' "$DIR/verification.md" 2>/dev/null | grep -c '^- ')" || true
     if [ "${gaps:-0}" -gt 0 ]; then
@@ -369,7 +388,7 @@ decide() {
       # Without Playwright, the user can check them in VS Code's browser (#123).
       has_playwright || gap_note="$gap_note Optional: pick the gap-checker agent and say \"Check the gaps for $TASK\"."
     fi
-    _stop pre-ship "$fp" "Before the push: review the code in $REL/changes.md (every commit and each file's diff; or in VS Code: Source Control, Graph, right-click the branch's latest commit, Compare with Merge Base), then $REL/evidence/evidence.md, $REL/mr.md and $REL/auto-decisions.md.$gap_note To change the code, the evidence or the MR text, reply with what to change. Tick the evidence you approve and run scripts/agent/approve-evidence.sh $TASK in your own terminal. Approving this stop confirms the push."
+    _stop pre-ship "$fp" "Before the push: review the code in $REL/changes.md (every commit and each file's diff; or in VS Code: Source Control, Graph, right-click the branch's latest commit, Compare with Merge Base), then $REL/evidence/evidence.md, $REL/mr.md and $REL/auto-decisions.md.$gap_note Reply approve to approve all the evidence and confirm the push, or approve without AC-2, AC-4 (the ids in evidence.md) to leave those items out of the upload. To change something, reply with it: retake AC-2: <note> for the evidence, or what to change in the code or the MR text."
     return
   fi
   _run shipper "Ship $TASK. The user confirmed the push at the pre-ship stop."
@@ -667,6 +686,9 @@ check_stall
 if [ "$CMD" = approve ]; then
   pending="$(_status_value "Pending stop")"
   if [ -z "$pending" ]; then echo "No stop is waiting for an approval." >&2; exit 1; fi
+  if [ -n "$WITHOUT" ] && [ "${pending%% *}" != pre-ship ]; then
+    echo "--without names evidence to leave out, which only the pre-ship stop approves. Nothing recorded." >&2; exit 1
+  fi
   if [ "$VERB" = stop ] && [ -z "$STOP_FP" ]; then
     echo "This stop can't be approved: $TEXT" >&2; exit 1
   fi
@@ -676,6 +698,14 @@ if [ "$CMD" = approve ]; then
   if [ "$VERB" != stop ] || [ "$pending" != "$WHAT $STOP_FP" ]; then
     echo "The stop changed since it was shown. Run next-stage.sh $TASK again and show the user the new stop." >&2
     exit 1
+  fi
+  if [ "$WHAT" = pre-ship ]; then
+    # The user's reply approves the evidence too (ADR 0011): every item but
+    # the ones left out. A wrong id or a missing file records nothing.
+    approve_files="$(approval_select "$TASK" "$WITHOUT")" || { echo "Not approved. Nothing recorded." >&2; exit 1; }
+    approve_list=()
+    while IFS= read -r f; do [ -n "$f" ] && approve_list+=("$f"); done <<<"$approve_files"
+    approval_write "$TASK" ${approve_list[@]+"${approve_list[@]}"}
   fi
   _set_approval "$WHAT" "$STOP_FP"
   case "$WHAT" in fix-limit|review) NEW_ROUND=0 ;; esac   # more rounds allowed, or the findings were decided: the count starts over

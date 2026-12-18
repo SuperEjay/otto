@@ -30,8 +30,8 @@ from its "Next:" line.
               evidence
                     │
                     ▼
-              shipper: writes mr.md ············· ⏸ pre-ship: YOU review changes.md, tick
-                    │                               evidence.md, run approve-evidence.sh
+              shipper: writes mr.md ············· ⏸ pre-ship: YOU review changes.md and
+                    │                               evidence.md, reply approve
                     ▼
               shipper: ship gate, push, MR, approved evidence to ClickUp
                     │
@@ -394,7 +394,7 @@ afterwards, the stop comes back.
 | `review` | A finding without a clear decision (including a blocker recommended debt or skip), or a fix routed to requirements or re-plan | Decide those findings in code-review.md |
 | `fix-limit` | `MAX_AUTO_FIX_ROUNDS` fix rounds used and the work still needs fixing | Approve for more rounds, or say how to go on |
 | `stalled` | A stage ran and changed nothing | Read its **Result:** line in the block. Approve to run it once more, or say how to go on. When it's the planner updating plan.md for changed requirements, approving keeps the plan as it is |
-| `pre-ship` | Before the push | Review the code in changes.md, then evidence.md, mr.md and auto-decisions.md (see "Reviewing the code at pre-ship"). Tick the evidence, run `scripts/agent/approve-evidence.sh <id>` in your own terminal, then approve. This approval is your push confirmation. Or reply with a change to the code, the MR text or the evidence. |
+| `pre-ship` | Before the push | Review the code in changes.md, then evidence.md, mr.md and auto-decisions.md (see "Reviewing the code at pre-ship"). Reply `approve` to approve all the evidence and push, or `approve without AC-2, AC-4` to leave those items out of the upload (ADR 0011). This approval is your push confirmation. Or reply with a change to the code, the MR text or the evidence (`retake AC-2: <note>`). |
 | `duo` | After a Duo round: ASK threads, or fixes not yet pushed | Review review-triage.md, then approve the push or answer the ASK threads |
 | `spec` | MR review: no ClickUp task found for the MR | Reply with a ClickUp task id or the acceptance criteria, or approve reviewing against the MR description alone (the report says the spec check was weak) |
 | `focus` | MR review: the MR changes more than `MR_REVIEW_MAX_FILES` files (lockfiles and generated files don't count) | Reply with what to review, or approve to review the files with the most churn |
@@ -423,10 +423,19 @@ the evidence and the MR text: no extra stop, and none per slice.
   evidence run again (HEAD moved), and the stop comes back with a fresh
   changes.md. It counts as a fix round.
 - **To change the MR text**, reply about mr.md: the shipper rewrites it.
-- **To change the evidence**, reply about it ("retake AC-2"): the evidence agent
-  does it.
+- **To change the evidence**, reply about it ("retake AC-2: show the empty
+  state"): the evidence agent does it, and the stop comes back.
 
 When the orchestrator can't tell which of the three a reply is, it asks you.
+
+**Approving** is one reply (ADR 0011): `approve` approves every evidence item
+and confirms the push; `approve without AC-2, AC-4` approves the rest, and the
+items left out aren't uploaded. The orchestrator runs `next-stage.sh <id>
+approve [--without AC-2,AC-4]`, which records the evidence approval
+(`evidence/APPROVED`) at HEAD and then the stop's approval. An id that isn't in
+evidence.md is refused, and nothing is recorded. Anything that changes
+afterwards (a commit, mr.md, evidence.md, or an evidence file) brings the stop
+back. VS Code still asks you to confirm the push itself.
 
 The run ends when the MR is open, and again each time a Duo round is answered: run `/fetch-review <id>` after Duo's next review. An MR review ends once its findings are posted.
 
@@ -688,7 +697,7 @@ reply. The usual path:
 | 4 | **implementer** | `Build 86c1abcde`, then `Next slice` until all slices are done |
 | 5 | **verifier** | `Verify 86c1abcde`. FAIL goes back to the implementer. |
 | 6 | **reviewer** | `Review 86c1abcde`. Decide per finding; fixes loop back (see "Code review and tech debt"). |
-| 7 | **evidence** | `Capture evidence for 86c1abcde`, then review, tick and run `approve-evidence.sh` |
+| 7 | **evidence** | `Capture evidence for 86c1abcde`, then review and run `approve-evidence.sh` (`--without AC-2,...` to leave items out) |
 | 8 | **shipper** | `Ship 86c1abcde`. Confirm the push when VS Code asks. |
 | 9 | `/fetch-review 86c1abcde` | When Duo has reviewed: hands over to review-responder |
 | 10 | **review-responder** | `Triage 86c1abcde`, then approve the table. It commits the fixes without pushing. |
@@ -887,11 +896,12 @@ you delete it.
 
 The evidence agent captures a screenshot for each UI acceptance criterion (or a
 short text file for non-UI ones), then writes
-`.work/<id>/evidence/evidence.md` with every item **unticked**.
+`.work/<id>/evidence/evidence.md`: a plain list of items, each an id, a file
+and a caption.
 
 No Playwright in the project? Screenshot ACs are text instead, and the manifest
 says so. To add your own screenshot, save the PNG in `.work/<id>/evidence/` and add
-a line for it, like the others: `` - [ ] AC-2 · `confirm-dialog.png` · what it shows ``.
+a line for it, like the others: `` - AC-2 · `confirm-dialog.png` · what it shows ``.
 Name it by what it shows, never by AC id: the file name is what ClickUp gets.
 
 **Checking the gaps yourself (no Playwright).** When `verification.md` lists
@@ -906,12 +916,15 @@ give subagents the browser tools. Its screenshots stay in the chat; to keep one
 as evidence, save it into `evidence/` yourself.
 
 1. Open `evidence.md` and press `Ctrl/Cmd+Shift+V` for the Markdown preview,
-   which shows the screenshots inline.
-2. In the file itself, tick `- [x]` on each item you approve. For anything you
-   want redone, write a note under it and tell the evidence agent "retake AC-2".
-3. In your own terminal, run `scripts/agent/approve-evidence.sh <id>`. It shows
-   what will and won't be uploaded and asks you to type `approve`.
-4. Click **Evidence approved → prepare the MR**.
+   which shows the screenshots inline. For anything you want redone, tell the
+   evidence agent "retake AC-2: <what to change>".
+2. **In an auto run**, reply at the `pre-ship` stop: `approve` for everything,
+   or `approve without AC-2, AC-4` to leave those items out (see "Reviewing the
+   code at pre-ship"). There are no checkboxes and no terminal step.
+3. **In manual mode**, run `scripts/agent/approve-evidence.sh <id>` in your own
+   terminal, with `--without AC-2,AC-4` to leave items out. It shows what will
+   and won't be uploaded and asks you to type `approve`. Then click
+   **Evidence approved → prepare the MR**.
 
 How the gate holds:
 - The approval stores a SHA-256 fingerprint of each approved file and of the manifest.
@@ -919,16 +932,18 @@ How the gate holds:
   approval, if anything changed after you approved it, or if new commits
   landed after you approved it.
 - Re-capturing evidence deletes the old approval.
-- Only ticked items are uploaded. Unticked ones stay on your machine.
-- Agents are told never to tick boxes or run the approve script, and the script
-  refuses to run without a real terminal.
+- Items you leave out aren't uploaded. They stay on your machine.
+- In an auto run, the orchestrator records the approval only on your own reply
+  at the `pre-ship` stop, at the same trust as the push confirmation it already
+  was (ADR 0011). Stage agents can't run `next-stage.sh`, and no agent may run
+  `approve-evidence.sh`, which refuses to run without a real terminal.
 
 This is a guardrail against mistakes and drift, not a security boundary: an
 agent with terminal access could in principle get around it. Keep an eye on
 which commands you approve in the chat.
 
 Screenshots go to your ClickUp task, so the agent masks personal data and uses
-test accounts. Still check each one for customer data before you tick it.
+test accounts. Still check each one for customer data before you approve it.
 
 ## What `clickup.sh fetch` pulls
 

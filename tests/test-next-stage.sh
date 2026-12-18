@@ -45,14 +45,14 @@ review_md() {
   } > $W/code-review.md
 }
 
-# evidence_md [sha]: an evidence manifest captured at this commit (default HEAD).
+# evidence_md [sha]: an evidence manifest captured at this commit (default HEAD):
+# a plain list of items, id · file · caption, no checkboxes (#212).
 evidence_md() {
-  mkdir -p $W/evidence; echo "AC-1 output" > $W/evidence/AC-1.md
-  printf '# Evidence: T1\nCommit: %s\n- [x] AC-1 · `AC-1.md` · works\n' "${1:-$(git rev-parse HEAD)}" > $W/evidence/evidence.md
+  mkdir -p $W/evidence; echo "AC-1 output" > $W/evidence/AC-1.md; echo "AC-2 output" > $W/evidence/AC-2.md
+  printf '# Evidence: T1\nCommit: %s\n- AC-1 · `AC-1.md` · works\n- AC-2 · `AC-2.md` · also works\n' "${1:-$(git rev-parse HEAD)}" > $W/evidence/evidence.md
 }
 
-# approve_evidence: what the user's approve-evidence.sh records.  mr_opened: what create-mr.sh records.
-approve_evidence() { bash -c 'source scripts/agent/config.sh; source scripts/agent/evidence-lib.sh; approval_write T1 AC-1.md'; }
+# mr_opened: what create-mr.sh records.
 mr_opened() { bash -c 'source scripts/agent/config.sh; state_set_mr_iid T1 7'; }
 
 # duo_round <n>: what fetch-duo-review.sh records for a new Duo round.
@@ -336,6 +336,8 @@ next T1
 check "a finding without a decision: stop review" '[[ "$out" == "stop review "*"CR-2"* ]]'
 next T1 approve
 check "approve refuses while a finding has no decision" '[ $rc -eq 1 ] && grep -q "CR-2" "$T/out.txt"'
+next T1 approve --without AC-1
+check "approve --without at a stop other than pre-ship: refused, names pre-ship (#212)" '[ $rc -eq 1 ] && grep -q "pre-ship" "$T/out.txt" && ! grep -q "^Approved review: " $W/status.md'
 review_md "fix quick verified" "fix _(set_if_fix)_ open"
 next T1
 check "an open fix without a route: stop review" '[[ "$out" == "stop review "*"CR-2"* ]]'
@@ -357,7 +359,7 @@ check "settled review: past the reviewer, fix rounds start over" '[ "$out" != "$
 # ---------- evidence ----------
 EVIDENCE="run evidence AUTO RUN. Capture evidence for T1."
 check "settled review: capture evidence" '[ "$out" = "$EVIDENCE" ]'
-mkdir -p $W/evidence; printf '# Evidence: T1\n- [ ] AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md
+mkdir -p $W/evidence; printf '# Evidence: T1\n- AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md
 next T1
 check "evidence.md without a Commit line: a stop no approval passes" '[[ "$out" == "stop evidence "*"Commit:"* ]] && { next T1 approve; [ $rc -eq 1 ]; }'
 evidence_md 0000000000000000000000000000000000000000; next T1
@@ -369,7 +371,8 @@ check "evidence at HEAD: past the evidence agent" '[ "$out" != "$EVIDENCE" ] && 
 check "evidence at HEAD, no mr.md: the shipper writes it without pushing" '[ "$out" = "run shipper AUTO RUN. Write mr.md for T1. Don'"'"'t push or create the MR." ]'
 printf 'Export invoices\n## What & why\nx\n' > $W/mr.md
 next T1
-check "mr.md written: the one pre-ship stop" '[[ "$out" == "stop pre-ship "*"evidence.md"*"mr.md"*"auto-decisions.md"*"approve-evidence.sh"* ]]'
+check "mr.md written: the one pre-ship stop" '[[ "$out" == "stop pre-ship "*"evidence.md"*"mr.md"*"auto-decisions.md"* ]]'
+check "the pre-ship stop: approve in chat, approve without, retake; no ticks, no terminal script (#212)" '[[ "$out" == *"approve without AC-2"*"retake AC-2"* ]] && [[ "$out" != *"approve-evidence.sh"* ]] && [[ "$out" != *"Tick"* ]]'
 check "no gaps in verification.md: the stop doesn't mention gaps (#114)" '[[ "$out" != *"gap"* ]]'
 cp $W/verification.md "$T/verification.keep"
 printf '## Gaps\n- e2e skipped: no @playwright/test in package.json\n- AC-2: the export dialog isn'"'"'t tested end to end\n' >> $W/verification.md; next T1
@@ -382,18 +385,47 @@ cp "$T/verification.keep" $W/verification.md
 printf '## Gaps\n- pre-existing: tests/a.test.js > A old (also fails on main at abc1234)\n- pre-existing: tests/b.test.js > B old (also fails on main at abc1234)\n- waived: unit: tests/c.test.js > C: needs the SMTP sandbox\n- e2e skipped: no @playwright/test in package.json\n' >> $W/verification.md; next T1
 check "pre-existing and waived failures are gaps the pre-ship stop counts (#162, #163)" '[[ "$out" == "stop pre-ship "*"verification.md lists 4 gap(s)"* ]]'
 cp "$T/verification.keep" $W/verification.md; next T1
-next T1 approve
-check "approve refuses until the evidence is approved" '[ $rc -eq 1 ] && grep -q "approve-evidence.sh" "$T/out.txt"'
-sed -i 's/^- \[x\] AC-1/- [ ] AC-1/' $W/evidence/evidence.md; next T1
-sed -i 's/^- \[ \] AC-1/- [x] AC-1/' $W/evidence/evidence.md
-approve_evidence; next T1 approve
-check "evidence ticked and approved after the stop was shown: one approve passes" '[ $rc -eq 0 ] && grep -q "^Approved pre-ship: " $W/status.md'
+# Approving in chat (#212): the pipeline agent runs next-stage.sh approve [--without ids] on the user's reply.
+SHIP="run shipper AUTO RUN. Ship T1. The user confirmed the push at the pre-ship stop."
+approved_files() { grep -v '^#' $W/evidence/APPROVED | awk '{print $2}' | tr '\n' ' '; }
+fp0="$(grep "^Pending stop: " $W/status.md)"
+next T1 approve --without AC-9
+check "approve without an id not in the manifest: refused, names it, nothing recorded, the stop stays" '[ $rc -eq 1 ] && grep -q "AC-9" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ] && ! grep -q "^Approved pre-ship: " $W/status.md && [ "$(grep "^Pending stop: " $W/status.md)" = "$fp0" ]'
+next T1 approve --without AC-1,AC-9
+check "one unknown id among known ones: still refused, nothing recorded" '[ $rc -eq 1 ] && grep -q "AC-9" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+next T1 approve --without
+check "--without with no ids: refused, nothing recorded" '[ $rc -eq 1 ] && [ ! -f $W/evidence/APPROVED ]'
+next T1 approve --bogus
+check "approve with an unknown option: usage, nothing recorded" '[ $rc -eq 1 ] && grep -q "usage" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
 next T1
-check "approved with the evidence approved: the shipper ships" '[ "$out" = "run shipper AUTO RUN. Ship T1. The user confirmed the push at the pre-ship stop." ]'
-echo "retaken" > $W/evidence/AC-1.md; echo "- note" >> $W/evidence/evidence.md; next T1
-check "evidence.md changed beyond its ticks after approval: the pre-ship stop again" '[[ "$out" == "stop pre-ship "* ]]'
-approve_evidence; next T1; next T1 approve; next T1
-check "approved again: the shipper ships" '[ "$out" = "run shipper AUTO RUN. Ship T1. The user confirmed the push at the pre-ship stop." ]'
+check "after a refusal the pre-ship stop is shown again, same fingerprint" '[[ "$out" == "stop pre-ship "* ]] && [ "$(grep "^Pending stop: " $W/status.md)" = "$fp0" ]'
+rm $W/evidence/AC-2.md; next T1 approve
+check "approve with an item whose file is gone: refused, names it, nothing recorded" '[ $rc -eq 1 ] && grep -q "AC-2.md" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+echo "AC-2 output" > $W/evidence/AC-2.md
+next T1 approve
+check "approve at pre-ship: records the evidence approval of every item and the stop (#212)" '[ $rc -eq 0 ] && grep -q "^Approved pre-ship: " $W/status.md && [ "$(approved_files)" = "evidence.md AC-1.md AC-2.md " ] && grep -q "at commit $(git rev-parse HEAD)" $W/evidence/APPROVED'
+$S/upload-evidence.sh T1 --check > "$T/out.txt" 2>&1; rc=$?
+check "... upload-evidence.sh --check passes with both files" '[ $rc -eq 0 ] && grep -q "valid: 2 file" "$T/out.txt"'
+next T1
+check "approved in chat: the shipper ships" '[ "$out" = "$SHIP" ]'
+echo "retaken" > $W/evidence/AC-1.md; next T1
+check "an evidence file changed after approval, same HEAD and manifest: the pre-ship stop again (#212)" '[[ "$out" == "stop pre-ship "* ]]'
+next T1 approve --without "ac-2, AC-1"
+check "approve without every item, ids in any case with spaces: an empty approved set" '[ $rc -eq 0 ] && [ "$(approved_files)" = "evidence.md " ]'
+next T1
+check "... the shipper ships with no evidence" '[ "$out" = "$SHIP" ]'
+echo "- note" >> $W/evidence/evidence.md; next T1
+check "evidence.md changed after approval: the pre-ship stop again" '[[ "$out" == "stop pre-ship "* ]]'
+next T1 approve --without AC-2
+check "approve without AC-2: AC-2 left out of APPROVED" '[ $rc -eq 0 ] && [ "$(approved_files)" = "evidence.md AC-1.md " ]'
+$S/upload-evidence.sh T1 --check > "$T/out.txt" 2>&1; rc=$?
+check "... upload-evidence.sh --check counts only AC-1" '[ $rc -eq 0 ] && grep -q "valid: 1 file" "$T/out.txt"'
+next T1
+check "approved again: the shipper ships" '[ "$out" = "$SHIP" ]'
+git commit -q --allow-empty -m "after the chat approval"; next T1
+check "a new commit after the chat approval voids it: no ship, upload-evidence.sh --check refuses" '[ "$out" != "$SHIP" ] && ! $S/upload-evidence.sh T1 --check > /dev/null 2>&1'
+git reset -q --hard HEAD~1; next T1
+check "back at the approved commit: the shipper ships" '[ "$out" = "$SHIP" ]'
 echo "- CR-9: decided after the stop" >> $W/auto-decisions.md; next T1
 check "auto-decisions.md changed after approval: the pre-ship stop again" '[[ "$out" == "stop pre-ship "* ]]'
 next T1 approve; next T1
@@ -435,7 +467,7 @@ evidence_md; next T1
 check "... and back to the pre-ship stop" '[[ "$out" == "stop pre-ship "* ]]'
 check "changes.md is rewritten for the new HEAD: the fix commit and its file" 'each_commit_listed && grep -q "fix: rename total" $CH && grep -qx "## b.md" $CH && sed -n "/^## Files/,/^## /p" $CH | grep -q "b\.md"'
 check "a diff with a fence in it gets a longer fence, so it can't close the block" 'grep -qx "\`\`\`\`diff" $CH && grep -qx "+\`\`\`" $CH'
-approve_evidence; next T1 approve; next T1
+next T1 approve; next T1
 check "approved after the code change: the shipper ships" '[ "$out" = "$SHIP" ]'
 mr_opened; next T1
 check "MR open: the run ends until Duo has reviewed" '[ "$out" = "end MR open. Run /fetch-review T1 after Duo has reviewed it." ]'
