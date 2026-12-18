@@ -490,7 +490,7 @@ decide_review() {
 
   STAGE=findings
   local id d r th st rp pending=() unposted=() unreplied=() posted=0 debt=0 skipped=0 verified=0
-  while IFS=$'\037' read -r id d r th st rp; do
+  while IFS=$'\037' read -r id d r th st rp _; do
     case "$d" in
       post) if [ -z "$th" ]; then unposted+=("$id"); continue; fi
             posted=$((posted + 1))
@@ -599,7 +599,7 @@ check_review() {
   if [ ! -f "$DIR/code-review.md" ]; then
     _unreadable review "HEAD was reviewed, but there's no $REL/code-review.md. Run the reviewer again by hand."; return 1
   fi
-  while IFS=$'\037' read -r id d r th st rp; do
+  while IFS=$'\037' read -r id d r th st rp _; do
     case "$d" in
       fix) [ "$st" = open ] || continue
            case "$r" in quick) quick+=("$id") ;; requirements) req+=("$id") ;; re-plan) replan+=("$id") ;; *) pending+=("$id") ;; esac ;;

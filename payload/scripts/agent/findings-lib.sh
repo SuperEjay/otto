@@ -2,7 +2,8 @@
 # Findings: the numbered items of a task's code-review.md, in both routes.
 # The reviewer agent writes them (reviewer.agent.md has the templates); this is
 # the only code that reads or changes them. next-stage.sh and
-# post-review-thread.sh source it.
+# post-review-thread.sh source it. tech-debt.md holds findings too, in the same
+# form, and tasks.sh and cleanup-task.sh read it through debt_parked.
 #
 #   ### CR-<n> · <severity> · <category> · `<file:line>`
 #   - **Problem:** …
@@ -29,6 +30,8 @@
 #                                      quoted word for word, Decision fix, Route quick,
 #                                      Status open. Sets the Verdict to FIX FIRST and
 #                                      prints the new CR-n. An empty request returns 1.
+#   debt_parked <file>                 tech-debt.md's parked findings: the heading line of
+#                                      each one whose Status is parked, in file order
 # Each returns 1, quietly, when the file or the finding isn't there; the caller
 # says why.
 
@@ -67,6 +70,15 @@ findings_list() {
     $0 ~ h { flush(); if ($1 == "###" && $2 ~ /^CR-[0-9]+$/) { id = $2; split("", f) }; next }
     id != "" { set("Decision"); set("Route"); set("Thread"); set("Status"); set("Replied") }
     END { flush() }' h="$FINDINGS_HEADING" "$1"
+}
+
+debt_parked() {
+  [ -f "$1" ] || return 1
+  local id st
+  while IFS=$'\037' read -r id _ _ _ st _; do
+    [ "$st" = parked ] && _finding_block "$1" "$id" | head -n1
+  done < <(findings_list "$1")
+  return 0
 }
 
 finding_heading() {

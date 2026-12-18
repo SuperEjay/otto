@@ -16,6 +16,7 @@
 # GitLab): doctor.sh says which tasks are finished.
 set -uo pipefail
 source "$(dirname "$0")/config.sh"
+source "$(dirname "$0")/findings-lib.sh"
 NEXT_STAGE="$(dirname "$0")/next-stage.sh"
 
 n=0
@@ -43,7 +44,7 @@ for t in $(state_tasks); do
 
   # Parked debt is a decision still to make before the cleanup, once there's an MR.
   if [ -n "$iid" ]; then
-    debt="$(grep -cE '^- \*\*Status:\*\* parked' "$(task_dir "$t")/tech-debt.md" 2>/dev/null)" || debt=0
+    debt="$(debt_parked "$(task_dir "$t")/tech-debt.md" | grep -c .)" || debt=0
     if [ "${debt:-0}" -gt 0 ]; then
       wait="${wait:+$wait; }$debt parked debt in tech-debt.md to copy before /cleanup"
     fi

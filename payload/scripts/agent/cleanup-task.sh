@@ -44,6 +44,7 @@ source "$(dirname "$0")/config.sh"
 USAGE="usage: cleanup-task.sh <task-id | mr-<iid>> [--force] [--drop-debt] | cleanup-task.sh --finished [--list]"
 source "$(dirname "$0")/forge-lib.sh"
 source "$(dirname "$0")/scratch-lib.sh"
+source "$(dirname "$0")/findings-lib.sh"
 
 # clean_one <task> <force yes|no> <drop-debt yes|no>: clean one task up. Prints
 # what it did, or the refusal; returns 0 cleaned, 1 refused (its reason in
@@ -95,11 +96,12 @@ clean_one() {
     fi
   fi
 
-  if [ "$drop" != yes ] && grep -qE '^- \*\*Status:\*\* parked' "$dir/tech-debt.md" 2>/dev/null; then
+  local parked; parked="$(debt_parked "$dir/tech-debt.md" 2>/dev/null)"
+  if [ "$drop" != yes ] && [ -n "$parked" ]; then
     WHY="parked debt in $rel/tech-debt.md"
     {
       echo "$rel/tech-debt.md still has parked debt, a decision still to make:"
-      awk '/^### / { h = $0 } /^- \*\*Status:\*\* parked/ { print "  " h }' "$dir/tech-debt.md"
+      sed 's/^/  /' <<<"$parked"
       echo "Copy it to where you track debt (ClickUp, say), then run cleanup-task.sh $task --drop-debt. Nothing was removed."
     } >&2
     return 1

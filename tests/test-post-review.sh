@@ -32,7 +32,9 @@ git worktree add -q --detach "$WT" main
 sed -i 's/^three$/THREE/' "$WT/src/a.ts"; echo new > "$WT/src/c.ts"; git -C "$WT" add -A; git -C "$WT" commit -qm "the MR"
 HEAD="$(git -C "$WT" rev-parse HEAD)"
 bash -c 'source scripts/agent/config.sh; state_init_review mr-7 7 && state_set_target_branch mr-7 main'
-mr_json() { jq -n --arg b "$BASE" --arg h "${1:-$HEAD}" '{iid: 7, state: "opened", target_branch: "main", diff_refs: {base_sha: $b, start_sha: $b, head_sha: $h}}' > "$STUB/mr-7.json"; }
+# start_sha differs from base_sha here, as it does once the target branch moves on.
+START=1111111111111111111111111111111111111111
+mr_json() { jq -n --arg b "$BASE" --arg s "$START" --arg h "${1:-$HEAD}" '{iid: 7, state: "opened", target_branch: "main", diff_refs: {base_sha: $b, start_sha: $s, head_sha: $h}}' > "$STUB/mr-7.json"; }
 mr_json
 
 R=.work/mr-7
@@ -57,6 +59,7 @@ check "CR-1 is posted" '[ $rc -eq 0 ] && [ -f "$STUB/thread-1.json" ] && grep -q
 check "it starts with the severity and category, no CR id or pipeline marker (#206)" '[ "$(body 1 ".body" | head -n1)" = "**major · Correctness**" ] && ! body 1 .body | grep -q "CR-" && ! body 1 .body | grep -q "pipeline"'
 check "the body has the finding, not its decision" 'body 1 .body | grep -q "problem 1" && body 1 .body | grep -q "do it right" && ! body 1 .body | grep -q "Decision"'
 check "an added line: anchored with new_line only, at the MR's diff refs" '[ "$(body 1 "[.position.position_type, .position.new_path, .position.new_line, .position.old_line, .position.base_sha, .position.head_sha] | map(tostring) | join(\" \")")" = "text src/a.ts 3 null $BASE $HEAD" ]'
+check "... and its start_sha is the MR's, not another field (#228)" '[ "$(body 1 .position.start_sha)" = "$START" ]'
 check "the thread id goes into code-review.md under CR-1" 'awk "/^### CR-1 /{on=1;next} /^### /{on=0} on" $R/code-review.md | grep -qx -- "- \*\*Thread:\*\* disc1"'
 
 # ---------- an unchanged line inside the hunk: both line numbers ----------

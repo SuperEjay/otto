@@ -45,7 +45,7 @@ if [[ $LOCATION =~ ^([^:]+):([0-9]+) ]]; then FILE="${BASH_REMATCH[1]}"; LINE="$
 
 # The MR must still be at the head that was reviewed.
 MR_LINE="$(forge_mr "$IID")" || { echo "Can't read MR !$IID (see above)." >&2; exit 1; }
-IFS=$'\037' read -r _ _ _ _ _ _ HEAD_SHA BASE_SHA START_SHA <<<"$MR_LINE"
+IFS=$'\037' read -r _ _ _ _ _ _ HEAD_SHA BASE_SHA START_SHA _ <<<"$MR_LINE"
 REVIEWED="$(git -C "$WT" rev-parse HEAD 2>/dev/null || true)"
 if [ -z "$HEAD_SHA" ] || [ "$HEAD_SHA" != "$REVIEWED" ]; then
   echo "MR !$IID is at ${HEAD_SHA:0:12} now, but the review is of ${REVIEWED:0:12}. Run /review-mr $IID to review the new commits before posting." >&2

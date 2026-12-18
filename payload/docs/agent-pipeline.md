@@ -588,7 +588,8 @@ closed, run `/cleanup <id>` (any agent):
   which changes nothing and prints `<task> <iid> <state>` for each task with an
   MR (`unknown` when glab can't read it), and `<task> - branch-only` for each
   branch-only task. With `CLICKUP_DONE_STATUS` set, a merged delivery task's
-  line ends with `(moves to "<status>" on ClickUp)`; nothing moves. The guard asks before an agent runs a cleanup.
+  line ends with `(moves to "<status>" on ClickUp)`, and doctor's line for it
+  says `/cleanup` also moves its ClickUp task there; nothing moves. The guard asks before an agent runs a cleanup.
 
 ### Pinned models in an auto run
 
