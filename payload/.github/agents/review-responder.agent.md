@@ -29,7 +29,7 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 
 ## Push and reply ("Push and reply <task-id>", after the verifier passed)
 1. If there are FIX commits, run `scripts/agent/push-branch.sh <task-id>`. It refuses unless HEAD is the commit the verifier passed. VS Code asks the user to confirm the push.
-2. Reply on each thread with `scripts/agent/reply-thread.sh <task-id> <discussion-id> <message-file> [--resolve]`. Write each message to a temp file in `.work/<task-id>/` first. The script starts every reply with `**[pipeline]**`; don't write that yourself.
+2. Reply on each thread with `scripts/agent/reply-thread.sh <task-id> <discussion-id> <message-file> [--resolve]`. Write each message to a temp file in `.work/<task-id>/` first. The script posts the message exactly as written, under your account.
    - FIX: "Fixed in <short-sha>: <what changed>". Resolve the thread.
    - FIX whose reason cell starts `Suggestion applied.`: "Applied the suggestion in <short-sha>." Resolve the thread.
    - PUSH BACK: give the reason. Don't resolve; a human decides.

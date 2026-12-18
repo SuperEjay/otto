@@ -8,11 +8,11 @@
 # The thread is on the diff line when the finding's `file:line` is inside the
 # MR's diff (an added line, or an unchanged line shown in a hunk), and a general
 # thread naming the location otherwise. It starts with
-#   **[pipeline review] CR-n · <severity> · <category>**
-# so the author can tell it's AI-assisted. It refuses when the MR moved on
-# since the review: run /review-mr <iid> again first. The finding's location
-# and text are checked by the leak gate (leak-lib.sh); the header is Otto's own
-# and isn't, so its "CR-n" never trips it.
+#   **<severity> · <category>**
+# and nothing else: the CR-n id stays local, in code-review.md (#206). It
+# refuses when the MR moved on since the review: run /review-mr <iid> again
+# first. The finding's location and text are checked by the leak gate
+# (leak-lib.sh).
 # The hook guard asks you to confirm every call.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
@@ -65,14 +65,14 @@ if [ -n "$FILE" ] && git -C "$WT" cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; 
 fi
 
 # The thread's text: the header, then the finding without its bookkeeping lines.
-# The leak gate reads what the reviewer wrote, before Otto's header goes on.
+# The leak gate reads what the reviewer wrote, before the header goes on.
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 LOC=""
 [ -z "$SPOT" ] && [ -n "$LOCATION" ] && LOC="Location: \`$LOCATION\`"
 TEXT="$(finding_body "$REVIEW" "$CR")"
 printf '%s\n' "$LOC" "$TEXT" > "$TMP"
 leak_check_post "$TASK" "$CR's thread" "$TMP" || exit 1
-BODY="**[pipeline review] $CR · $SEVERITY · $CATEGORY**"
+BODY="**$SEVERITY · $CATEGORY**"
 [ -z "$LOC" ] || BODY="$BODY"$'\n'"$LOC"
 BODY="$BODY"$'\n\n'"$TEXT"
 read -r kind a b <<<"${SPOT:-none}"
