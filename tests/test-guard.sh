@@ -185,6 +185,8 @@ while IFS= read -r rel; do
 done < <(cd "$ROOT/payload" && find . -type f ! -name '.DS_Store' | sed 's#^\./##' | sort)
 # A new file in a pipeline folder is blocked too, not just the files listed.
 sh deny  'echo x > .github/skills/cleanup/NOTES.md'
+sh deny  'echo x > .github/skills/tasks/SKILL.md'   # #209
+sh allow 'scripts/agent/tasks.sh'                   # #209: read-only, no confirmation
 # The manifest records the installed files' hashes; --update trusts it.
 sh deny  'echo x > .github/agent-pipeline.manifest'
 sh deny  "sed -i 's/^[0-9a-f]*/0/' .github/agent-pipeline.manifest"

@@ -706,5 +706,24 @@ else
   echo "skip: v1.2.2 carry-on test (v1.2.2 isn't in this clone, e.g. a shallow one)"
 fi
 
+# ---------- --peek (#209): the same decision, nothing written, at the task branch's tip ----------
+snap() { (cd .work && find . -type f -exec md5sum {} + | sort); }
+br="$(bash -c 'source scripts/agent/config.sh; state_branch T1')"; git switch -q "$br"
+before="$(snap)"
+next T1 --peek
+check "--peek: exit 0, '<stage> <the decision line>'" '[ $rc -eq 0 ] && [[ "$out" =~ ^[a-z-]+\ (run|stop|end|route)\  ]]'
+check "--peek writes nothing in .work/ (no status.md, run.log or auto-decisions.md change)" '[ "$(snap)" = "$before" ]'
+peek_line="${out#* }"
+git switch -q main
+next T1 --peek
+check "--peek from another branch: the same decision, judged at the task branch's tip" '[ $rc -eq 0 ] && [ "${out#* }" = "$peek_line" ] && [ "$(snap)" = "$before" ]'
+git switch -q "$br"
+next T1
+check "--peek's line is the one a normal call prints" '[ "$out" = "$peek_line" ]'
+next T1 --peek approve
+check "--peek takes nothing after it" '[ $rc -eq 1 ] && grep -q "usage" "$T/out.txt"'
+next T1 approve --peek
+check "approve --peek is refused" '[ $rc -eq 1 ]'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

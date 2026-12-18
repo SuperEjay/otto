@@ -140,6 +140,7 @@ its reply with a **Next:** line naming the agent to pick and what to say, e.g.
 | `.github/skills/start-task/SKILL.md` | `/start-task <id> <slug>` (or `--mr <iid>` / `--branch <branch>` to adopt your own work, only `<id>` to pick the route after requirements, or `--branch-only [name]` for a starting branch and nothing more): branch, work folder, ClickUp fetch, then on to requirements, or starts the auto run when **pipeline** is picked |
 | `.github/skills/fetch-review/SKILL.md` | `/fetch-review <id> [--force]`: pull Duo's open threads, then on to review-responder, or resumes the auto run when **pipeline** is picked |
 | `.github/skills/review-mr/SKILL.md` | `/review-mr <iid> [clickup-id]`: check out an existing MR for a read-only review and start its auto run when **pipeline** is picked; `/review-mr <iid> --done` cleans up (see "MR review (a teammate's MR)") |
+| `.github/skills/tasks/SKILL.md` | `/tasks`: one line per task in `.work/`, with its stage, branch, MR and what's waiting on you; read-only and offline (see "Tasks in progress" under "Daily use: auto run") |
 | `.github/skills/cleanup/SKILL.md` | `/cleanup <id>` or `/cleanup --finished`: once a task's MR is merged or closed, removes its branch (merged only), its `.work/` folder and, for an MR review, its worktree (see "Cleanup" under "Daily use: auto run") |
 | `.github/hooks/pipeline-guard.json` | Hooks: a guard before every agent tool call, and a formatter after each edit |
 | `.github/copilot-instructions.md` | Six short rules every agent follows (kept short on purpose: it's sent with every request) |
@@ -529,6 +530,31 @@ MAX_AUTO_FIX_ROUNDS=2
   `Continue 86c1abcde` (or `Run 86c1abcde`).
 - **The MR is merged or closed:** `/fetch-review` says so and points you to
   `/cleanup`.
+
+### Tasks in progress
+
+With several tasks in flight, or after a break, run `/tasks` (any agent). It
+prints one line per task in `.work/`:
+
+```text
+86c1abcde · ship · feature/86c1abcde-invoice-export · stopped at pre-ship · waiting on you: approve the evidence and the MR go-ahead
+86c1fghij · duo · feature/86c1fghij-csv · MR !142 · run ended · waiting on you: Duo's review: /fetch-review 86c1fghij once Duo has commented, or /cleanup 86c1fghij once the MR is merged
+mr-150 (review) · findings · review worktree · MR !150 · stopped at findings · waiting on you: post, park or skip each finding
+```
+
+- **Stage and next step:** the router's, from `scripts/agent/next-stage.sh
+  <id> --peek`, which decides exactly as in an auto run but writes nothing
+  (no `status.md`, `run.log`, `auto-decisions.md` or `changes.md`). Each task
+  is judged at its own branch's tip, so a task you're not on reads right too.
+- **Branch:** its name, `no branch yet` before its route is applied,
+  `branch-only <name>`, or `review worktree` for an MR review.
+- **Waiting on you:** the stop it's at (the requirements and route, the plan,
+  the evidence and the MR go-ahead, the Duo round, a review's spec, focus or
+  findings), or once the run ended: Duo's next review, a re-review, the
+  cleanup, and parked debt in `tech-debt.md` to copy before `/cleanup`.
+- **Local only:** `.work/` and git, no ClickUp or GitLab call, so it's
+  instant and works offline. It can't tell whether an MR is merged:
+  `scripts/agent/doctor.sh` lists the finished tasks.
 
 ### Cleanup
 

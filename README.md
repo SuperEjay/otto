@@ -48,6 +48,10 @@ requirements stop, and only then is the branch made (ADR 0010).
 Only need a branch to build on by hand? `/start-task <id> --branch-only [name]`
 creates it from the base branch, pushes it, and does nothing more (#202).
 
+Several tasks in flight, or back from a break? `/tasks` prints one line per
+task: its stage, branch and MR, and what's waiting on you. It reads only
+`.work/` and git, so it's instant and works offline (#209).
+
 It never merges the MR: that stays with you and your team. Once it's merged,
 `/cleanup <id>` removes the task's branch and work folder, and can move the
 ClickUp task to done (`CLICKUP_DONE_STATUS`, empty by default). When an auto run
@@ -441,6 +445,7 @@ tests/test-portability.sh   # checks the scripts use nothing newer than macOS's 
 tests/test-forge.sh         # checks forge-lib.sh, the only code that runs glab, against the shared fake glab (tests/lib/fake-glab)
 tests/test-duo-round.sh     # checks duo-round-lib.sh: review.json, the round rule, and review-triage.md against the review-responder's template
 tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, branch-only, refusals, parked debt, MR reviews, --finished (and --list), the ClickUp done status
+tests/test-tasks.sh         # checks /tasks: one line per task with its stage and what's waiting on you, read-only and offline
 tests/test-baseline.sh      # checks pre-existing failures: the test output parsers on real samples, the base-branch run in a scratch repo, and waive-failure.sh
 tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh, and that every post runs it first
 tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, --full, the skip pattern, an unreadable target
