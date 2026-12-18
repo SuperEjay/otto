@@ -48,6 +48,18 @@ home
 start T0 other-slug
 check "the same task on a different branch: refused, naming its branch" '[ $rc -ne 0 ] && grep -q "$(st state_branch T0)" "$T/out.txt" && [ "$(git branch --show-current)" = main ]'
 
+# ---------- a typed route gets the router's checks (route-lib.sh, #226) ----------
+refs() { git for-each-ref --format='%(refname) %(objectname)' refs/heads; }
+remote_branch "feat/a+b"
+for args in "Feat_Thing" "--branch feat/\$(id)" "--branch feat/a+b" "--mr abc" "export csv"; do
+  before="$(refs)"; read -r -a words <<< "$args"; start T7 "${words[@]}"
+  check "typed route '$args': refused, nothing made" '[ $rc -ne 0 ] && [ ! -d .work/T7 ] && [ "$(refs)" = "$before" ] && [ "$(git branch --show-current)" = main ]'
+done
+start T7 Feat_Thing
+check "a bad slug: the message says what a slug is" 'grep -q "lowercase" "$T/out.txt"'
+start T7 --branch "feat/a+b"
+check "--branch with other characters: the message says to rename it or use --mr" 'grep -q "git branch -m" "$T/out.txt" && grep -q -- "--mr" "$T/out.txt"'
+
 # ---------- --branch: only on origin ----------
 remote_branch feat/mine 2
 echo two >> a.txt; git commit -qam "main moves on"; git push -q origin main

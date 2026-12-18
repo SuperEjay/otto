@@ -36,7 +36,10 @@
 # --branch (or a slug, or --mr) on it later hands it to the pipeline and clears
 # BRANCH_ONLY.
 #
-# Refuses: uncommitted changes; a task already on another branch; the base
+# Refuses: a route outside ADR 0010's grammar (route-lib.sh's route_parse, the
+# same check the router makes, #226): a slug other than lowercase letters,
+# digits and -, or a --branch name with other characters than . _ - and /;
+# uncommitted changes; a task already on another branch; the base
 # branch; a branch that has diverged from origin (pushes are never forced); with
 # --branch-only, a branch that already exists, here or on origin, at a commit
 # other than origin/<BASE_BRANCH>; with --mr, an MR that
@@ -47,8 +50,7 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
-USAGE="usage: start-task.sh <clickup-task-id> [<short-slug> | --branch <branch> | --mr <iid> | --branch-only [<slug> | <name/with/slash>]]"
-TASK="${1:?$USAGE}"
+TASK="${1:?usage: start-task.sh <clickup-task-id> [<short-slug> | --branch <branch> | --mr <iid> | --branch-only [<slug> | <name/with/slash>]]}"
 # A ClickUp task URL in place of the id (#208): anything with :// or
 # clickup.com in it is read as one. Accepted: app.clickup.com/t/<id> and
 # app.clickup.com/t/<team-id>/<CUSTOM-ID>, with or without http(s)://, any
@@ -74,25 +76,18 @@ if [[ $TASK == *://* || $TASK == *clickup.com* ]]; then
 fi
 MODE="${2:-}"
 ADOPT=""; MR=""; ONLY=""
-case "$MODE" in
-  --branch) BRANCH="${3:?$USAGE}"; ADOPT=branch ;;
-  --branch-only)
-            [ $# -le 3 ] || { echo "$USAGE" >&2; exit 1; }
-            ONLY=yes; NAME="${3:-}"
-            # The router lets only safe characters through (route_args in
-            # next-stage.sh); this tells a slug from a full name, and refuses the rest.
-            if [ -z "$NAME" ]; then BRANCH="$BRANCH_PREFIX/$TASK"
-            elif [[ $NAME == */* && $NAME =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]]; then BRANCH="$NAME"
-            elif [[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]]; then BRANCH="$BRANCH_PREFIX/$TASK-$NAME"
-            else
-              echo "--branch-only takes a slug (lowercase words joined by -, for $BRANCH_PREFIX/$TASK-<slug>) or a branch name with a / (release/2.0). Got: $NAME" >&2; exit 1
-            fi
-            git check-ref-format --branch "$BRANCH" > /dev/null 2>&1 || { echo "$BRANCH isn't a valid branch name." >&2; exit 1; } ;;
-  --mr)     MR="${3:?$USAGE}"; ADOPT=mr
-            case "$MR" in ''|*[!0-9]*) echo "The MR iid must be a number, the 142 in !142. Got: $MR" >&2; exit 1 ;; esac ;;
-  "")       ;;   # only the id: requirements first, no branch (ADR 0010)
-  -*)       echo "$USAGE" >&2; exit 1 ;;
-  *)        BRANCH="$BRANCH_PREFIX/$TASK-$MODE" ;;
+# The route (#226): route-lib.sh's route_parse is the one reading of the
+# grammar, the same as the router's for a Route: line, so a route typed here
+# gets the same checks.
+source "$(dirname "$0")/route-lib.sh"
+ROUTE="$(route_parse "$TASK" "${@:2}")" || exit 1
+KIND="${ROUTE%% *}"; VALUE="${ROUTE#* }"
+case "$KIND" in
+  none)        ;;   # only the id: requirements first, no branch (ADR 0010)
+  new)         BRANCH="$VALUE" ;;
+  branch)      BRANCH="$VALUE"; ADOPT=branch ;;
+  mr)          MR="$VALUE"; ADOPT=mr ;;
+  branch-only) BRANCH="$VALUE"; ONLY=yes ;;
 esac
 DIR="$(task_dir "$TASK")"
 MR_TITLE=""; MR_DESC=""   # for --mr: the MR's title and description
