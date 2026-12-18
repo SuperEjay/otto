@@ -33,7 +33,7 @@ st() { bash -c 'source scripts/agent/config.sh; "$@"' _ "$@"; }
 # task <id> [iid]: a delivery task with a commit on its branch, pushed, back on
 # main; with an iid, its MR recorded.
 task() {
-  $S/start-task.sh "$1" "slug-$1" > /dev/null 2>&1
+  $S/start-task.sh "$1" "slug-$(printf %s "$1" | tr A-Z a-z)" > /dev/null 2>&1   # a slug is lowercase (#226)
   echo "$1" > "f-$1.txt"; git add "f-$1.txt"; git commit -qm "$1"; git push -q origin HEAD
   mkdir -p ".work/$1/logs"; echo log > ".work/$1/logs/checks.log"
   git switch -q main
@@ -151,7 +151,7 @@ check "--finished --list: task, iid and the MR's state for each task with an MR"
 check "--finished --list: an MR the forge can't read is unknown" 'grep -qx "F6 26 unknown" "$T/out.txt"'
 check "--finished --list: a branch-only task is listed as finished, with no MR" 'grep -qx "F7 - branch-only" "$T/out.txt"'
 check "--finished --list: a task with no MR isn't listed, and nothing else is printed" '! grep -q F5 "$T/out.txt" && [ "$(wc -l < "$T/out.txt" | tr -d " ")" = 7 ]'
-check "--finished --list: nothing is removed" '[ -d .work/F1 ] && [ -d .work/F2 ] && [ -d .work/mr-25 ] && git show-ref --verify --quiet refs/heads/feature/F1-slug-F1'
+check "--finished --list: nothing is removed" '[ -d .work/F1 ] && [ -d .work/F2 ] && [ -d .work/mr-25 ] && git show-ref --verify --quiet refs/heads/feature/F1-slug-f1'
 clean --finished --list --force
 check "--finished --list takes no other option" '[ $rc -eq 1 ] && [ -d .work/F1 ]'
 rm -rf .work/F6
