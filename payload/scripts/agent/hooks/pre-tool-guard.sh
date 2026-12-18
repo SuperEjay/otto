@@ -246,7 +246,7 @@ if $is_shell; then
     while IFS= read -r seg; do [[ $seg =~ $writer ]] && decide deny "$REASON_review"; done <<<"$path_segs"
   fi
   # An MR review never writes to ClickUp.
-  has '(clickup\.sh[[:space:]]+(comment|status|attach)|upload-evidence\.sh)[[:space:]]+mr-[0-9]+' &&
+  has '(clickup\.sh[[:space:]]+(comment|status|attach|done)|upload-evidence\.sh)[[:space:]]+mr-[0-9]+' &&
     decide deny "An MR review never writes to ClickUp (ADR 0003). The only thing it publishes is a finding, through scripts/agent/post-review-thread.sh."
 
   [[ $path_cmd =~ $SHELL_START$PATHS_secret ]] && decide deny "$REASON_secret"
@@ -290,7 +290,7 @@ if $is_shell; then
   if has 'scripts/agent/cleanup-task\.sh|start-review\.sh[[:space:]]+[^[:space:]]+[[:space:]]+--done'; then
     decide ask "This deletes a finished task's local branch, work folder or review worktree. Approve only if you asked for the cleanup."
   fi
-  if has 'clickup\.sh[[:space:]]+(comment|status|attach)'; then
+  if has 'clickup\.sh[[:space:]]+(comment|status|attach|done)'; then
     decide ask "This writes to the ClickUp task (comment, status or attachment)."
   fi
   decide allow

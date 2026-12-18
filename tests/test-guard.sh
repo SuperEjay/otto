@@ -414,10 +414,12 @@ sh_in "$T/$WTP" allow 'grep -rn TODO src'
 sh_in "$T" allow 'git commit -am "feat: mine"'          # the user's own checkout is unaffected
 sh deny  'scripts/agent/clickup.sh comment mr-142 note.md'
 sh deny  'scripts/agent/clickup.sh status mr-142 done'
+sh deny  'scripts/agent/clickup.sh done mr-142'   # #207
 sh deny  'scripts/agent/clickup.sh attach mr-142 x.png'
 sh deny  'scripts/agent/upload-evidence.sh mr-142'
 sh allow 'scripts/agent/clickup.sh fetch mr-142'
 sh ask   'scripts/agent/clickup.sh comment T-1 note.md'    # delivery: still a confirmation
+sh ask   'scripts/agent/clickup.sh done T-1'    # #207: a status write
 sh ask   'scripts/agent/post-review-thread.sh 142 CR-3'
 sh ask   'scripts/agent/reply-thread.sh mr-142 disc1 .work/mr-142/replies/CR-1.md'
 sh deny  'scripts/agent/reply-thread.sh mr-142 disc1 .work/mr-142/replies/CR-1.md --resolve'

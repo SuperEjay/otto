@@ -248,7 +248,8 @@ admin policy that blocks MCP servers doesn't affect any of this.
      then open `.work/<task-id>/clickup/task.md`.
    - **Statuses:** `/start-task` moves the task to `CLICKUP_START_STATUS`
      (default `"in progress"`) and assigns it to you; the shipper moves it to
-     `CLICKUP_REVIEW_STATUS` once the MR is open. Use each status's exact name
+     `CLICKUP_REVIEW_STATUS` once the MR is open; `/cleanup` moves it to
+     `CLICKUP_DONE_STATUS` (empty by default) once the MR is merged. Use each status's exact name
      in your ClickUp space. Empty leaves that step alone. The start is forward
      only: it reads the list's status order, and a task already at or past the
      start status, or done or closed, is left alone. It only ever adds you as an
@@ -531,7 +532,11 @@ A task leaves its branch and `.work/<id>/` behind. Once its MR is merged or
 closed, run `/cleanup <id>` (any agent):
 
 - **Merged:** deletes the local branch (even after a squash merge) and
-  `.work/<id>/`.
+  `.work/<id>/`. With `CLICKUP_DONE_STATUS` set (empty by default), it first
+  moves the ClickUp task forward to that status, by the same rules as the
+  start status: a task already there or past it, or done or closed, is left
+  alone. A failed move only warns, and the cleanup goes on. A closed MR,
+  `--force`, a branch-only task and an MR review never touch ClickUp.
 - **Closed:** deletes `.work/<id>/` and keeps the branch, printing the
   `git branch -D` command for when you're sure.
 - It never touches the remote. For a closed MR whose remote branch is still
@@ -549,7 +554,8 @@ closed, run `/cleanup <id>` (any agent):
   command. It gets them from `scripts/agent/cleanup-task.sh --finished --list`,
   which changes nothing and prints `<task> <iid> <state>` for each task with an
   MR (`unknown` when glab can't read it), and `<task> - branch-only` for each
-  branch-only task. The guard asks before an agent runs a cleanup.
+  branch-only task. With `CLICKUP_DONE_STATUS` set, a merged delivery task's
+  line ends with `(moves to "<status>" on ClickUp)`; nothing moves. The guard asks before an agent runs a cleanup.
 
 ### Pinned models in an auto run
 

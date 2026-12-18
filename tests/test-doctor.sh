@@ -127,6 +127,9 @@ cp .agent.env "$T/env.keep"
 sed -i '/^CLICKUP_START_STATUS=/d; s/^CLICKUP_REVIEW_STATUS=.*/CLICKUP_REVIEW_STATUS=""/' .agent.env; doc
 check "CLICKUP_START_STATUS missing: named, with the line to add" 'line INFO "CLICKUP_START_STATUS isn.t set" && grep -qF "CLICKUP_START_STATUS=\"in progress\"" "$T/out.txt"'
 check "CLICKUP_REVIEW_STATUS empty: named, with the line to add" 'line INFO "CLICKUP_REVIEW_STATUS isn.t set" && grep -qF "CLICKUP_REVIEW_STATUS=\"in review\"" "$T/out.txt"'
+check "CLICKUP_DONE_STATUS empty (the default, #207): named, with the line to add" 'line INFO "CLICKUP_DONE_STATUS isn.t set" && grep -qF "CLICKUP_DONE_STATUS=\"done\"" "$T/out.txt" && grep "CLICKUP_DONE_STATUS isn" "$T/out.txt" | grep -q "cleaning up a task with a merged MR"'
+sed -i 's/^CLICKUP_DONE_STATUS=.*/CLICKUP_DONE_STATUS="done"/' .agent.env; doc
+check "CLICKUP_DONE_STATUS set: no line about it" '! grep -q "CLICKUP_DONE_STATUS isn.t set" "$T/out.txt"'
 cp "$T/env.keep" .agent.env
 
 fake uname 0 "MINGW64_NT-10.0"; doc
@@ -150,6 +153,9 @@ check "an MR review whose MR is merged: WARN with the /cleanup command" '[ $rc -
 check "a delivery task whose MR is closed: WARN too" 'line WARN "T6 is finished: MR !6 is closed" && grep -q "/cleanup T6" "$T/out.txt"'
 check "an open MR's task is fine: no line" '! grep -q "MR !8" "$T/out.txt"'
 check "a task with no MR yet: no line" '! grep -q "T9" "$T/out.txt"'
+mrstate 6 merged; echo 'CLICKUP_DONE_STATUS="done"' >> .agent.env; doc
+check "a merged delivery task with CLICKUP_DONE_STATUS (#207): the same WARN, its state read right" 'line WARN "T6 is finished: MR !6 is merged" && ! grep -q "can.t tell whether MR !6" "$T/out.txt"'
+sed -i '/^CLICKUP_DONE_STATUS="done"$/d' .agent.env
 rm "$FAKE_FORGE/mr-6.json"; doc
 check "an MR glab can't read: INFO, not a guess" 'line INFO "can.t tell whether MR !6 .T6. is finished"'
 glab_logged_out
