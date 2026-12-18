@@ -165,5 +165,93 @@ check "--finished: a summary of cleaned, skipped and still open" 'grep -q "^Clea
 clean --finished --force
 check "--finished takes no other option" '[ $rc -eq 1 ] && [ -d .work/F5 ]'
 
+# ---------- a merged task moves to CLICKUP_DONE_STATUS (#207) ----------
+# A fake ClickUp API (curl on PATH), as in test-start-task.sh: one task in
+# $CU/task.json, its list in $CU/list.json. Each status write is logged to
+# $CU/writes.log and applied; $CU/fail-put makes every PUT answer HTTP 500.
+CU="$T/cu"; mkdir -p "$CU" "$T/cbin"
+cat > "$T/cbin/curl" <<EOF
+#!/usr/bin/env bash
+method=GET; body=""; prev=""
+for a in "\$@"; do
+  [ "\$prev" = -X ] && method="\$a"; [ "\$prev" = --data ] && body="\$a"; prev="\$a"
+done
+url="\${!#}"; path="\${url#*/api}"; path="\${path%%\\?*}"
+echo "\$method \$path" >> "$CU/calls.log"
+case "\$method \$path" in
+  "GET /v2/list/"*) cat "$CU/list.json"; printf '\n200' ;;
+  "GET /v2/task/"*) cat "$CU/task.json"; printf '\n200' ;;
+  "PUT /v2/task/"*)
+    if [ -f "$CU/fail-put" ]; then printf '{"err":"boom"}\n500'; exit 0; fi
+    echo "PUT \$path \$body" >> "$CU/writes.log"
+    jq --argjson b "\$body" '.status = {status: \$b.status, type: "custom"}' "$CU/task.json" > "$CU/t" && mv "$CU/t" "$CU/task.json"
+    cat "$CU/task.json"; printf '\n200' ;;
+  *) printf '{"err":"unexpected"}\n404' ;;
+esac
+EOF
+chmod +x "$T/cbin/curl"
+printf '{"statuses":[{"status":"to do","orderindex":0,"type":"open"},{"status":"in progress","orderindex":1,"type":"custom"},{"status":"in review","orderindex":2,"type":"custom"},{"status":"done","orderindex":3,"type":"done"},{"status":"closed","orderindex":4,"type":"closed"}]}' > "$CU/list.json"
+# cu <status> <type>: the ClickUp task's status, and empty logs.
+cu() { jq -n --arg s "$1" --arg ty "$2" '{id: "abc9", status: {status: $s, type: $ty}, list: {id: "L1"}, assignees: []}' > "$CU/task.json"; : > "$CU/writes.log"; : > "$CU/calls.log"; rm -f "$CU/fail-put"; }
+cclean() { PATH="$T/cbin:$PATH" CLICKUP_API_BASE=http://cu.test/api CLICKUP_API_TOKEN=pk_test clean "$@"; }
+status_writes() { grep -c '"status"' "$CU/writes.log"; }
+rm -rf .work; git switch -q main
+
+: > .agent.env
+task D1 41; mr 41 merged; cu "in review" custom; cclean D1
+check "CLICKUP_DONE_STATUS unset: cleaned, no ClickUp call" '[ $rc -eq 0 ] && [ ! -e .work/D1 ] && [ ! -s "$CU/calls.log" ]'
+echo 'CLICKUP_DONE_STATUS=""' > .agent.env
+task D2 42; mr 42 merged; cu "in review" custom; cclean D2
+check "CLICKUP_DONE_STATUS empty: cleaned, no ClickUp call" '[ $rc -eq 0 ] && [ ! -e .work/D2 ] && [ ! -s "$CU/calls.log" ]'
+
+echo 'CLICKUP_DONE_STATUS="done"' > .agent.env
+task D3 43; mr 43 merged; cu "in review" custom; cclean D3
+check "a merged MR: one status write to done, then the cleanup" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ] && grep -q "\"status\":\"done\"" "$CU/writes.log" && [ ! -e .work/D3 ]'
+check "... the move is said before the work folder goes" '[ "$(grep -n "Moved ClickUp task D3 to \"done\"" "$T/out.txt" | cut -d: -f1)" -lt "$(grep -n "Removed .work/D3" "$T/out.txt" | cut -d: -f1)" ]'
+task D4 44; mr 44 closed; cu "in review" custom; cclean D4
+check "an MR closed unmerged: cleaned, no ClickUp call" '[ $rc -eq 0 ] && [ ! -e .work/D4 ] && [ ! -s "$CU/calls.log" ]'
+task D5 45; mr 45 opened; cu "in review" custom; cclean D5 --force
+check "--force: cleaned, no ClickUp call" '[ $rc -eq 0 ] && [ ! -e .work/D5 ] && [ ! -s "$CU/calls.log" ]'
+task D6 46; mr 46 merged; cu "in review" custom; cclean D6 --force
+check "--force, even on a merged MR: no ClickUp call" '[ $rc -eq 0 ] && [ ! -e .work/D6 ] && [ ! -s "$CU/calls.log" ]'
+$S/start-task.sh D7 --branch-only > /dev/null 2>&1; git switch -q main; cu "in review" custom; cclean D7
+check "a branch-only task: cleaned, no ClickUp call" '[ $rc -eq 0 ] && [ ! -e .work/D7 ] && [ ! -s "$CU/calls.log" ]'
+review 47; mr 47 merged; cu "in review" custom; cclean mr-47
+check "an MR review (mr-<iid>): cleaned, no ClickUp call (ADR 0003)" '[ $rc -eq 0 ] && [ ! -e .work/mr-47 ] && [ ! -s "$CU/calls.log" ]'
+task D8 48; mr 48 merged; cu "done" done; cclean D8
+check "already done: left alone (forward only, never reopened), cleaned" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 0 ] && grep -q "left alone" "$T/out.txt" && [ ! -e .work/D8 ]'
+task D9 49; mr 49 merged; cu "closed" closed; cclean D9
+check "closed on ClickUp, which comes after done: left alone, cleaned" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 0 ] && [ ! -e .work/D9 ]'
+task D10 50; mr 50 merged; cu "in review" custom; touch "$CU/fail-put"; cclean D10
+check "a failed status write: warns, and the folder still goes" '[ $rc -eq 0 ] && grep -qi "warning" "$T/out.txt" && grep -q "500" "$T/out.txt" && [ ! -e .work/D10 ]'
+echo 'CLICKUP_DONE_STATUS="shipped"' > .agent.env
+task D11 51; mr 51 merged; cu "in review" custom; cclean D11
+check "a status the list doesn't have: warns with the list's statuses, and the folder still goes" '[ $rc -eq 0 ] && grep -qi "warning" "$T/out.txt" && grep -q "\"shipped\"" "$T/out.txt" && grep -q "CLICKUP_DONE_STATUS" "$T/out.txt" && [ "$(status_writes)" -eq 0 ] && [ ! -e .work/D11 ]'
+echo 'CLICKUP_DONE_STATUS="done"' > .agent.env
+task D12 52; mr 52 merged; git switch -q "$(branch_of D12)"; cu "in review" custom; cclean D12
+check "a refused cleanup (on its branch): no ClickUp call, nothing removed" '[ $rc -eq 1 ] && [ -d .work/D12 ] && [ ! -s "$CU/calls.log" ]'
+git switch -q main; rm -rf .work/D12
+PATH="$T/cbin:$PATH" CLICKUP_API_BASE=http://cu.test/api CLICKUP_API_TOKEN=pk_test $S/clickup.sh done mr-47 > "$T/out.txt" 2>&1; rc=$?
+st state_init_review mr-53 53; cu "in review" custom
+PATH="$T/cbin:$PATH" CLICKUP_API_BASE=http://cu.test/api CLICKUP_API_TOKEN=pk_test $S/clickup.sh done mr-53 > "$T/out.txt" 2>&1; rc=$?
+check "clickup.sh done on an MR review: refused, no ClickUp call" '[ $rc -ne 0 ] && grep -q "ADR 0003" "$T/out.txt" && [ ! -s "$CU/calls.log" ]'
+rm -rf .work/mr-53
+
+# --finished and --finished --list (#207)
+task E1 61; mr 61 merged
+task E2 62; mr 62 closed
+review 63; mr 63 merged
+$S/start-task.sh E4 --branch-only > /dev/null 2>&1; git switch -q main
+cu "in review" custom; cclean --finished --list
+check "--finished --list: a merged delivery task says it'd move to done" 'grep -qx "E1 61 merged (moves to \"done\" on ClickUp)" "$T/out.txt"'
+check "--finished --list: closed, review and branch-only lines unchanged" 'grep -qx "E2 62 closed" "$T/out.txt" && grep -qx "mr-63 63 merged" "$T/out.txt" && grep -qx "E4 - branch-only" "$T/out.txt"'
+check "--finished --list: moves nothing, calls nothing" '[ ! -s "$CU/calls.log" ] && [ -d .work/E1 ]'
+echo 'CLICKUP_DONE_STATUS=""' > .agent.env; clean --finished --list
+check "--finished --list with the setting empty: the plain line" 'grep -qx "E1 61 merged" "$T/out.txt"'
+echo 'CLICKUP_DONE_STATUS="done"' > .agent.env
+cu "in review" custom; cclean --finished
+check "--finished: the merged delivery task is moved, one line for it, and only it" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ] && [ "$(grep -c "Moved ClickUp task" "$T/out.txt")" -eq 1 ] && grep -q "Moved ClickUp task E1 to \"done\"" "$T/out.txt" && [ ! -e .work/E1 ] && [ ! -e .work/E2 ] && [ ! -e .work/mr-63 ] && [ ! -e .work/E4 ]'
+: > .agent.env
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

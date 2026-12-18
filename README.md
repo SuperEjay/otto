@@ -13,7 +13,9 @@ Pick the **pipeline** agent, give it a ClickUp task id with
 stopping only where a decision is yours:
 
 1. **Read the task** (description, comments, attachments, linked docs) and write
-   the requirements, with open questions for you to answer.
+   the requirements, with open questions for you to answer. `/start-task` also
+   moves the ClickUp task to "in progress" and assigns it to you
+   (`CLICKUP_START_STATUS`; forward only, never a done task).
 2. **Plan** the work in small slices, listing the files each one touches.
 3. **Build** one slice at a time, then **verify** it with your project's own
    lint, type check and tests. No Playwright in the project? e2e is skipped and
@@ -29,6 +31,10 @@ stopping only where a decision is yours:
    review before the push.
 7. **Answer GitLab Duo's review:** triage its comments, fix (a Duo
    `suggestion` block is applied exactly as written), re-verify, push and reply.
+
+`<id>` can also be the task's URL, copied from ClickUp
+(`/start-task 'https://app.clickup.com/t/86c1abcde' <slug>`): the id is taken
+out of it (#208).
 
 Already started the work by hand? `/start-task <id> --mr <iid>` (your own open
 MR) or `--branch <branch>` adopts it and runs it through the same stages
@@ -46,7 +52,9 @@ Several tasks in flight, or back from a break? `/tasks` prints one line per
 task: its stage, branch and MR, and what's waiting on you. It reads only
 `.work/` and git, so it's instant and works offline (#209).
 
-It never merges the MR: that stays with you and your team. When an auto run
+It never merges the MR: that stays with you and your team. Once it's merged,
+`/cleanup <id>` removes the task's branch and work folder, and can move the
+ClickUp task to done (`CLICKUP_DONE_STATUS`, empty by default). When an auto run
 can't be used (say, a VS Code update breaks subagents), fall back to
 manual mode: pick each stage agent yourself, following the **Next:** line at
 the end of its reply. Everything runs in your VS Code, using your
@@ -237,6 +245,9 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
    should read `PASS  hook guard works (a test 'git push' was blocked)`. A FAIL
    for the token or `.agent.env` is expected now: the next step fixes it. Run
    `scripts/agent/doctor.sh` again after setup, until it shows no FAIL.
+   If it warns about `git.addAICoAuthor`, add `"git.addAICoAuthor": "off"` to
+   your VS Code user settings, so VS Code adds no `Co-authored-by` trailer to
+   the agents' commits (Otto takes it out of its own commits either way).
 4. Configure the pipeline, following steps 4 to 10 of the guide's
    [Setup](payload/docs/agent-pipeline.md#setup-about-15-minutes):
    - check `.agent.env`. The installer created it with `BASE_BRANCH` (origin's
@@ -423,6 +434,7 @@ tests/test-task-state.sh  # checks that .work/<id>/state.env is read as data and
 tests/test-next-stage.sh  # checks the auto run's router: the next stage or stop for fixture .work/ folders
 tests/test-agents.sh      # checks the stage agents: subagent frontmatter, no handoffs, the "In an auto run" sections
 tests/test-orchestrator.sh  # checks the orchestrator (pipeline agent) against the router's verbs and stop ids
+tests/test-commit.sh      # checks commit.sh: only the files given, and any Co-authored-by trailer taken out with the message otherwise unchanged
 tests/test-doctor.sh      # checks doctor.sh: each PASS, WARN and FAIL, with fake tools on PATH, the test tooling per stack, and that it changes nothing
 tests/test-start-review.sh  # checks the start of an MR review: which MRs, the review worktree, dependencies, ClickUp, --done
 tests/test-post-review.sh   # checks posting an MR review's findings (diff or general threads), replies and review signals
@@ -432,7 +444,7 @@ tests/test-start-task.sh    # checks starting a task, adopting your own branch o
 tests/test-portability.sh   # checks the scripts use nothing newer than macOS's bash 3.2
 tests/test-forge.sh         # checks forge-lib.sh, the only code that runs glab, against the shared fake glab (tests/lib/fake-glab)
 tests/test-duo-round.sh     # checks duo-round-lib.sh: review.json, the round rule, and review-triage.md against the review-responder's template
-tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, branch-only, refusals, parked debt, MR reviews, --finished (and --list)
+tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed, branch-only, refusals, parked debt, MR reviews, --finished (and --list), the ClickUp done status
 tests/test-tasks.sh         # checks /tasks: one line per task with its stage and what's waiting on you, read-only and offline
 tests/test-baseline.sh      # checks pre-existing failures: the test output parsers on real samples, the base-branch run in a scratch repo, and waive-failure.sh
 tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh, and that every post runs it first

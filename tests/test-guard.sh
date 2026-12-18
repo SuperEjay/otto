@@ -208,6 +208,9 @@ sh deny  'scripts/agent/start-task.sh T-1 --branch-only && git push origin feat/
 sh deny  'scripts/agent/start-task.sh T-1 --branch-only; git push -u origin HEAD'
 sh deny  'git push -u origin feature/T-1 # start-task.sh T-1 --branch-only'
 sh deny  'scripts/agent/start-task.sh T-1 --branch-only && git push --force origin feature/T-1'
+sh allow "scripts/agent/start-task.sh 'https://app.clickup.com/t/86c1abcde?comment=9&x=1#s' login-form"   # a task URL (#208)
+sh allow "scripts/agent/start-task.sh 'https://app.clickup.com/t/9012345/DEV-123'"
+sh ask   "scripts/agent/start-task.sh 'https://app.clickup.com/t/86c1abcde' --branch-only"   # still asks (#202)
 sh allow 'scripts/agent/start-review.sh 142 86abc'
 sh allow 'scripts/agent/set-review-spec.sh 142 86abc'
 sh deny  'echo CLICKUP_ID=1 >> .work/mr-142/state.env'
@@ -235,6 +238,8 @@ sh allow 'cat .work/T-1/status.md'
 sh allow 'scripts/agent/next-stage.sh T-1 approve'
 # A code reply at the pre-ship stop, passed to add-user-finding.sh in a quoted heredoc (#211).
 sh allow "$(printf '%s\n' "scripts/agent/add-user-finding.sh T-1 <<'REPLY'" 'Rename total to "grandTotal", keep $amount' 'REPLY')"
+sh allow 'scripts/agent/commit.sh T-1 .work/T-1/commit-msg.txt -- src/a.ts tests/a.test.ts'   # agents commit through it (#210)
+sub_sh allow 'scripts/agent/commit.sh T-1 .work/T-1/commit-msg.txt -- src/a.ts'
 # run.log: next-stage.sh appends a line per decision and approval (ADR 0002).
 ed deny  editFiles '.work/T-1/run.log'
 ed deny  create_file '/home/u/proj/.work/T-1/run.log'
@@ -414,10 +419,12 @@ sh_in "$T/$WTP" allow 'grep -rn TODO src'
 sh_in "$T" allow 'git commit -am "feat: mine"'          # the user's own checkout is unaffected
 sh deny  'scripts/agent/clickup.sh comment mr-142 note.md'
 sh deny  'scripts/agent/clickup.sh status mr-142 done'
+sh deny  'scripts/agent/clickup.sh done mr-142'   # #207
 sh deny  'scripts/agent/clickup.sh attach mr-142 x.png'
 sh deny  'scripts/agent/upload-evidence.sh mr-142'
 sh allow 'scripts/agent/clickup.sh fetch mr-142'
 sh ask   'scripts/agent/clickup.sh comment T-1 note.md'    # delivery: still a confirmation
+sh ask   'scripts/agent/clickup.sh done T-1'    # #207: a status write
 sh ask   'scripts/agent/post-review-thread.sh 142 CR-3'
 sh ask   'scripts/agent/reply-thread.sh mr-142 disc1 .work/mr-142/replies/CR-1.md'
 sh deny  'scripts/agent/reply-thread.sh mr-142 disc1 .work/mr-142/replies/CR-1.md --resolve'

@@ -247,6 +247,18 @@ admin policy that blocks MCP servers doesn't affect any of this.
    - Set `CLICKUP_TEAM_ID` in `.agent.env`: the first number in any ClickUp URL.
    - Test it: `scripts/agent/start-task.sh <task-id> test && scripts/agent/clickup.sh fetch <task-id>`,
      then open `.work/<task-id>/clickup/task.md`.
+   - **Statuses:** `/start-task` moves the task to `CLICKUP_START_STATUS`
+     (default `"in progress"`) and assigns it to you; the shipper moves it to
+     `CLICKUP_REVIEW_STATUS` once the MR is open; `/cleanup` moves it to
+     `CLICKUP_DONE_STATUS` (empty by default) once the MR is merged. Use each status's exact name
+     in your ClickUp space. Empty leaves that step alone. The start is forward
+     only: it reads the list's status order, and a task already at or past the
+     start status, or done or closed, is left alone. It only ever adds you as an
+     assignee. It runs on every route, `--branch-only` and a bare id included,
+     but never for an MR review. A wrong name, a failed call or a missing token
+     only warns, listing the list's real statuses for a wrong name. The branch
+     is made either way. An `.agent.env` from before this setting doesn't have
+     it: `doctor.sh` names each unset status setting with the line to add.
    - Personal API tokens are a separate setting from Copilot's MCP policy, but
      check your company allows them. If not, paste the task into the chat:
      the requirements agent works from a paste too.
@@ -256,7 +268,8 @@ admin policy that blocks MCP servers doesn't affect any of this.
    your `glab` login, that `CLICKUP_API_TOKEN` is exported (and in no file),
    settings `.agent.env` doesn't set, which personal rules master is in use,
    which project standards files the agents read,
-   line endings, the hook guard and your VS Code version, one line each, whether `BASE_BRANCH` is on origin, then
+   line endings, the hook guard, your VS Code version and its
+   `git.addAICoAuthor` setting (see "No Co-authored-by trailers"), one line each, whether `BASE_BRANCH` is on origin, then
    prints origin's default branch and the test tooling for your stack (step
    4), and changes nothing. Fix every FAIL. Run it again
    whenever something acts up, or when a teammate sets up.
@@ -318,7 +331,11 @@ run, then goes on.
 
 1. Pick **pipeline** in the agent picker, and a model other than Auto in the
    model picker if your plan offers one.
-2. Run `/start-task 86c1abcde invoice-export`. The skill sets up the task, then
+2. Run `/start-task 86c1abcde invoice-export`. Instead of the id, you can paste
+   the task's URL, `'https://app.clickup.com/t/86c1abcde'` (or
+   `.../t/<team-id>/DEV-123` for a custom id), in single quotes when it has a
+   `?` or `&`: the id is taken out of it, and only the id is used for the work
+   folder, the state and the branch (#208). Any other URL is refused. The skill sets up the task, then
    hands over to the orchestrator. If a script fails (uncommitted changes, a
    ClickUp error), you get its message and the run doesn't start. For
    uncommitted changes, the message lists each tracked file as staged or
@@ -545,7 +562,11 @@ A task leaves its branch and `.work/<id>/` behind. Once its MR is merged or
 closed, run `/cleanup <id>` (any agent):
 
 - **Merged:** deletes the local branch (even after a squash merge) and
-  `.work/<id>/`.
+  `.work/<id>/`. With `CLICKUP_DONE_STATUS` set (empty by default), it first
+  moves the ClickUp task forward to that status, by the same rules as the
+  start status: a task already there or past it, or done or closed, is left
+  alone. A failed move only warns, and the cleanup goes on. A closed MR,
+  `--force`, a branch-only task and an MR review never touch ClickUp.
 - **Closed:** deletes `.work/<id>/` and keeps the branch, printing the
   `git branch -D` command for when you're sure.
 - It never touches the remote. For a closed MR whose remote branch is still
@@ -563,7 +584,8 @@ closed, run `/cleanup <id>` (any agent):
   command. It gets them from `scripts/agent/cleanup-task.sh --finished --list`,
   which changes nothing and prints `<task> <iid> <state>` for each task with an
   MR (`unknown` when glab can't read it), and `<task> - branch-only` for each
-  branch-only task. The guard asks before an agent runs a cleanup.
+  branch-only task. With `CLICKUP_DONE_STATUS` set, a merged delivery task's
+  line ends with `(moves to "<status>" on ClickUp)`; nothing moves. The guard asks before an agent runs a cleanup.
 
 ### Pinned models in an auto run
 
@@ -577,6 +599,26 @@ limits remain:
 - **Copilot Free offers only Auto** in Agent Host, so there the run works, but
   not on the pinned models. A `model:` line the plan can't use is ignored
   without any error.
+
+### No Co-authored-by trailers
+
+Otto's commits are yours, so they carry no `Co-authored-by` trailer. VS Code
+(1.117 and later) adds `Co-authored-by: Copilot` to agent commits unless its
+`git.addAICoAuthor` setting is `"off"`. Agents commit only through
+`scripts/agent/commit.sh <id> <message-file> -- <files>` (#210). It stages
+exactly the files given, commits, and if the commit's message has any
+`Co-authored-by:` line (any name, any case), it amends that commit at once
+with the lines taken out, before anything records the commit. If a trailer
+comes back after that, it stops with a message. Commits you make yourself
+never go through it.
+
+To keep the trailer out of every commit, add this to your VS Code **user**
+`settings.json`. `doctor.sh` checks it (on Linux, macOS, and under WSL in your
+Windows profile) and prints this line if it's missing:
+
+```json
+"git.addAICoAuthor": "off"
+```
 
 ### Optional settings (alerts)
 
@@ -658,10 +700,9 @@ They share nothing but the repository.
 6. **Post** (reviewer): each finding marked post becomes its own thread on the
    MR, through `scripts/agent/post-review-thread.sh`, and **you confirm every
    post**. A thread sits on the diff line when the finding's line is in the
-   diff, and is general otherwise. It starts with
-   `**[pipeline review] CR-n · <severity> · <category>**`, so the author can
-   tell it's AI-assisted, and it's posted under your GitLab account. There's no
-   summary comment.
+   diff, and is general otherwise. It starts with `**<severity> · <category>**`
+   and is posted under your GitLab account. The finding's CR-n id stays in
+   `code-review.md`, with the thread's id. There's no summary comment.
 
 The run then ends with the counts: posted, parked as debt, skipped.
 
@@ -810,9 +851,9 @@ details out: it refuses to push or post them (`scripts/agent/leak-lib.sh`).
   `upload-evidence.sh` checks before it uploads anything) and every attached
   text file (`clickup.sh attach`) are checked for workflow words and **environment
   details**: `localhost:`, `127.0.0.1`, `/home/`, `/Users/`, `/tmp/` and
-  `pk_` tokens. Only what the agent wrote is checked: Otto's own
-  `**[pipeline]**` and `**[pipeline review] CR-n …**` prefixes are added after
-  the check, so they never trip it. The evidence comment lists each item's
+  `pk_` tokens. Replies are posted exactly as checked, with no prefix; a
+  review thread gets only its `**<severity> · <category>**` header after the
+  check. The evidence comment lists each item's
   caption, without its AC id.
 
 A refusal lists each hit as `<where>  <pattern>  <line>` (a file and line, a

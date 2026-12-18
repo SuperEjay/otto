@@ -143,8 +143,8 @@ check "forge_mr_create: created but not found, non-zero and says so" '[ $rc -ne 
 
 # ---------- forge_reply, forge_resolve, forge_post_thread ----------
 : > "$FAKE_FORGE/writes.log"
-lib forge_reply 7 abc123 $'**[pipeline]** Fixed in 1a2b.\nSecond line'
-check "forge_reply: the body as given, one write" '[ $rc -eq 0 ] && [ -z "$out" ] && [ "$(cat "$FAKE_FORGE/reply-1.txt")" = $'"'"'**[pipeline]** Fixed in 1a2b.\nSecond line'"'"' ] && [ "$(cat "$FAKE_FORGE/writes.log")" = "reply !7 abc123" ]'
+lib forge_reply 7 abc123 $'Fixed in 1a2b.\nSecond line'
+check "forge_reply: the body as given, one write" '[ $rc -eq 0 ] && [ -z "$out" ] && [ "$(cat "$FAKE_FORGE/reply-1.txt")" = $'"'"'Fixed in 1a2b.\nSecond line'"'"' ] && [ "$(cat "$FAKE_FORGE/writes.log")" = "reply !7 abc123" ]'
 lib forge_resolve 7 abc123
 check "forge_resolve: one write" '[ $rc -eq 0 ] && [ -z "$out" ] && tail -n1 "$FAKE_FORGE/writes.log" | grep -qx "resolve !7 abc123"'
 lib forge_reply 7 "../x" body

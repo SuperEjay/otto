@@ -10,6 +10,8 @@ status: accepted (2026-12-07, after the requirements-first /start-task grilling,
 
 **A task with no branch may fetch and analyse requirements, and nothing else.** No plan, no build, no push, no MR and no ClickUp write until its route is applied and the branch exists.
 
+_Amended 2026-12-18 (#205):_ one ClickUp write is allowed on every route, a bare id and `--branch-only` included: `start-task.sh` runs `clickup.sh start`, which moves the task forward to `CLICKUP_START_STATUS` and assigns it to you. Starting work is the moment the board should show it. Every other ClickUp write (comment, status, attach) is still refused until the branch exists, and a branch-only task still makes no other.
+
 ## Decisions
 
 - **Starting with only the id.** `/start-task <id>` writes a task state whose `BRANCH` is empty (`task-state.sh`'s `state_branchless`), touches nothing in git, fetches the task with `clickup.sh fetch` (which never needed a branch), and hands over to the requirements agent. With a slug, `--branch` or `--mr`, nothing changes and there's no route step.

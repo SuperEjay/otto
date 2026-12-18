@@ -241,5 +241,119 @@ home; mkdir -p "$T/home/.config/otto"; echo "- From the fallback." > "$T/home/.c
 pstart "" T20 personal
 check "personal rules: unset falls back to ~/.config/otto/AGENTS.md (AC-2)" '[ $rc -eq 0 ] && grep -qx -- "- From the fallback." "$COPY"'
 
+# ---------- a ClickUp task URL in place of the id (#208) ----------
+: > .agent.env
+home; start "https://app.clickup.com/t/86u1abc" url-plain
+check "a URL: https://app.clickup.com/t/<id> gives <id>, its work folder .work/<id>/" '[ $rc -eq 0 ] && [ -f .work/86u1abc/state.env ] && [ "$(st state_branch 86u1abc)" = feature/86u1abc-url-plain ] && [ "$(git branch --show-current)" = feature/86u1abc-url-plain ]'
+check "... and says the id it took, first" '[ "$(head -n1 "$T/out.txt")" = "ClickUp task id: 86u1abc (from the URL)" ]'
+check "... the URL is never in a name: no work folder or branch with clickup.com in it" '! ls .work | grep -q clickup && ! git branch --list "*clickup*" | grep -q .'
+home; start "app.clickup.com/t/86u1def" url-nohttps
+check "without https://: the same id" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1def)" = feature/86u1def-url-nohttps ]'
+home; start "http://app.clickup.com/t/86u1ghi" url-http
+check "with http://: the same id" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1ghi)" = feature/86u1ghi-url-http ]'
+home; start "https://app.clickup.com/t/9012345/DEV-123" url-custom
+check "/t/<team-id>/<CUSTOM-ID> gives the custom id, its work folder .work/DEV-123/" '[ $rc -eq 0 ] && [ -f .work/DEV-123/state.env ] && [ "$(st state_branch DEV-123)" = feature/DEV-123-url-custom ] && grep -q "ClickUp task id: DEV-123" "$T/out.txt"'
+home; start "https://app.clickup.com/t/86u1jkl?comment=90&threadedComment=12#section" url-query
+check "a query string and #fragment are ignored" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1jkl)" = feature/86u1jkl-url-query ]'
+home; start "https://app.clickup.com/t/9012345/DEV-124#x" url-custfrag
+check "a fragment after a custom id is ignored" '[ $rc -eq 0 ] && [ "$(st state_branch DEV-124)" = feature/DEV-124-url-custfrag ]'
+home; start "https://app.clickup.com/t/86u1mno/"
+check "a trailing slash is fine; only the URL: a branchless task" '[ $rc -eq 0 ] && st state_branchless 86u1mno'
+home; start "https://app.clickup.com/t/86u1pqr" --branch-only
+check "a URL with --branch-only: the branch is named from the id" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1pqr)" = feature/86u1pqr ] && git ls-remote --exit-code --heads origin feature/86u1pqr > /dev/null'
+home
+for bad in "https://app.clickup.com/9012345/v/li/901" "https://example.com/t/abc" "https://app.clickup.com/t/" "https://app.clickup.com/t/a/b/c" "https://app.clickup.com/t/ab%20c" "app.clickup.com.evil.test/t/abc" "ftp://app.clickup.com/t/abc" "https://sharing.clickup.com/t/abc"; do
+  before="$(ls .work 2>/dev/null | sort | tr "\n" " ")"; br="$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")"
+  start "$bad" bad-url
+  check "an unknown URL is refused, showing the accepted forms, and creates nothing: $bad" '[ $rc -ne 0 ] && grep -q "app.clickup.com/t/<id>" "$T/out.txt" && grep -q "app.clickup.com/t/<team-id>/<CUSTOM-ID>" "$T/out.txt" && [ "$(ls .work 2>/dev/null | sort | tr "\n" " ")" = "$before" ] && [ "$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")" = "$br" ] && [ "$(git branch --show-current)" = main ]'
+done
+start 86u1stu bare-id
+check "a bare id still works as before, and prints no id line" '[ $rc -eq 0 ] && [ "$(st state_branch 86u1stu)" = feature/86u1stu-bare-id ] && ! grep -q "ClickUp task id:" "$T/out.txt"'
+home
+
+# ---------- the ClickUp task: moved to CLICKUP_START_STATUS, you assigned (#205) ----------
+# A fake ClickUp API (curl on PATH): the task is $CU/task.json, its list
+# $CU/list.json, you are user 42. Each write is logged to $CU/writes.log and
+# applied to task.json. $CU/fail-put makes every PUT answer HTTP 500.
+CU="$T/cu"; mkdir -p "$CU" "$T/cbin"
+cat > "$T/cbin/curl" <<EOF
+#!/usr/bin/env bash
+method=GET; body=""; prev=""
+for a in "\$@"; do
+  [ "\$prev" = -X ] && method="\$a"; [ "\$prev" = --data ] && body="\$a"; prev="\$a"
+done
+url="\${!#}"; path="\${url#*/api}"; path="\${path%%\\?*}"
+echo "\$method \$path" >> "$CU/calls.log"
+case "\$method \$path" in
+  "GET /v2/user") printf '{"user":{"id":42,"username":"me"}}\n200' ;;
+  "GET /v2/list/"*) cat "$CU/list.json"; printf '\n200' ;;
+  "GET /v2/task/"*) cat "$CU/task.json"; printf '\n200' ;;
+  "PUT /v2/task/"*)
+    if [ -f "$CU/fail-put" ]; then printf '{"err":"boom"}\n500'; exit 0; fi
+    echo "PUT \$path \$body" >> "$CU/writes.log"
+    jq --argjson b "\$body" 'if \$b.status then .status = {status: \$b.status, type: "custom"} else . end
+      | .assignees += [(\$b.assignees.add // [])[] | {id: .}]' "$CU/task.json" > "$CU/t" && mv "$CU/t" "$CU/task.json"
+    cat "$CU/task.json"; printf '\n200' ;;
+  *) printf '{"err":"unexpected"}\n404' ;;
+esac
+EOF
+chmod +x "$T/cbin/curl"
+printf '{"statuses":[{"status":"to do","orderindex":0,"type":"open"},{"status":"in progress","orderindex":1,"type":"custom"},{"status":"in review","orderindex":2,"type":"custom"},{"status":"blocked","orderindex":3,"type":"custom"},{"status":"done","orderindex":4,"type":"done"},{"status":"closed","orderindex":5,"type":"closed"}]}' > "$CU/list.json"
+# task <status> <type> [assignee ids json]: a fresh task, and empty logs.
+task() { jq -n --arg s "$1" --arg ty "$2" --argjson as "${3:-[7]}" '{id: "abc9", status: {status: $s, type: $ty}, list: {id: "L1"}, assignees: [$as[] | {id: .}]}' > "$CU/task.json"; : > "$CU/writes.log"; : > "$CU/calls.log"; rm -f "$CU/fail-put"; }
+# cstart <args>: start-task.sh with the fake ClickUp and a token.
+cstart() { home; PATH="$T/cbin:$PATH" CLICKUP_API_BASE=http://cu.test/api CLICKUP_API_TOKEN=pk_test start "$@"; }
+writes() { cat "$CU/writes.log"; }
+status_writes() { grep -c '"status"' "$CU/writes.log"; }
+assign_writes() { grep -c '"assignees"' "$CU/writes.log"; }
+
+: > .agent.env; task "to do" open
+cstart C1 clickup-unset
+check "CLICKUP_START_STATUS unset: no ClickUp call at all" '[ $rc -eq 0 ] && [ ! -s "$CU/calls.log" ]'
+echo 'CLICKUP_START_STATUS=""' > .agent.env; cstart C1 clickup-unset
+check "CLICKUP_START_STATUS empty: no ClickUp call at all" '[ $rc -eq 0 ] && [ ! -s "$CU/calls.log" ]'
+
+echo 'CLICKUP_START_STATUS="in progress"' > .agent.env
+task "to do" open; cstart C2 clickup-slug
+check "a slug start: moves the task to in progress" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ] && grep -q "\"status\":\"in progress\"" "$CU/writes.log" && grep -qi "in progress" "$T/out.txt"'
+check "... and assigns you (user 42), adding only, never removing" '[ "$(assign_writes)" -eq 1 ] && grep -q "\"add\":\[42\]" "$CU/writes.log" && ! grep -q "\"rem\"" "$CU/writes.log"'
+: > "$CU/writes.log"; cstart C2 clickup-slug
+check "the same start again: no second move, no second assign, says it was left alone" '[ $rc -eq 0 ] && [ ! -s "$CU/writes.log" ] && grep -q "already at \"in progress\", left alone" "$T/out.txt"'
+
+task "to do" open; cstart C3
+check "a bare start (only the id, no branch yet): moves it too" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ] && st state_branchless C3'
+task "to do" open; remote_branch feat/c4; cstart C4 --branch feat/c4
+check "--branch: moves it" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ]'
+task "to do" open; remote_branch feat/c5; mr 15 feat/c5; cstart C5 --mr 15
+check "--mr: moves it" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ]'
+task "to do" open; cstart C6 --branch-only
+check "--branch-only: moves it, though it fetches nothing" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 1 ] && st state_branch_only C6'
+
+task "in review" custom; cstart C7 clickup-past
+check "already past the start status (in review): left alone, says so, still assigned" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 0 ] && grep -q "already at \"in review\", left alone" "$T/out.txt" && [ "$(assign_writes)" -eq 1 ]'
+task "to do" done; cstart C8 clickup-done
+check "a task whose status type is done: never moved, even when its status comes first in the order" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 0 ] && grep -q "left alone" "$T/out.txt"'
+task "to do" closed; cstart C9 clickup-closed
+check "a task whose status type is closed: never moved, whatever the order" '[ $rc -eq 0 ] && [ "$(status_writes)" -eq 0 ] && grep -q "left alone" "$T/out.txt"'
+task "to do" open '[7,42]'; cstart C10 clickup-mine
+check "already an assignee: no assign write" '[ $rc -eq 0 ] && [ "$(assign_writes)" -eq 0 ] && [ "$(status_writes)" -eq 1 ]'
+
+echo 'CLICKUP_START_STATUS="doing"' > .agent.env
+task "to do" open; cstart C11 clickup-wrong
+check "a wrong status name: warns, lists the real statuses, exit 0 with the branch made" '[ $rc -eq 0 ] && [ "$(st state_branch C11)" = feature/C11-clickup-wrong ] && grep -qi "warning" "$T/out.txt" && grep -q "\"doing\"" "$T/out.txt" && grep -q "to do, in progress, in review, blocked, done, closed" "$T/out.txt"'
+check "... and still assigns you" '[ "$(assign_writes)" -eq 1 ] && [ "$(status_writes)" -eq 0 ]'
+
+echo 'CLICKUP_START_STATUS="in progress"' > .agent.env
+task "to do" open; touch "$CU/fail-put"; cstart C12 clickup-http
+check "an HTTP error: warns, exit 0 with the branch made" '[ $rc -eq 0 ] && [ "$(st state_branch C12)" = feature/C12-clickup-http ] && grep -qi "warning" "$T/out.txt" && grep -q "500" "$T/out.txt"'
+task "to do" open; home; PATH="$T/cbin:$PATH" CLICKUP_API_TOKEN= start C13 clickup-token
+check "no token: warns, exit 0 with the branch made, no ClickUp call" '[ $rc -eq 0 ] && [ "$(st state_branch C13)" = feature/C13-clickup-token ] && grep -qi "warning" "$T/out.txt" && grep -q "CLICKUP_API_TOKEN" "$T/out.txt" && [ ! -s "$CU/calls.log" ]'
+
+task "to do" open; st state_init_review mr-5 5
+PATH="$T/cbin:$PATH" CLICKUP_API_TOKEN=pk_test $S/clickup.sh start mr-5 > "$T/out.txt" 2>&1; rc=$?
+check "an MR review (mr-<iid>): refused, no ClickUp call (ADR 0003)" '[ $rc -ne 0 ] && grep -q "ADR 0003" "$T/out.txt" && [ ! -s "$CU/calls.log" ]'
+task "to do" open; PATH="$T/cbin:$PATH" CLICKUP_API_TOKEN=pk_test $S/clickup.sh comment C3 "$T/out.txt" > "$T/out2.txt" 2>&1; rc=$?
+check "a task with no branch yet: start is its one ClickUp write; comment is still refused" '[ $rc -ne 0 ] && grep -q "ADR 0010" "$T/out2.txt" && [ ! -s "$CU/writes.log" ]'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

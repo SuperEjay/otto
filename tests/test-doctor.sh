@@ -45,7 +45,7 @@ git add -A; git commit -qm init
 # doc [env...]: run doctor.sh with the allowed PATH and a token exported, unless
 # the case says otherwise. Output in $T/out.txt, exit code in $rc.
 doc() {
-  env -i HOME="$T" PATH="$T/fake:$T/sys" FAKE_FORGE="${FAKE_FORGE:-}" CLICKUP_API_TOKEN="pk_test_123" "$@" \
+  env -i HOME="$T" PATH="$T/fake:$T/sys" FAKE_FORGE="${FAKE_FORGE:-}" CLICKUP_API_TOKEN="pk_test_123" OTTO_WINDOWS_USERS="$T/win" "$@" \
     bash scripts/agent/doctor.sh > "$T/out.txt" 2>&1; rc=$?
 }
 line() { grep -E "^$1 +$2" "$T/out.txt"; }   # line <PASS|WARN|FAIL|INFO> <ERE>: a result line
@@ -61,6 +61,7 @@ done
 check "PASS: glab logged in" 'line PASS "glab is logged in"'
 check "PASS: the token is exported" 'line PASS "CLICKUP_API_TOKEN is exported"'
 check "PASS: .agent.env sets every setting" 'line PASS "\.agent\.env sets every setting"'
+check "both ClickUp status settings set: no line about them (#205)" '! grep -q "CLICKUP_START_STATUS isn.t set\|CLICKUP_REVIEW_STATUS isn.t set" "$T/out.txt"'
 check "PASS: no CRLF in the scripts" 'line PASS "no CRLF"'
 check "PASS: the guard blocked a test git push" 'line PASS "hook guard works"'
 check "PASS: VS Code 1.146.0" 'line PASS "VS Code 1\.146\.0"'
@@ -103,6 +104,34 @@ check "VS Code older than 1.106: FAIL" '[ $rc -eq 1 ] && line FAIL "VS Code 1\.9
 unfake code; doc
 check "no code on PATH: WARN, can't tell" '[ $rc -eq 0 ] && line WARN "can.t tell the VS Code version"'
 fake code 0 "1.146.0"
+
+# ---------- VS Code's git.addAICoAuthor (#210) ----------
+# HOME is $T, so the Linux user settings are $T/.config/Code/User; the Windows
+# profiles (WSL) are under $T/win, through OTTO_WINDOWS_USERS.
+VS="$T/.config/Code/User"; WINVS="$T/win/ann/AppData/Roaming/Code/User"; OFF='"git.addAICoAuthor": "off"'
+doc
+check "no VS Code settings.json: INFO, says so, and prints the line to add" 'line INFO "no VS Code settings.json" && grep -qF "$OFF" "$T/out.txt"'
+mkdir -p "$VS"; printf '{\n  "editor.fontSize": 14\n}\n' > "$VS/settings.json"; doc
+check "the setting missing: WARN, names the file, prints the line to add" 'line WARN "git.addAICoAuthor is not set" && grep -qF "$VS/settings.json" "$T/out.txt" && grep -qF "$OFF" "$T/out.txt"'
+printf '{\n  // "git.addAICoAuthor": "off",\n  "git.addAICoAuthor": "all"\n}\n' > "$VS/settings.json"; doc
+check "\"all\" (with \"off\" only in a comment): WARN" 'line WARN "git.addAICoAuthor is \"all\"" && [ $rc -eq 0 ]'
+printf '{\n  "git.addAICoAuthor": "off"\n}\n' > "$VS/settings.json"; doc
+check "\"off\": PASS" 'line PASS "git.addAICoAuthor is off" && ! line WARN "git.addAICoAuthor"'
+rm -r "$T/.config"; mkdir -p "$WINVS"; printf '{ "git.addAICoAuthor": "all" }\n' > "$WINVS/settings.json"; doc
+check "under WSL: the Windows profile's settings.json is read" 'line WARN "git.addAICoAuthor is \"all\"" && grep -qF "$WINVS/settings.json" "$T/out.txt"'
+printf '{ "git.addAICoAuthor": "off" }\n' > "$WINVS/settings.json"; doc
+check "... and \"off\" there: PASS" 'line PASS "git.addAICoAuthor is off"'
+rm -r "$T/win"
+# ---------- unset ClickUp status settings (#205) ----------
+cp .agent.env "$T/env.keep"
+sed -i '/^CLICKUP_START_STATUS=/d; s/^CLICKUP_REVIEW_STATUS=.*/CLICKUP_REVIEW_STATUS=""/' .agent.env; doc
+check "CLICKUP_START_STATUS missing: named, with the line to add" 'line INFO "CLICKUP_START_STATUS isn.t set" && grep -qF "CLICKUP_START_STATUS=\"in progress\"" "$T/out.txt"'
+check "CLICKUP_REVIEW_STATUS empty: named, with the line to add" 'line INFO "CLICKUP_REVIEW_STATUS isn.t set" && grep -qF "CLICKUP_REVIEW_STATUS=\"in review\"" "$T/out.txt"'
+check "CLICKUP_DONE_STATUS empty (the default, #207): named, with the line to add" 'line INFO "CLICKUP_DONE_STATUS isn.t set" && grep -qF "CLICKUP_DONE_STATUS=\"done\"" "$T/out.txt" && grep "CLICKUP_DONE_STATUS isn" "$T/out.txt" | grep -q "cleaning up a task with a merged MR"'
+sed -i 's/^CLICKUP_DONE_STATUS=.*/CLICKUP_DONE_STATUS="done"/' .agent.env; doc
+check "CLICKUP_DONE_STATUS set: no line about it" '! grep -q "CLICKUP_DONE_STATUS isn.t set" "$T/out.txt"'
+cp "$T/env.keep" .agent.env
+
 fake uname 0 "MINGW64_NT-10.0"; doc
 check "Windows with Git Bash: FAIL, unsupported, use WSL" '[ $rc -eq 1 ] && line FAIL "Windows with Git Bash is unsupported" && grep -q "WSL" "$T/out.txt"'
 unfake uname
@@ -124,6 +153,9 @@ check "an MR review whose MR is merged: WARN with the /cleanup command" '[ $rc -
 check "a delivery task whose MR is closed: WARN too" 'line WARN "T6 is finished: MR !6 is closed" && grep -q "/cleanup T6" "$T/out.txt"'
 check "an open MR's task is fine: no line" '! grep -q "MR !8" "$T/out.txt"'
 check "a task with no MR yet: no line" '! grep -q "T9" "$T/out.txt"'
+mrstate 6 merged; echo 'CLICKUP_DONE_STATUS="done"' >> .agent.env; doc
+check "a merged delivery task with CLICKUP_DONE_STATUS (#207): the same WARN, its state read right" 'line WARN "T6 is finished: MR !6 is merged" && ! grep -q "can.t tell whether MR !6" "$T/out.txt"'
+sed -i '/^CLICKUP_DONE_STATUS="done"$/d' .agent.env
 rm "$FAKE_FORGE/mr-6.json"; doc
 check "an MR glab can't read: INFO, not a guess" 'line INFO "can.t tell whether MR !6 .T6. is finished"'
 glab_logged_out
