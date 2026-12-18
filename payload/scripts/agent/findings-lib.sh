@@ -23,6 +23,12 @@
 #   finding_set_thread <file> <CR-n> <id>   puts "- **Thread:** <id>" after its Decision line,
 #                                      in place of any Thread line it had
 #   findings_without_added <file>      the file without the lines added after approval
+#   finding_add_user <file> <request>  adds the user's code change request from the
+#                                      pre-ship stop (#211) as a new finding, at the end of
+#                                      ## Findings: "major · User request", the request
+#                                      quoted word for word, Decision fix, Route quick,
+#                                      Status open. Sets the Verdict to FIX FIRST and
+#                                      prints the new CR-n. An empty request returns 1.
 # Each returns 1, quietly, when the file or the finding isn't there; the caller
 # says why.
 
@@ -91,4 +97,31 @@ finding_set_thread() {
 findings_without_added() {
   [ -f "$1" ] || return 1
   grep -vE "$(_findings_keys_re "$FINDINGS_ADDED")" "$1" || true
+}
+
+finding_add_user() {
+  [ -f "$1" ] && [ -n "${2//[[:space:]]/}" ] || return 1
+  local n id tmp="$1.tmp"
+  n="$(sed -nE 's/^### CR-([0-9]+)([^0-9].*)?$/\1/p' "$1" | sort -n | tail -n1)"
+  id="CR-$(( ${n:-0} + 1 ))"
+  # Each line of the request is quoted and indented, so none can read as a
+  # heading or a field.
+  FINDING_REQ="$2" awk -v id="$id" '
+    function block(   i, k, lines, req) {
+      req = ENVIRON["FINDING_REQ"]   # not -v, which would read its backslashes as escapes
+      print "### " id " · major · User request"
+      print "- **Problem:** the user asked for this change at the pre-ship stop:"
+      k = split(req, lines, "\n")
+      for (i = 1; i <= k; i++) print "  > " lines[i]
+      print "- **Decision:** fix · **Route:** quick"
+      print "- **Status:** open"
+      done = 1
+    }
+    /^~~~|^```/ { fence = !fence }
+    !fence && /^## / { if (inf && !done) block(); inf = ($0 == "## Findings") }
+    !fence && /^Verdict: / { $0 = "Verdict: FIX FIRST" }
+    { print }
+    END { if (!done) block() }' "$1" > "$tmp" || { rm -f "$tmp"; return 1; }
+  mv "$tmp" "$1"
+  printf '%s\n' "$id"
 }

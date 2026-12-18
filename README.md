@@ -25,8 +25,10 @@ stopping only where a decision is yours:
    tech debt (kept on your machine) or skip it.
 5. **Capture evidence:** a screenshot (with Playwright) or a short note for
    each acceptance criterion, which you check and approve.
-6. **Ship:** push the verified commit, open the MR, and attach the approved
-   evidence to the ClickUp task.
+6. **Ship:** push the verified commit, open the MR, and post one
+   plain-language comment on the ClickUp task (what changed, the scenarios
+   tested, each with a link to its screenshot, and the MR link), which you
+   review before the push.
 7. **Answer GitLab Duo's review:** triage its comments, fix (a Duo
    `suggestion` block is applied exactly as written), re-verify, push and reply.
 
@@ -66,7 +68,11 @@ See
 
 - **Auto run:** the `pipeline` agent runs the stages for you as subagents,
   stopping only where a decision is yours (requirements, a risky plan, unclear
-  review findings, before the push). Never with **Auto** in the model picker: it
+  review findings, before the push). Before the push, you review the code
+  (`changes.md`, every commit and diff), the evidence and the MR text in one
+  stop, and can reply with a code change. One reply, `approve` (or
+  `approve without AC-2` to leave an item out), approves the evidence and
+  confirms the push. Never with **Auto** in the model picker: it
   cancels the pinned models. See
   [Daily use: auto run](payload/docs/agent-pipeline.md#daily-use-auto-run).
 - **No MCP needed:** ClickUp goes through its REST API, GitLab through `glab`.
@@ -229,6 +235,9 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
    should read `PASS  hook guard works (a test 'git push' was blocked)`. A FAIL
    for the token or `.agent.env` is expected now: the next step fixes it. Run
    `scripts/agent/doctor.sh` again after setup, until it shows no FAIL.
+   If it warns about `git.addAICoAuthor`, add `"git.addAICoAuthor": "off"` to
+   your VS Code user settings, so VS Code adds no `Co-authored-by` trailer to
+   the agents' commits (Otto takes it out of its own commits either way).
 4. Configure the pipeline, following steps 4 to 10 of the guide's
    [Setup](payload/docs/agent-pipeline.md#setup-about-15-minutes):
    - check `.agent.env`. The installer created it with `BASE_BRANCH` (origin's
@@ -415,6 +424,7 @@ tests/test-task-state.sh  # checks that .work/<id>/state.env is read as data and
 tests/test-next-stage.sh  # checks the auto run's router: the next stage or stop for fixture .work/ folders
 tests/test-agents.sh      # checks the stage agents: subagent frontmatter, no handoffs, the "In an auto run" sections
 tests/test-orchestrator.sh  # checks the orchestrator (pipeline agent) against the router's verbs and stop ids
+tests/test-commit.sh      # checks commit.sh: only the files given, and any Co-authored-by trailer taken out with the message otherwise unchanged
 tests/test-doctor.sh      # checks doctor.sh: each PASS, WARN and FAIL, with fake tools on PATH, the test tooling per stack, and that it changes nothing
 tests/test-start-review.sh  # checks the start of an MR review: which MRs, the review worktree, dependencies, ClickUp, --done
 tests/test-post-review.sh   # checks posting an MR review's findings (diff or general threads), replies and review signals

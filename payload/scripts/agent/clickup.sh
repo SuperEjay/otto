@@ -4,7 +4,11 @@
 #   clickup.sh fetch   <task-id>             Pull the task into .work/<task-id>/clickup/
 #   clickup.sh comment <task-id> <file>      Post the file's text as a task comment
 #   clickup.sh status  <task-id> ["<status>"] Move the task to a status (default: CLICKUP_REVIEW_STATUS)
-#   clickup.sh attach  <task-id> <file>...   Upload files as task attachments
+#   clickup.sh attach  <task-id> [--record <file>] <file>...
+#                                            Upload files as task attachments.
+#                                            --record appends "<name>\t<url>"
+#                                            for each upload, with the url
+#                                            ClickUp returned (#213)
 #   clickup.sh start   <task-id>             Move the task forward to CLICKUP_START_STATUS
 #                                            and assign it to you (start-task.sh, #205)
 #
@@ -231,8 +235,10 @@ status() {
 
 attach() {
   shift 2
-  [ $# -gt 0 ] || { echo "usage: clickup.sh attach <task-id> <file>..." >&2; exit 2; }
-  local tid f out code n=0
+  local record=""
+  if [ "${1:-}" = --record ]; then record="${2:?--record needs a file}"; shift 2; fi
+  [ $# -gt 0 ] || { echo "usage: clickup.sh attach <task-id> [--record <file>] <file>..." >&2; exit 2; }
+  local tid f out code url n=0
   # Every file first, so one refusal sends nothing. Text files only: grep -I
   # skips binary ones such as screenshots.
   for f in "$@"; do
@@ -250,6 +256,10 @@ attach() {
       echo "Upload failed for $(basename "$f") (HTTP ${code:-none}): $(printf '%s' "${out%$'\n'*}" | head -c 300)" >&2
       exit 1
     fi
+    # The url ClickUp returned, recorded as soon as the file is up, so a later
+    # run can link it without uploading it again (#213).
+    url="$(jq -r '.url // empty' <<<"${out%$'\n'*}" 2>/dev/null || true)"
+    if [ -n "$record" ] && [ -n "$url" ]; then printf '%s\t%s\n' "$(basename "$f")" "$url" >> "$record"; fi
     n=$((n + 1)); echo "  uploaded $(basename "$f")"
   done
   echo "Attached $n file(s) to $TASK"
