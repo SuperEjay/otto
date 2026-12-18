@@ -9,12 +9,14 @@
 #                                            --record appends "<name>\t<url>"
 #                                            for each upload, with the url
 #                                            ClickUp returned (#213)
+#   clickup.sh start   <task-id>             Move the task forward to CLICKUP_START_STATUS
+#                                            and assign it to you (start-task.sh, #205)
 #
 # For an MR review (<task-id> is mr-<iid>, ADR 0003), fetch reads the ClickUp
 # task stored in its task state into .work/mr-<iid>/clickup/, and every write
 # is refused: an MR review never writes to ClickUp. A task with no branch yet
-# (started with only its id, ADR 0010) may fetch, but every write is refused
-# until its route is applied.
+# (started with only its id, ADR 0010) may fetch and start, but every other
+# write is refused until its route is applied.
 # Needs CLICKUP_API_TOKEN (personal token, "pk_...") in the environment, and
 # CLICKUP_TEAM_ID (your Workspace ID) for custom task IDs and ClickUp Docs.
 # The token is only ever sent in a header. This script never prints it.
@@ -46,7 +48,8 @@ if state_is_review "$TASK"; then
     echo "No ClickUp task for $WORK yet. Run scripts/agent/set-review-spec.sh ${WORK#mr-} <clickup-id> first." >&2; exit 1
   fi
 fi
-if [ "$CMD" != fetch ] && state_branchless "$TASK"; then
+# start (#205) is the one write such a task makes: /start-task moves it on the board.
+if [ "$CMD" != fetch ] && [ "$CMD" != start ] && state_branchless "$TASK"; then
   echo "Task $TASK has no branch yet: until its route is applied, it may only fetch and analyse requirements (ADR 0010). clickup.sh $CMD $TASK refused." >&2; exit 1
 fi
 
@@ -262,7 +265,51 @@ attach() {
   echo "Attached $n file(s) to $TASK"
 }
 
+# start: move the task forward to CLICKUP_START_STATUS, and assign it to the
+# user who owns the token (#205). Forward only: the list's status order
+# (GET /v2/list) decides, so a task already at or past that status, and any
+# done or closed task, is left alone. Assigning only ever adds you. The status
+# move and the assignment are tried on their own; exit 1 if either failed,
+# with the reason on stderr (start-task.sh only warns).
+start() {
+  local want="${CLICKUP_START_STATUS:-}" q task tid cur ctype lid list names wpos cpos wname me failed=0
+  [ -n "$want" ] || { echo "CLICKUP_START_STATUS isn't set: ClickUp task $TASK is left as it is."; return 0; }
+  q="$(id_query "$TASK")"
+  task="$(api GET "/v2/task/$TASK${q:+?$q}")" || return 1
+  tid="$(jq -r '.id' <<<"$task")"
+  cur="$(jq -r '.status.status // ""' <<<"$task")"; ctype="$(jq -r '.status.type // ""' <<<"$task")"
+  lid="$(jq -r '.list.id // ""' <<<"$task")"
+
+  case "$ctype" in
+    done|closed) echo "ClickUp task $TASK is \"$cur\" ($ctype): left alone." ;;
+    *)
+      if ! list="$(api GET "/v2/list/$lid")"; then failed=1
+      else
+        names="$(jq -r '[.statuses[]?.status] | join(", ")' <<<"$list")"
+        wpos="$(WANT="$want" jq -r '[.statuses[]? | select((.status | ascii_downcase) == (env.WANT | ascii_downcase))][0] | .orderindex // empty' <<<"$list")"
+        wname="$(WANT="$want" jq -r '[.statuses[]? | select((.status | ascii_downcase) == (env.WANT | ascii_downcase))][0] | .status // empty' <<<"$list")"
+        cpos="$(CUR="$cur" jq -r '[.statuses[]? | select((.status | ascii_downcase) == (env.CUR | ascii_downcase))][0] | .orderindex // empty' <<<"$list")"
+        if [ -z "$wpos" ]; then
+          echo "Warning: this task's ClickUp list has no status \"$want\" (CLICKUP_START_STATUS). Its statuses: $names." >&2
+          failed=1
+        elif [ -z "$cpos" ] || [ "$cpos" -ge "$wpos" ]; then
+          echo "ClickUp task $TASK is already at \"$cur\", left alone."
+        elif api PUT "/v2/task/$tid" "$(jq -cn --arg s "$wname" '{status: $s}')" > /dev/null; then
+          echo "Moved ClickUp task $TASK to \"$wname\"."
+        else failed=1; fi
+      fi ;;
+  esac
+
+  if ! me="$(api GET "/v2/user" | jq -r '.user.id // empty')" || [ -z "$me" ]; then failed=1
+  elif [ "$(jq --argjson me "$me" '[.assignees[]?.id] | index($me)' <<<"$task")" != null ]; then :
+  elif api PUT "/v2/task/$tid" "$(jq -cn --argjson me "$me" '{assignees: {add: [$me]}}')" > /dev/null; then
+    echo "Assigned ClickUp task $TASK to you."
+  else failed=1; fi
+  return "$failed"
+}
+
 case "$CMD" in
+  start)   start ;;
   fetch)   fetch ;;
   comment) comment "$@" ;;
   status)  status "$@" ;;

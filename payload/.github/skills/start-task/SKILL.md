@@ -14,7 +14,7 @@ The user gave a ClickUp task id, and maybe a route for it:
 
 Pass what they gave on to the script exactly as given. If the task id is missing, ask for it and stop.
 
-1. Run `scripts/agent/start-task.sh <task-id>` with the route they gave, if any (`<slug>`, `--mr <iid>`, `--branch <branch>` or `--branch-only [name]`). If it fails (for example, uncommitted changes), pass on its message and end your turn here.
+1. Run `scripts/agent/start-task.sh <task-id>` with the route they gave, if any (`<slug>`, `--mr <iid>`, `--branch <branch>` or `--branch-only [name]`). If it fails (for example, uncommitted changes), pass on its message and end your turn here. It also moves the ClickUp task to `CLICKUP_START_STATUS` and assigns it to the user; a warning about that doesn't stop the start: pass it on and carry on.
    With `--branch-only`, the branch is now created and pushed, and that's all: whichever agent you are, reply with the script's last line and end your turn. No ClickUp fetch, no auto run, no requirements.
 2. If `.work/<task-id>/requirements.md` already exists, the user has just applied its route: skip this step. Otherwise run `scripts/agent/clickup.sh fetch <task-id>`. If it fails (token, access, wrong id), pass on its message and end your turn here.
 3. If you are the **pipeline** agent, start the auto run for `<task-id>`: follow your loop now.

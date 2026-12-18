@@ -31,7 +31,8 @@
 # `git push -u origin <branch>` (never forced) and recorded with BRANCH_ONLY=yes.
 # That push is the only one outside the ship gate, and it's safe only because
 # the branch's tip must equal origin/<BASE_BRANCH>: it publishes no commit of
-# its own. No ClickUp write, and the router ends the run for such a task.
+# its own. Its only ClickUp write is the start below, and the router ends the
+# run for such a task.
 # --branch (or a slug, or --mr) on it later hands it to the pipeline and clears
 # BRANCH_ONLY.
 #
@@ -74,17 +75,30 @@ DIR="$(task_dir "$TASK")"
 MR_TITLE=""; MR_DESC=""   # for --mr: the MR's title and description
 source "$(dirname "$0")/personal-rules-lib.sh"
 
+# The ClickUp task (#205): moved forward to CLICKUP_START_STATUS and assigned
+# to you, on every route and every run (clickup.sh start leaves a task at or
+# past that status alone). It's the one ClickUp write a task with no branch
+# yet, or a branch-only one, makes. Unset: nothing. A failure only warns: the
+# branch and the work folder matter more.
+clickup_start() {
+  [ -n "${CLICKUP_START_STATUS:-}" ] || return 0
+  "$(dirname "$0")/clickup.sh" start "$TASK" ||
+    echo "Warning: couldn't fully update ClickUp task $TASK (see above). The start goes on: move or assign the task yourself if needed." >&2
+}
+
 # Only the id: a task state with no branch, and nothing done in git, so a dirty
 # tree doesn't matter yet. Its checks run when the route is applied.
 if [ -z "$MODE" ]; then
   personal_rules_sync "$REPO_ROOT" > /dev/null
   if [ -f "$DIR/state.env" ] && have="$(state_branch "$TASK" 2>/dev/null)"; then
     echo "Task $TASK is already on branch $have. Work folder: ${DIR#"$REPO_ROOT"/}"
+    clickup_start
     exit 0
   fi
   mkdir -p "$DIR/logs"
   state_init "$TASK"
   echo "Task $TASK has no branch yet: requirements first, then the route they propose (ADR 0010). Work folder: ${DIR#"$REPO_ROOT"/}"
+  clickup_start
   exit 0
 fi
 
@@ -189,6 +203,7 @@ if [ -n "$ONLY" ]; then
   if state_branchless "$TASK"; then state_set_branch "$TASK" "$BRANCH"; fi   # the route applied (ADR 0010)
   state_set_branch_only "$TASK"
   echo "Task $TASK is branch-only: created $BRANCH from origin/$BASE_BRANCH and pushed it, and you're on it. Otto does nothing more for this task: build on it yourself. To hand it to the pipeline later: /start-task $TASK --branch $BRANCH. To remove its work folder (the branch stays): /cleanup $TASK."
+  clickup_start
   exit 0
 fi
 
@@ -251,3 +266,4 @@ if [ -n "$ADOPT" ]; then
 else
   echo "Task $TASK on branch $BRANCH. Work folder: ${DIR#"$REPO_ROOT"/}"
 fi
+clickup_start
