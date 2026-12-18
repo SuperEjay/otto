@@ -23,8 +23,10 @@ stopping only where a decision is yours:
    tech debt (kept on your machine) or skip it.
 5. **Capture evidence:** a screenshot (with Playwright) or a short note for
    each acceptance criterion, which you check and approve.
-6. **Ship:** push the verified commit, open the MR, and attach the approved
-   evidence to the ClickUp task.
+6. **Ship:** push the verified commit, open the MR, and post one
+   plain-language comment on the ClickUp task (what changed, the scenarios
+   tested, each with a link to its screenshot, and the MR link), which you
+   review before the push.
 7. **Answer GitLab Duo's review:** triage its comments, fix (a Duo
    `suggestion` block is applied exactly as written), re-verify, push and reply.
 
@@ -64,7 +66,11 @@ See
 
 - **Auto run:** the `pipeline` agent runs the stages for you as subagents,
   stopping only where a decision is yours (requirements, a risky plan, unclear
-  review findings, before the push). Never with **Auto** in the model picker: it
+  review findings, before the push). Before the push, you review the code
+  (`changes.md`, every commit and diff), the evidence and the MR text in one
+  stop, and can reply with a code change. One reply, `approve` (or
+  `approve without AC-2` to leave an item out), approves the evidence and
+  confirms the push. Never with **Auto** in the model picker: it
   cancels the pinned models. See
   [Daily use: auto run](payload/docs/agent-pipeline.md#daily-use-auto-run).
 - **No MCP needed:** ClickUp goes through its REST API, GitLab through `glab`.

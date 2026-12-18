@@ -76,7 +76,7 @@ rm -f $W/evidence/APPROVED
 # ---------- ship gate: the rules, called directly ----------
 gate() { bash -c 'source scripts/agent/config.sh; source scripts/agent/ship-gate.sh; gate_require "$@"' _ "$@" > "$T/out.txt" 2>&1; }
 approve() { bash -c 'source scripts/agent/config.sh; source scripts/agent/evidence-lib.sh; approval_write T1 AC-1.md' > /dev/null; }
-mkdir -p $W/evidence; printf -- '- [x] AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; echo ok > $W/evidence/AC-1.md
+mkdir -p $W/evidence; printf -- '- AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; echo ok > $W/evidence/AC-1.md
 
 # verified <task>: the verified commit, as the ship gate tells the router (gate_verified).
 verified() { v="$(bash -c 'source scripts/agent/config.sh; source scripts/agent/ship-gate.sh; gate_verified "$1"' _ "$1" 2> "$T/out.txt")"; vrc=$?; }
@@ -110,12 +110,12 @@ approve
 gate T1 new-mr
 check "gate: new MR allowed with evidence approved at the verified commit" '[ $? -eq 0 ]'
 # A screenshot the user saved by hand, listed in the manifest, is approved like any other file.
-printf -- '- [x] AC-1 · `AC-1.md` · works\n- [x] AC-2 · `AC-2-dialog.png` · export dialog (saved by hand)\n' > $W/evidence/evidence.md
+printf -- '- AC-1 · `AC-1.md` · works\n- AC-2 · `AC-2-dialog.png` · export dialog (saved by hand)\n' > $W/evidence/evidence.md
 printf 'PNG' > $W/evidence/AC-2-dialog.png
 bash -c 'source scripts/agent/config.sh; source scripts/agent/evidence-lib.sh; approval_write T1 AC-1.md AC-2-dialog.png' > /dev/null
 gate T1 new-mr
 check "gate: a hand-saved PNG in the manifest is approved and passes the gate (#114)" '[ $? -eq 0 ] && grep -q "AC-2-dialog.png" $W/evidence/APPROVED'
-printf -- '- [x] AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; rm -f $W/evidence/AC-2-dialog.png; approve
+printf -- '- AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; rm -f $W/evidence/AC-2-dialog.png; approve
 echo changed > $W/evidence/AC-1.md
 gate T1 new-mr
 check "gate: new MR refused when an approved file changed" '[ $? -ne 0 ] && grep -q "changed after approval" "$T/out.txt"'
@@ -127,6 +127,29 @@ gate T1 new-mr
 check "gate: short-sha approvals (v1.1.0 format) still match" '[ $? -eq 0 ]'
 gate T1 deploy
 check "gate: unknown action is refused" '[ $? -eq 2 ]'
+
+# ---------- approve-evidence.sh: the user's terminal approval, no checkboxes (#212) ----------
+# ae <args> [answer]: approve-evidence.sh T1 <args> in a terminal (script gives it one), typing <answer>.
+ae() { local answer="$1"; shift; printf '%s\n' "$answer" | script -qec "$S/approve-evidence.sh T1 $([ $# -eq 0 ] || printf '%q ' "$@")" /dev/null > "$T/out.txt" 2>&1; aerc=$?; }
+approved_files() { grep -v '^#' $W/evidence/APPROVED | awk '{print $2}' | tr '\n' ' '; }
+printf -- '# Evidence: T1\n- AC-1 · `AC-1.md` · works\n- AC-2 · `AC-2-dialog.png` · export dialog\n\n## Not captured\n- AC-3: covered by `tests/a.test.ts`\n' > $W/evidence/evidence.md
+printf 'PNG' > $W/evidence/AC-2-dialog.png; rm -f $W/evidence/APPROVED
+$S/approve-evidence.sh T1 < /dev/null > "$T/out.txt" 2>&1
+check "approve-evidence.sh needs a terminal" '[ $? -ne 0 ] && grep -q "needs a person" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+ae no
+check "approve-evidence.sh without typing approve: nothing recorded" '[ $aerc -ne 0 ] && [ ! -f $W/evidence/APPROVED ]'
+ae approve
+check "approve-evidence.sh: every item approved, no checkboxes needed; a Not captured note isn't an item" '[ $aerc -eq 0 ] && [ "$(approved_files)" = "evidence.md AC-1.md AC-2-dialog.png " ]'
+ae approve --without AC-2
+check "approve-evidence.sh --without AC-2: AC-2 left out, shown as not approved" '[ $aerc -eq 0 ] && [ "$(approved_files)" = "evidence.md AC-1.md " ] && grep -q "✗ AC-2-dialog.png" "$T/out.txt"'
+rm -f $W/evidence/APPROVED; ae approve --without AC-7
+check "approve-evidence.sh --without an id not in the manifest: refused before asking, nothing recorded" '[ $aerc -ne 0 ] && grep -q "AC-7" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+ae approve --with AC-2
+check "approve-evidence.sh with an unknown option: usage, nothing recorded" '[ $aerc -ne 0 ] && grep -q "usage" "$T/out.txt" && [ ! -f $W/evidence/APPROVED ]'
+printf -- '# Evidence: T1\n- [ ] AC-1 · `AC-1.md` · works\n- [x]  AC-2  ·  `AC-2-dialog.png`  ·  export dialog\n' > $W/evidence/evidence.md
+ae approve --without ac-1
+check "a manifest from before #212 (checkboxes): the marks mean nothing, --without decides" '[ $aerc -eq 0 ] && [ "$(approved_files)" = "evidence.md AC-2-dialog.png " ]'
+printf -- '- AC-1 · `AC-1.md` · works\n' > $W/evidence/evidence.md; rm -f $W/evidence/AC-2-dialog.png; approve
 
 # ---------- the scripts go through the gate ----------
 echo five >> a.txt; git commit -qam "slice 2"
@@ -294,9 +317,28 @@ $S/create-mr.sh T1 > "$T/out.txt" 2>&1
 check "a workflow word in the MR title: refused" '[ $? -ne 0 ] && grep -q "mr.md:1" "$T/out.txt" && pushed "$at"'
 printf '# feat: gate [T1]\n\nbody\n' > $W/mr.md
 
-# A fake curl: logs each call, answers {"id":"cu1"} with HTTP 200.
-mkdir -p "$T/bin"; printf '#!/usr/bin/env bash\necho "$*" >> "%s/curl.log"\nprintf %s\n' "$T" "'{\"id\":\"cu1\"}\n200'" > "$T/bin/curl"; chmod +x "$T/bin/curl"
-cu() { : > "$T/curl.log"; PATH="$T/bin:$PATH" CLICKUP_API_TOKEN=x "$@" > "$T/out.txt" 2>&1; }
+# A fake curl: logs each call and keeps the last --data body (posted.json). An
+# upload answers its file's url (#213), or HTTP 500 for the file named in
+# CURL_FAIL, or no url with CURL_NO_URL set; anything else answers {"id":"cu1"}.
+mkdir -p "$T/bin"
+cat > "$T/bin/curl" <<STUBEOF
+#!/usr/bin/env bash
+echo "\$*" >> "$T/curl.log"
+f=""; prev=""
+for a in "\$@"; do
+  case "\$a" in attachment=@*) f="\$(basename "\${a#attachment=@}")" ;; esac
+  [ "\$prev" = --data ] && printf '%s' "\$a" > "$T/posted.json"
+  prev="\$a"
+done
+if [ -n "\$f" ]; then
+  if [ "\$f" = "\${CURL_FAIL:-}" ]; then printf '{"err":"boom"}\n500'; exit 0; fi
+  if [ -n "\${CURL_NO_URL:-}" ]; then printf '{"id":"a1"}\n200'; exit 0; fi
+  printf '{"id":"a1","url":"https://files.test/%s"}\n200' "\$f"; exit 0
+fi
+printf '{"id":"cu1"}\n200'
+STUBEOF
+chmod +x "$T/bin/curl"
+cu() { : > "$T/curl.log"; rm -f "$T/posted.json"; PATH="$T/bin:$PATH" CLICKUP_API_TOKEN=x CURL_FAIL="${CURL_FAIL:-}" CURL_NO_URL="${CURL_NO_URL:-}" "$@" > "$T/out.txt" 2>&1; }
 printf 'Works on localhost:3000 now.\n' > "$T/comment.md"
 cu $S/clickup.sh comment T1 "$T/comment.md"
 check "localhost: in a ClickUp comment: refused, nothing sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
@@ -315,12 +357,52 @@ printf '%s\tleak:localhost:\tan example URL\t2026-12-03T00:00:00Z\n' "$(git rev-
 cu $S/clickup.sh attach T1 "$T/leaky.txt"
 check "#182: a waived pattern lets the attached file through" '[ $? -eq 0 ] && grep -q "/attachment" "$T/curl.log"'
 grep -v $'\tleak:localhost:\t' $W/waivers > "$T/w" || true; mv "$T/w" $W/waivers
-echo "Seen on localhost:3000" > $W/evidence/AC-1.md; approve
+cu $S/clickup.sh attach T1 --record "$T/rec" "$T/shot.png"
+check "#213: attach --record keeps each upload's url: file, tab, url" '[ $? -eq 0 ] && [ "$(cat "$T/rec")" = "$(printf "shot.png\thttps://files.test/shot.png")" ]'
+
+# ---------- the ClickUp comment: plain words, approved screenshots linked (#213) ----------
+CC=$W/clickup-comment.md; UP=$W/evidence/UPLOADED
+posted() { jq -r .comment_text "$T/posted.json"; }
+n_uploads() { grep -c "/attachment" "$T/curl.log"; }
+n_comments() { grep -c "/comment" "$T/curl.log"; }
+printf -- '- AC-1 · `AC-1.md` · works\n- AC-2 · `export-dialog.png` · the dialog\n- AC-3 · `saved.JPG` · hand-saved\n- AC-4 · `left-out.png` · left out\n' > $W/evidence/evidence.md
+echo ok > $W/evidence/AC-1.md; printf PNG > $W/evidence/export-dialog.png; printf JPG > $W/evidence/saved.JPG; printf PNG > $W/evidence/left-out.png
+ae approve --without AC-4
+rm -f $CC; cu $S/upload-evidence.sh T1
+check "no clickup-comment.md: refused, names it, nothing sent" '[ $? -ne 0 ] && grep -q "clickup-comment.md" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
+cat > $CC <<'EOF'
+**Action Taken**
+- Invoices can be exported as a CSV file from localhost:3000.
+
+**Tested Scenarios**
+- ✅ The export dialog opens from the invoice list ([screenshot](evidence/export-dialog.png))
+- ✅ A screenshot saved by hand ([screenshot](evidence/saved.JPG))
+- ✅ An empty list still exports ([screenshot](evidence/left-out.png))
+- ✅ The API returns a header row ([screenshot](evidence/AC-1.md))
+
+Merge request: <mr-link>
+EOF
 cu $S/upload-evidence.sh T1
-check "an uploaded text file with localhost: is refused before anything is sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && grep -q "AC-1.md:1" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
-echo ok > $W/evidence/AC-1.md; approve
+check "the comment has localhost: refused before any upload, nothing sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
+sed -i 's/ from localhost:3000//' $CC
+CURL_FAIL=saved.JPG cu $S/upload-evidence.sh T1
+check "an upload fails: no comment posted, says so" '[ $? -ne 0 ] && ! grep -q "/comment" "$T/curl.log" && grep -qi "no comment" "$T/out.txt"'
+check "... the upload that worked kept its url in UPLOADED" 'grep -qxF "$(printf "export-dialog.png\thttps://files.test/export-dialog.png")" $UP'
+check "only approved images are uploaded: never .md evidence, never a file left out" '! grep -q "AC-1.md\|left-out.png" "$T/curl.log"'
 cu $S/upload-evidence.sh T1
-check "clean evidence is uploaded; the comment has each caption, not the id or the file" '[ $? -eq 0 ] && grep -q "/attachment" "$T/curl.log" && grep -q "/comment" "$T/curl.log" && grep -qx "• works" $W/evidence/.clickup-evidence-comment.md && ! grep -q "AC-1" $W/evidence/.clickup-evidence-comment.md'
+check "re-run: uploads only what's missing, reusing the saved url" '[ $? -eq 0 ] && [ "$(n_uploads)" -eq 1 ] && grep -q "saved.JPG" "$T/curl.log"'
+check "... and posts exactly one comment" '[ "$(n_comments)" -eq 1 ]'
+check "the comment links each screenshot under its scenario" 'posted | grep -qxF -- "- ✅ The export dialog opens from the invoice list ([screenshot](https://files.test/export-dialog.png))" && posted | grep -qxF -- "- ✅ A screenshot saved by hand ([screenshot](https://files.test/saved.JPG))"'
+check "a screenshot left out, or text evidence: its scenario stays, with no link" 'posted | grep -qxF -- "- ✅ An empty list still exports" && posted | grep -qxF -- "- ✅ The API returns a header row"'
+check "the MR link is filled in from GitLab, and no local path is left" 'posted | grep -qxF "Merge request: https://gitlab.test/mr/7" && ! posted | grep -q "evidence/\|<mr-link>"'
+check "UPLOADED records every url, and that the comment was posted" 'grep -qxF "$(printf "saved.JPG\thttps://files.test/saved.JPG")" $UP && grep -q "^# posted " $UP'
+cu $S/upload-evidence.sh T1
+check "re-run after posting: no second upload, no second comment" '[ $? -eq 0 ] && [ "$(n_uploads)" -eq 0 ] && [ "$(n_comments)" -eq 0 ]'
+ae approve --without AC-4
+CURL_NO_URL=1 cu $S/upload-evidence.sh T1
+check "ClickUp returns no url: refused with a message, no broken link posted" '[ $? -ne 0 ] && grep -qi "no url" "$T/out.txt" && ! grep -q "/comment" "$T/curl.log"'
+cu $S/upload-evidence.sh T1
+check "... the next run uploads them again and posts" '[ $? -eq 0 ] && [ "$(n_comments)" -eq 1 ]'
 
 # ---------- a task with no branch yet publishes nothing (#201, ADR 0010) ----------
 # Only fetching and analysing requirements: no push, no MR, no ClickUp write.
