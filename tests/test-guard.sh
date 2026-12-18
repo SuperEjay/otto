@@ -316,6 +316,9 @@ sub_sh() {   # sub_sh <allow|deny|ask> <command>: the call comes from a subagent
 sh allow 'scripts/agent/next-stage.sh T-1'
 sh allow 'scripts/agent/next-stage.sh T-1 approve'
 sub_sh deny 'scripts/agent/next-stage.sh T-1 approve'
+sh allow 'scripts/agent/next-stage.sh T-1 approve --without AC-2,AC-4'   # the user's reply at pre-ship (#212)
+sub_sh deny 'scripts/agent/next-stage.sh T-1 approve --without AC-2'
+sh deny 'scripts/agent/approve-evidence.sh T-1 --without AC-2'
 sub_sh deny 'scripts/agent/next-stage.sh T-1'
 sub_sh deny 'bash ./scripts/agent/next-stage.sh T-1 approve'
 sub_sh allow 'cat scripts/agent/next-stage.sh'

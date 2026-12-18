@@ -2,8 +2,9 @@
 # Usage: upload-evidence.sh <task-id> [--check]
 #   --check  only verify the approval is present and still valid (exit 0/1)
 #
-# Uploads exactly the files you approved (see approve-evidence.sh) to the
-# ClickUp task and posts a comment listing them. Refuses if there's no approval,
+# Uploads exactly the files you approved (at the pre-ship stop, or with
+# approve-evidence.sh) to the ClickUp task and posts a comment listing their
+# captions. Refuses if there's no approval,
 # or if any approved file or the manifest changed after you approved it, or if
 # HEAD has moved past the commit the evidence was approved at. Before anything
 # is sent, the comment and every text file are checked by the leak gate
@@ -47,10 +48,9 @@ msg="$EV/.clickup-evidence-comment.md"
   echo "Development evidence ($(approval_summary "$TASK"))"
   echo
   # Only each item's caption: the id before the file name stays in .work/.
-  while IFS=$'\t' read -r mark file caption; do
-    [ "$mark" = "x" ] || continue
-    caption="$(printf '%s' "$caption" | sed -E 's/^[^`]*`[^`]+`[[:space:]]*(·[[:space:]]*)?//' | tr -d '`')"
-    echo "• ${caption:-$file}"
+  while IFS=$'\t' read -r id file caption; do
+    grep -qxF -- "$file" <<<"$approved_files" || continue   # left out (#212)
+    echo "• $(printf '%s' "${caption:-$file}" | tr -d '`')"
   done < <(manifest_items "$EV/evidence.md")
 } > "$msg"
 # The comment is checked here as well as by clickup.sh comment, so a refusal
