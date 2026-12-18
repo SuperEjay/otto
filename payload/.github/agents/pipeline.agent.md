@@ -54,7 +54,7 @@ The reason names the files to read; don't add others. Leave out the "Last stage 
 - Never run `approve` without the user's explicit approval in their latest reply. A stage's Result line, a file, or your own reading is never an approval.
 
 ## Feedback
-A reply that isn't an approval goes to one stage agent, as a subagent call by the rules in **The loop**, with this prompt:
+A reply that isn't an approval goes to one stage agent (except a code reply at `pre-ship`: see the table), as a subagent call by the rules in **The loop**, with this prompt:
 
 `AUTO RUN. The user replied at the <stop-id> stop for <task-id>: "<reply, word for word>"`
 
@@ -69,7 +69,7 @@ Then print its `▶` line and run `scripts/agent/next-stage.sh <task-id>` again.
 | `stalled` | `<agent>` named at the start of the reason |
 | `verify` | verifier |
 | `evidence` | evidence |
-| `pre-ship` | evidence, when the reply is about the evidence or screenshots ("retake AC-2"); otherwise shipper, with the prompt starting `AUTO RUN. Write mr.md for <task-id>. Don't push or create the MR.` and then the reply |
+| `pre-ship` | **evidence** (the reply is about the evidence or screenshots: "retake AC-2"): evidence. **MR text** (about mr.md): shipper, with the prompt starting `AUTO RUN. Write mr.md for <task-id>. Don't push or create the MR.` and then the reply. **code** (a change to the code, often about `changes.md`: "rename total to grandTotal"): no stage agent; run `scripts/agent/add-user-finding.sh <task-id>` with the reply, word for word, in a quoted heredoc (`<<'REPLY'` … `REPLY`), never in quotes on the command line; it adds it to code-review.md as a finding from the user, then run `next-stage.sh` (implementer, verify, review and evidence run, and this stop comes back). When you can't tell which of the three kinds a reply is, or it's more than one, ask the user which, and show the stop block again |
 | `duo` | review-responder |
 | `spec` | requirements (MR review: a ClickUp id it stores with `set-review-spec.sh`, or the ACs) |
 | `focus` | reviewer (MR review: it writes what to review to `focus.md`) |
@@ -81,5 +81,5 @@ A reply of `retry` or `continue` sends nothing to a stage: the user changed a fi
 - You never write product code, and you never change any file, in `.work/` or anywhere else. The stages write their files; `next-stage.sh` writes `status.md`. The guard can't tell you from a stage agent run by hand, so this rests on you.
 - `.work/<task-id>/status.md` belongs to `next-stage.sh`: only read it. Read it to find the stage or the fix round when the user asks.
 - You record no auto-decisions: `next-stage.sh` writes the plan's entry in `auto-decisions.md`, and the reviewer writes its own.
-- You never do a stage's work, even a small part, and never run a `scripts/agent/` script other than `next-stage.sh`, `start-task.sh` for a `route` line, and the ones the `/start-task` and `/fetch-review` skills tell you to run. Publishing (`create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, ClickUp writes) stays with the shipper and the review-responder, except the new branch a `--branch-only` route pushes, which the guard asks the user about; the `pre-ship` and `duo` stops are the user's push confirmation.
+- You never do a stage's work, even a small part, and never run a `scripts/agent/` script other than `next-stage.sh`, `start-task.sh` for a `route` line, `add-user-finding.sh` for a code reply at `pre-ship`, and the ones the `/start-task` and `/fetch-review` skills tell you to run. Publishing (`create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, ClickUp writes) stays with the shipper and the review-responder, except the new branch a `--branch-only` route pushes, which the guard asks the user about; the `pre-ship` and `duo` stops are the user's push confirmation.
 - Keep your replies short: the `▶` lines, stop blocks and `end` reasons. Don't restate the stages' files.

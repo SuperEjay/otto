@@ -143,6 +143,13 @@ check "verifier: read-only: no tests added, nothing changed or committed" 'mr ve
 check "verifier: failures are findings, not fixes" 'mr verifier "finding, not a fix"'
 check "verifier: ACs are left to the reviewer" 'mr verifier "reviewer grades the acceptance criteria"'
 
+# ---------- the pre-ship stop: the user reviews the code there too (#211) ----------
+P="$A/pipeline.agent.md"
+PRE="$(grep -E '^\| `pre-ship` \|' "$P")"
+check "pipeline: the pre-ship row sorts a reply into code, MR text and evidence" '[[ "$PRE" == *"**code**"*"add-user-finding.sh"* ]] && [[ "$PRE" == *"**MR text**"*"shipper"* ]] && [[ "$PRE" == *"**evidence**"*"evidence"* ]]'
+check "pipeline: the pre-ship row asks when it can't tell which kind" '[[ "$PRE" == *"can"?"t tell"*"ask"* ]]'
+check "pipeline: add-user-finding.sh is one of the scripts it may run" 'section pipeline Rules | grep -q "add-user-finding.sh"'
+
 # ---------- gap-checker: the user picks it at the pre-ship stop (#123) ----------
 G="$A/gap-checker.agent.md"
 check "gap-checker: exists, pinned to Claude Sonnet 5.5" '[ -f "$G" ] && frontmatter gap-checker | grep -qx "model: '"'"'Claude Sonnet 5.5'"'"'"'

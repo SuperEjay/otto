@@ -398,6 +398,45 @@ echo "- CR-9: decided after the stop" >> $W/auto-decisions.md; next T1
 check "auto-decisions.md changed after approval: the pre-ship stop again" '[[ "$out" == "stop pre-ship "* ]]'
 next T1 approve; next T1
 check "approved with the new auto-decision: the shipper ships" '[ "$out" = "run shipper AUTO RUN. Ship T1. The user confirmed the push at the pre-ship stop." ]'
+
+# ---------- the code review at the pre-ship stop: changes.md and a code change request (#211) ----------
+SHIP="run shipper AUTO RUN. Ship T1. The user confirmed the push at the pre-ship stop."
+CH=$W/changes.md
+$S/add-user-finding.sh T1 "Rename it" > "$T/out.txt" 2>&1; rc=$?
+check "a code change request refused when the pre-ship stop isn't the one waiting" '[ $rc -eq 1 ] && grep -q "pre-ship" "$T/out.txt" && ! grep -q "User request" $W/code-review.md'
+rm -f $CH; echo "- CR-10: decided after the stop" >> $W/auto-decisions.md; next T1
+check "the pre-ship stop names changes.md first, and how to see the branch in VS Code" '[[ "$out" == "stop pre-ship "*"changes.md"*"Compare with Merge Base"*"evidence.md"* ]]'
+# each_commit_listed: every commit on the branch since origin/main, short sha and subject, oldest first.
+each_commit_listed() { [ "$(sed -n "/^## Commits/,/^## /p" $CH | grep -E "^- \`[0-9a-f]+\` " | sed -E "s/^- \`([0-9a-f]+)\` (.*)/\1 \2/")" = "$(git log --reverse --format="%h %s" origin/main..HEAD)" ]; }
+check "changes.md written with the stop: every commit, short sha and subject" '[ -f $CH ] && each_commit_listed'
+check "changes.md: the per-file stat" 'sed -n "/^## Files/,/^## /p" $CH | grep -qE "^ a\.txt +\| +[0-9]+ \+"'
+check "changes.md: a diff block per file" 'grep -qx "## a.txt" $CH && grep -qx "\`\`\`diff" $CH && grep -q "^+x$" $CH'
+fp1="$(grep "^Pending stop: " $W/status.md)"
+rm $CH; next T1
+check "changes.md is written again when it's missing, and the stop's fingerprint is the same" '[ -f $CH ] && [ "$(grep "^Pending stop: " $W/status.md)" = "$fp1" ]'
+echo "edited by hand" >> $CH; next T1
+check "an edit to changes.md isn't a change to the stop: rewritten, same fingerprint" '! grep -q "edited by hand" $CH && [ "$(grep "^Pending stop: " $W/status.md)" = "$fp1" ]'
+$S/add-user-finding.sh T1 > "$T/out.txt" 2>&1 <<'REPLY'
+Rename total to "grandTotal" and keep $amount as is
+REPLY
+rc=$?
+check "a code change request at the pre-ship stop: a new finding from the user, read from stdin as typed" '[ $rc -eq 0 ] && grep -q "Added CR-4 " "$T/out.txt" && grep -q "^### CR-4 · major · User request" $W/code-review.md && grep -qxF "  > Rename total to \"grandTotal\" and keep \$amount as is" $W/code-review.md'
+next T1
+check "... goes to the implementer as a quick fix" '[ "$out" = "$QUICK" ] && grep -qx "Fix round: 1/2" $W/status.md'
+printf 'Notes\n```\ncode\n```\n' > b.md; git add b.md; git commit -qm "fix: rename total"
+sed -i 's/^- \*\*Status:\*\* open$/- **Status:** fixed (abc1234)/' $W/code-review.md
+next T1
+check "... then the verifier" '[ "$out" = "$VERIFY" ]'
+verify PASS; next T1
+check "... then the reviewer" '[ "$out" = "$REVIEW" ]'
+mark_reviewed; sed -i 's/^- \*\*Status:\*\* fixed (abc1234)$/- **Status:** verified/' $W/code-review.md; next T1
+check "... then the evidence, as HEAD moved" '[ "$out" = "$EVIDENCE" ]'
+evidence_md; next T1
+check "... and back to the pre-ship stop" '[[ "$out" == "stop pre-ship "* ]]'
+check "changes.md is rewritten for the new HEAD: the fix commit and its file" 'each_commit_listed && grep -q "fix: rename total" $CH && grep -qx "## b.md" $CH && sed -n "/^## Files/,/^## /p" $CH | grep -q "b\.md"'
+check "a diff with a fence in it gets a longer fence, so it can't close the block" 'grep -qx "\`\`\`\`diff" $CH && grep -qx "+\`\`\`" $CH'
+approve_evidence; next T1 approve; next T1
+check "approved after the code change: the shipper ships" '[ "$out" = "$SHIP" ]'
 mr_opened; next T1
 check "MR open: the run ends until Duo has reviewed" '[ "$out" = "end MR open. Run /fetch-review T1 after Duo has reviewed it." ]'
 check "end: logged with - for the id" 'tail -n1 $W/run.log | grep -qE "^[0-9TZ:-]+ end - round=[0-9]+/2 head=[0-9a-f]+$"'

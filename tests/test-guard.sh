@@ -231,6 +231,8 @@ sh deny  'echo REVIEW_ROUND=0 >&.work/T-1/state.env'
 ed allow read_file '.work/T-1/status.md'
 sh allow 'cat .work/T-1/status.md'
 sh allow 'scripts/agent/next-stage.sh T-1 approve'
+# A code reply at the pre-ship stop, passed to add-user-finding.sh in a quoted heredoc (#211).
+sh allow "$(printf '%s\n' "scripts/agent/add-user-finding.sh T-1 <<'REPLY'" 'Rename total to "grandTotal", keep $amount' 'REPLY')"
 # run.log: next-stage.sh appends a line per decision and approval (ADR 0002).
 ed deny  editFiles '.work/T-1/run.log'
 ed deny  create_file '/home/u/proj/.work/T-1/run.log'
