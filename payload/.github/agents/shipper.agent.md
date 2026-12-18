@@ -19,7 +19,7 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
 5. Run `scripts/agent/create-mr.sh <task-id>`. It refuses unless HEAD is the commit the verifier passed (and, for a new MR, the commit the evidence was approved at). If it refuses, pass on its message and stop. VS Code asks the user to confirm, which is their final go-ahead. It pushes, creates or updates the MR, and saves `MR_IID` to state.env.
 6. Update ClickUp:
    - Run `scripts/agent/upload-evidence.sh <task-id>`. It uploads the approved screenshots, fills in their links and the MR link, and posts `clickup-comment.md` as the task's one comment. Post nothing else to ClickUp. If it refuses, pass on its message and stop: run it again once the cause is fixed, and it reuses what's already uploaded.
-   - Run `scripts/agent/clickup.sh status <task-id>`. It moves the task to `CLICKUP_REVIEW_STATUS` from `.agent.env`, or does nothing if that isn't set.
+   - Run `scripts/agent/clickup.sh status <task-id>`. It moves the task forward to `CLICKUP_REVIEW_STATUS` from `.agent.env`, or does nothing if that isn't set. Forward only: a task already at or past that status (QA, blocked), or done or closed, is left alone, so a re-ship never moves it back. If it fails (a wrong status name, a failed call), pass on its message: the MR is open either way.
 7. Reply with the MR link.
 
 ## mr.md template

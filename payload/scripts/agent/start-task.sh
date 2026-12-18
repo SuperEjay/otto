@@ -50,30 +50,13 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
-TASK="${1:?usage: start-task.sh <clickup-task-id> [<short-slug> | --branch <branch> | --mr <iid> | --branch-only [<slug> | <name/with/slash>]]}"
-# A ClickUp task URL in place of the id (#208): anything with :// or
-# clickup.com in it is read as one. Accepted: app.clickup.com/t/<id> and
-# app.clickup.com/t/<team-id>/<CUSTOM-ID>, with or without http(s)://, any
-# ?query or #fragment ignored. Everything after this uses the id, never the URL.
-if [[ $TASK == *://* || $TASK == *clickup.com* ]]; then
-  _u="${TASK%%#*}"; _u="${_u%%\?*}"
-  case "$_u" in https://*) _u="${_u#https://}" ;; http://*) _u="${_u#http://}" ;; esac
-  _rest="${_u#app.clickup.com/t/}"; _id=""
-  if [ "$_rest" != "$_u" ]; then
-    _rest="${_rest%/}"
-    if [[ $_rest =~ ^[A-Za-z0-9_-]+$ ]]; then _id="$_rest"
-    elif [[ $_rest =~ ^[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)$ ]]; then _id="${BASH_REMATCH[1]}"; fi
-  fi
-  if [ -z "$_id" ]; then
-    echo "Not a ClickUp task URL: $TASK" >&2
-    echo "Give the task id, or its URL in one of these forms (with or without https://):" >&2
-    echo "  app.clickup.com/t/<id>" >&2
-    echo "  app.clickup.com/t/<team-id>/<CUSTOM-ID>" >&2
-    exit 1
-  fi
-  TASK="$_id"
-  echo "ClickUp task id: $TASK (from the URL)"
-fi
+USAGE="usage: start-task.sh <clickup-task-id> [<short-slug> | --branch <branch> | --mr <iid> | --branch-only [<slug> | <name/with/slash>]]"
+TASK="${1:?$USAGE}"
+# A ClickUp task URL in place of the id (#208): clickup.sh id holds ClickUp's
+# id rules (#225), and needs no token. Everything after this uses the id,
+# never the URL.
+_id="$("$(dirname "$0")/clickup.sh" id "$TASK")" || exit 1
+if [ "$_id" != "$TASK" ]; then TASK="$_id"; echo "ClickUp task id: $TASK (from the URL)"; fi
 MODE="${2:-}"
 ADOPT=""; MR=""; ONLY=""
 # The route (#226): route-lib.sh's route_parse is the one reading of the
