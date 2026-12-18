@@ -24,6 +24,13 @@
 #                                     (a slug, --branch <branch>, --mr <iid> or
 #                                     --branch-only [name]), then ask again
 #                                     (ADR 0010)
+#   next-stage.sh <task-id> --peek    the same decision, as "<stage> <line>",
+#                                     and nothing written: no status.md,
+#                                     run.log, auto-decisions.md or changes.md
+#                                     (#209, /tasks). A delivery task is judged
+#                                     at its branch's tip (refs/heads/<branch>)
+#                                     rather than HEAD, so it's right for a task
+#                                     you're not on.
 #   next-stage.sh <task-id> approve [--without <ids>]
 #                                     the user explicitly approved the stop last
 #                                     printed: record it, so the run moves on.
@@ -153,12 +160,14 @@ STAGE_AGENTS="requirements planner implementer verifier reviewer evidence shippe
 # one's "## In an MR review" section; an agent gets its mode, then goes here.
 REVIEW_AGENTS="requirements verifier reviewer"
 
-USAGE="usage: next-stage.sh <task-id> [approve [--without <ids>]]"
+USAGE="usage: next-stage.sh <task-id> [--peek | approve [--without <ids>]]"
 TASK="${1:?$USAGE}"
 CMD="${2:-}"
 WITHOUT=""   # approve --without: the evidence ids to leave out at pre-ship (ADR 0011)
+PEEK=""
 case "$CMD" in
   "") [ $# -le 1 ] || { echo "$USAGE" >&2; exit 1; } ;;
+  --peek) [ $# -eq 2 ] || { echo "$USAGE" >&2; exit 1; }; PEEK=yes ;;
   approve)
     if [ $# -gt 2 ]; then
       [ "$3" = --without ] && WITHOUT="${*:4}"
@@ -177,7 +186,14 @@ KIND="$(state_kind "$TASK" 2>/dev/null)" || {
 # The commit the run is about: HEAD, or in an MR review the review worktree's.
 HEAD_DIR="$REPO_ROOT"
 [ "$KIND" = MR_REVIEW ] && HEAD_DIR="$(review_worktree "$TASK")"
-_head() { git -C "$HEAD_DIR" rev-parse "$@" HEAD; }
+# --peek judges a delivery task at its branch's tip, so a task you're not on
+# reads right too; evidence-lib.sh's approval_verify reads HEAD_REF as well.
+HEAD_REF=HEAD
+if [ -n "$PEEK" ] && [ "$KIND" != MR_REVIEW ] && _b="$(state_branch "$TASK" 2>/dev/null)" &&
+   git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$_b"; then
+  HEAD_REF="refs/heads/$_b"
+fi
+_head() { git -C "$HEAD_DIR" rev-parse "$@" "$HEAD_REF"; }
 
 DIR="$(task_dir "$TASK")"
 STATUS="$DIR/status.md"
@@ -374,7 +390,7 @@ decide() {
       _unreadable evidence "$REL/evidence/evidence.md has no 'Commit:' line. The evidence agent must write the HEAD it captured."; return
     fi
   fi
-  if [ "${ec:-}" != "$(git rev-parse HEAD)" ]; then _run evidence "Capture evidence for $TASK."; return; fi
+  if [ "${ec:-}" != "$(_head)" ]; then _run evidence "Capture evidence for $TASK."; return; fi
 
   STAGE=ship
   # The shipper writes mr.md and clickup-comment.md (#213) in that one run.
@@ -507,7 +523,7 @@ check_duo() {
 
   check_verified "Re-verify" || return
 
-  head="$(git rev-parse HEAD)"
+  head="$(_head)"
   pushed="$(git rev-parse --verify -q "refs/remotes/origin/$(state_branch "$TASK")" || true)"
   if [ "$asks" -gt 0 ] || [ "$pushed" != "$head" ]; then
     fp="$(_checksum @HEAD review-triage.md)"
@@ -531,7 +547,7 @@ _field() {
 # the verified commit), or set a run/stop and return 1.
 check_verified() {
   local verb="${1:-Verify}" head vc vr
-  head="$(git rev-parse HEAD)"
+  head="$(_head)"
   if [ -f "$DIR/verification.md" ]; then
     vc="$(_field verification.md Commit)"; vr="$(_field verification.md Result)"
     if [ -z "$vc" ]; then
@@ -554,7 +570,7 @@ check_verified() {
 # stop sends the run to the furthest-back route.
 check_review() {
   local head id d r th st rp pending=() req=() replan=() quick=() fp
-  head="$(git rev-parse HEAD)"
+  head="$(_head)"
   if [ "$(state_reviewed_sha "$TASK")" != "$head" ]; then _run reviewer "Review $TASK."; return 1; fi
   if [ ! -f "$DIR/code-review.md" ]; then
     _unreadable review "HEAD was reviewed, but there's no $REL/code-review.md. Run the reviewer again by hand."; return 1
@@ -728,6 +744,8 @@ case "$VERB" in
   end)  LINE="end $TEXT" ;;
   route) LINE="route $TEXT" ;;
 esac
+# --peek (#209): the decision, and nothing written.
+if [ -n "$PEEK" ]; then echo "$STAGE $LINE"; exit 0; fi
 write_status
 log_run "$VERB" "$WHAT"
 [ -n "$AUTO_PLAN" ] && record_auto_plan "$AUTO_PLAN"

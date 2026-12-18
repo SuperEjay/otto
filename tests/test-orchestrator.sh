@@ -127,6 +127,8 @@ check "/cleanup: takes a task id with --force/--drop-debt, or --finished" 'grep 
 check "/cleanup: runs cleanup-task.sh and passes on its message" 'grep -q "scripts/agent/cleanup-task.sh <what the user gave>" "$SK/cleanup/SKILL.md" && grep -q "Pass on its message and end your turn" "$SK/cleanup/SKILL.md"'
 check "/cleanup: never adds --force or --drop-debt itself" 'grep -q "Never add either yourself" "$SK/cleanup/SKILL.md"'
 check "/cleanup: no auto run, any agent" 'grep -q "don.t start an auto run" "$SK/cleanup/SKILL.md"'
+check "/tasks: only the user starts it, no arguments (#209)" 'grep -qx "disable-model-invocation: true" "$SK/tasks/SKILL.md" && ! grep -q "^argument-hint:" "$SK/tasks/SKILL.md"'
+check "/tasks: runs tasks.sh, shows its lines as they are, nothing else (#209)" 'grep -q "scripts/agent/tasks.sh" "$SK/tasks/SKILL.md" && grep -q "exactly as it prints them" "$SK/tasks/SKILL.md" && grep -q "don.t start an auto run" "$SK/tasks/SKILL.md"'
 check "/review-mr --done: removes the worktree and the work folder once the MR is finished" 'grep "\-\-done" "$SK/review-mr/SKILL.md" | grep -q "removes the review worktree and \`.work/mr-<iid>/\`"'
 check "/start-task: its description names the auto run" 'grep "^description:" "$SK/start-task/SKILL.md" | grep -q "pipeline agent, start the auto run"'
 check "/fetch-review: its description names the auto run" 'grep "^description:" "$SK/fetch-review/SKILL.md" | grep -q "pipeline agent, resume the auto run"'
@@ -147,6 +149,7 @@ check "guide: --done and the doctor warning" 'guide_sec "$G" "/review-mr <iid> -
 check "guide: the new settings" 'guide_sec "$G" "INSTALL_CMD" && guide_sec "$G" "MR_REVIEW_MAX_FILES" && guide_sec "$G" "MR_REVIEW_SKIP_PATTERN"'
 W="What's in here"
 check "guide: /cleanup is listed in What's in here" 'guide_sec "$W" "skills/cleanup/SKILL\.md"'
+check "guide: /tasks is listed in What's in here (#209)" 'guide_sec "$W" "skills/tasks/SKILL\.md"'
 check "guide: a Cleanup section for delivery tasks" 'guide_sec "Daily use: auto run" "/cleanup <id>" && guide_sec "Daily use: auto run" "--finished"'
 check "guide: the guard asks before a cleanup" 'guide_sec "Hooks (enforced rules)" "cleanup-task\.sh"'
 check "guide: the skill is listed in What's in here" 'guide_sec "$W" "skills/review-mr/SKILL\.md"'

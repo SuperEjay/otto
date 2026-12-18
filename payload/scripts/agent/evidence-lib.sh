@@ -80,7 +80,7 @@ approval_verify() {
     return 1
   fi
   at="$(sed -nE '1s/.* at commit ([0-9a-f]{7,40}).*/\1/p' "$approved")"
-  head="$(git rev-parse HEAD)"
+  head="$(git rev-parse "${HEAD_REF:-HEAD}")"   # next-stage.sh --peek: the task branch's tip (#209)
   if [ -z "$at" ] || [ "${head#"$at"}" = "$head" ]; then
     echo "Evidence was approved at commit ${at:-(unknown)}, but HEAD is now ${head:0:7}." >&2
     echo "The screenshots may not show the code that ships. Re-capture with the evidence agent and approve again." >&2

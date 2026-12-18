@@ -61,6 +61,7 @@ config  .github/skills/start-task/
 config  .github/skills/fetch-review/
 config  .github/skills/review-mr/
 config  .github/skills/cleanup/
+config  .github/skills/tasks/
 config  .github/agent-pipeline.manifest
 config  .github/copilot-instructions.md
 config  .github/instructions/agent-pipeline.instructions.md
