@@ -66,7 +66,18 @@ check "both ClickUp status settings set: no line about them (#205)" '! grep -q "
 check "PASS: no CRLF in the scripts" 'line PASS "no CRLF"'
 check "PASS: the guard blocked a test git push" 'line PASS "hook guard works"'
 check "PASS: VS Code 1.146.0" 'line PASS "VS Code 1\.146\.0"'
-check "INFO: pinned models are checked by hand" 'line INFO "pinned models"'
+check "INFO: a blank MODEL_CHECK is named (ADR 0012)" 'line INFO "MODEL_CHECK is blank"'
+check "no override set, no pin left: no other model line" '! grep -q "model overrides\|pins a model" "$T/out.txt"'
+sed -i.bak 's/^MODEL_DEEP=.*/MODEL_DEEP="Big One"/; s/^MODEL_CHECK=.*/MODEL_CHECK="Other One"/' .agent.env; doc
+check "INFO: overrides are listed, unverified" 'line INFO "model overrides: MODEL_DEEP=Big One, MODEL_CHECK=Other One .*can.t verify"'
+check "MODEL_CHECK set: not called blank" '! grep -q "MODEL_CHECK is blank" "$T/out.txt"'
+mv .agent.env.bak .agent.env
+mkdir -p .github/agents; printf -- '---\nname: planner\nmodel: Old One\n---\nmodel: in the body\n' > .github/agents/planner.agent.md
+printf -- '---\nname: shipper\n---\nmodel: in the body\n' > .github/agents/shipper.agent.md
+printf -- '---\nname: mine\nmodel: Mine\n---\n' > .github/agents/mine.agent.md; doc
+check "WARN: a pin left in one of Otto's agent files, exit 0" '[ $rc -eq 0 ] && line WARN "\.github/agents/planner\.agent\.md pins a model"'
+check "no warning for the body, or for your own agents" '[ "$(grep -c "pins a model" "$T/out.txt")" -eq 1 ]'
+rm -r .github/agents
 check "the optional tools missing are WARN, not FAIL" 'line WARN "pdftotext" && line WARN "pandoc"'
 check "every line is PASS, WARN, FAIL or INFO" '! grep -vqE "^(PASS|WARN|FAIL|INFO) " "$T/out.txt"'
 check "it changes no file in the project" 'snapshot | cmp -s - "$T/before"'

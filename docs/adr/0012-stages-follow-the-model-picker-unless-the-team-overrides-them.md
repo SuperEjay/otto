@@ -20,11 +20,12 @@ Copilot can choose for us. Auto routes by task complexity, and Copilot Fusion ta
   | Group | Agents |
   |---|---|
   | `deep` | requirements, planner |
-  | `build` | implementer, evidence, review-responder, gap-checker |
+  | `build` | implementer, evidence, review-responder |
   | `check` | verifier, reviewer |
   | `cheap` | shipper |
 
-- **The orchestrator itself follows the picker.** It isn't started by a subagent call, so no override reaches it.
+- **The orchestrator and the gap-checker follow the picker.** Neither is started by a subagent call (the user picks them), so no override reaches them.
+- **One reader.** The orchestrator asks `scripts/agent/stage-model.sh <agent>` for the name before each call.
 - **An independent check is a goal, not a guarantee.** The docs recommend setting `check` to a different model family from the one that writes the code. `doctor.sh` says when it's blank.
 - **Names are passed as written.** A script can't tell whether a name is available, so `doctor.sh` lists the overrides and says it can't verify them.
 - **Auto run only.** A stage picked by hand in manual mode uses the picker.

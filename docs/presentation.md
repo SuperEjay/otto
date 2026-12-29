@@ -140,19 +140,20 @@ A hook runs before every agent tool call.
 
 ---
 
-## 6. Models: each stage gets the model that suits its job
+## 6. Models: your picker chooses, your team can override
 
-| Agent | Model | Why |
+No agent pins a model: each stage follows the model picker (Copilot Fusion or
+Auto), so a new model needs no release. A team can hold a group of stages to
+one model in `.agent.env`:
+
+| Setting | Stages | Why set it |
 |---|---|---|
-| requirements, planner | Claude Opus 5.5 | Misreading the ticket or the design is the costliest mistake |
-| implementer | Claude Sonnet 5.5 | Most tokens are spent here: solid work at mid price |
-| verifier, reviewer | GPT-6 Sol | Another model family grades the code more independently |
-| evidence, gap-checker | Claude Sonnet 5.5 | UI work: Playwright specs, screenshots, browser checks |
-| review-responder | Grok 4.7 | Triage and small fixes, cheap output |
-| shipper, pipeline | GPT-6 Luna | Mechanical work: the cheapest model |
+| `MODEL_DEEP` | requirements, planner | Misreading the ticket or the design is the costliest mistake |
+| `MODEL_BUILD` | implementer, evidence, review-responder | Most tokens are spent here |
+| `MODEL_CHECK` | verifier, reviewer | Another model family grades the code more independently |
+| `MODEL_CHEAP` | shipper | Mechanical work |
 
-Never pick **Auto** in the model picker (it overrides the pins) or a fast or
-priority mode (several times the cost).
+Never pick a fast or priority mode (several times the cost).
 
 ---
 

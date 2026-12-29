@@ -245,6 +245,23 @@ while IFS= read -r l; do result INFO "$l"; done < <(stack_tooling)
 while IFS= read -r l; do result INFO "$l"; done < <(stack_hints)
 
 # ---------- to check by hand ----------
-result INFO "pinned models: a script can't check them. In an auto run, pick a model other than Auto, then check each stage's model in the chat's subagent details (see Pinned models in docs/agent-pipeline.md)"
+# ---------- models (ADR 0012) ----------
+overrides=""; check_model=""
+for k in MODEL_DEEP MODEL_BUILD MODEL_CHECK MODEL_CHEAP; do
+  v="$(bash -c 'source scripts/agent/config.sh >/dev/null 2>&1; k="$1"; printf "%s" "${!k%$'"'"'\r'"'"'}"' _ "$k" 2>/dev/null)"
+  [ -n "$v" ] || continue
+  overrides="${overrides:+$overrides, }$k=$v"
+  [ "$k" = MODEL_CHECK ] && check_model="$v"
+done
+[ -n "$overrides" ] && result INFO "model overrides: $overrides (a script can't verify the names: check each stage's model in the chat's subagent details)"
+[ -n "$check_model" ] || result INFO "MODEL_CHECK is blank: the verifier and reviewer follow the model picker, maybe the same model family as the implementer. Set it in .agent.env for an independent check"
+# A model: line left in one of Otto's agent files (an edited one, kept by
+# --update) still pins that agent.
+for a in pipeline requirements planner implementer verifier evidence reviewer shipper review-responder gap-checker; do
+  f=".github/agents/$a.agent.md"
+  [ -f "$f" ] || continue
+  awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { on = 1; next } on && $0 == "---" { exit } on && /^model:/ { found = 1 } END { exit !found }' "$f" &&
+    result WARN "$f pins a model: delete its model: line so it follows the model picker or .agent.env (ADR 0012)"
+done
 
 exit "$failed"

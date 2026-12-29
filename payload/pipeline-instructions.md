@@ -11,7 +11,7 @@
 - Keep replies to the user short. Lead with what needs their decision. Don't restate file contents.
 - Never push, open an MR, or change a ClickUp status without the user's go-ahead in the current session. Only the commit the verifier passed (`verified-head`) can be pushed; never write that file.
 - Personal rules (`personal.instructions.md`) override these, except the guard hook and the approval gates. When you run another agent as a subagent, paste the personal rules that apply to its work into its prompt.
-- Each agent runs on the model pinned in its file. Never switch to a fast, priority or other premium-speed variant of any model: they cost several times more for the same work.
+- A stage runs on the model picked for it: the team's `MODEL_*` setting in `.agent.env`, or else the model picker. Never switch to a fast, priority or other premium-speed variant of any model: they cost several times more for the same work.
 
 ## Project standards
 - Read the project's own standards when they exist: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/standards/*.md`. The planner, implementer and reviewer follow them.

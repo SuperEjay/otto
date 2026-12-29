@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**Stages follow the model picker** (ADR 0012). No agent file pins a model any more, so each stage runs on what you pick in chat (Copilot Fusion or Auto), and a new model needs no release. **Not yet tried for real** (only checked with the tests): whether an unpinned subagent is routed for its own task, and whether an override is applied under Fusion or Auto (#151).
+
+- New, optional `.agent.env` settings: `MODEL_DEEP`, `MODEL_BUILD`, `MODEL_CHECK` and `MODEL_CHEAP` hold a group of stages to one model in an auto run; see `.agent.env.example`. The orchestrator reads them through the new `scripts/agent/stage-model.sh`.
+- `doctor.sh` lists the overrides, says when `MODEL_CHECK` is empty, and warns about a `model:` line left in one of Otto's agent files.
+- The warning against **Auto** in the model picker is gone.
+- **Upgrading:** agent files you didn't change lose their pins. For one you edited, merge the `.new` file; until you merge `pipeline.agent.md.new`, your overrides are ignored.
+
 ## v2.9.0
 
 **Start from only the ClickUp id, see the code before it ships, and approve with a reply.** `/start-task` now takes just the task id or its URL: requirements come first and propose the route (a new branch, your branch, your MR, or a branch-only task), which you approve at the requirements stop. The pre-ship stop shows you every commit and diff alongside the evidence and the MR text, and one reply (`approve`, or `approve without AC-2`) approves the evidence and confirms the push. ClickUp gets one plain-language comment with each screenshot linked, and its status moves forward on start, ship and cleanup, never back. `/tasks` lists every task in progress and what it's waiting on you for. Agent commits carry no Co-authored-by trailer, and GitLab replies no `[pipeline]` prefix. Under the hood, the architecture review gave the routes, the stops' wait text, task shapes and the evidence approval one owner each.
