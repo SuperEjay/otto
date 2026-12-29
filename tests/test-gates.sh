@@ -7,6 +7,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; cat "$T/out.txt" 2>/dev/null | sed 's/^/      /'; fi; }
 S=scripts/agent
@@ -62,7 +63,7 @@ echo '{"devDependencies":{"@playwright/test":"^1.50.0"}}' > package.json
 check "package.json with @playwright/test: Playwright" '[ "$(e2e_cmd)" = "npx playwright test --reporter=line" ]'
 echo 'E2E_CMD="npm run e2e"' >> .agent.env
 check "an explicit E2E_CMD wins" '[ "$(e2e_cmd)" = "npm run e2e" ]'
-sed -i '/^E2E_CMD=/d' .agent.env; echo 'E2E_CMD=' >> .agent.env
+sedi '/^E2E_CMD=/d' .agent.env; echo 'E2E_CMD=' >> .agent.env
 check "an explicit empty E2E_CMD wins over @playwright/test" '[ -z "$(e2e_cmd)" ]'
 rm package.json; rm -f $W/verified-head; env_with true
 
@@ -161,7 +162,7 @@ check "upload-evidence.sh doesn't know the APPROVED file: evidence-lib owns it (
 
 # ---------- approve-evidence.sh: the user's terminal approval, no checkboxes (#212) ----------
 # ae <args> [answer]: approve-evidence.sh T1 <args> in a terminal (script gives it one), typing <answer>.
-ae() { local answer="$1"; shift; printf '%s\n' "$answer" | script -qec "$S/approve-evidence.sh T1 $([ $# -eq 0 ] || printf '%q ' "$@")" /dev/null > "$T/out.txt" 2>&1; aerc=$?; }
+ae() { local answer="$1"; shift; tty_run "$S/approve-evidence.sh T1 $([ $# -eq 0 ] || printf '%q ' "$@")" "$answer" > "$T/out.txt" 2>&1; aerc=$?; }
 approved_files() { grep -v '^#' $W/evidence/APPROVED | awk '{print $2}' | tr '\n' ' '; }
 printf -- '# Evidence: T1\n- AC-1 · `AC-1.md` · works\n- AC-2 · `AC-2-dialog.png` · export dialog\n\n## Not captured\n- AC-3: covered by `tests/a.test.ts`\n' > $W/evidence/evidence.md
 printf 'PNG' > $W/evidence/AC-2-dialog.png; rm -f $W/evidence/APPROVED
@@ -237,7 +238,7 @@ check "--force goes past the limit" 'grep -q "^Round 3: 1 " "$T/out.txt"'
 discs d4:duo,me
 $S/fetch-duo-review.sh T1 > "$T/out.txt" 2>&1
 check "your reply is the last note: skipped, nothing new, no round (even at the limit)" '[ $? -eq 0 ] && grep -q "^1 thread(s) already answered by you, skipped" "$T/out.txt" && grep -q "^Nothing new since round 3" "$T/out.txt" && grep -q "^REVIEW_ROUND=3$" $W/state.env && jq -e ". == []" $W/review.json >/dev/null'
-sed -i 's/^DUO_USERNAMES=.*/DUO_USERNAMES=/' .agent.env
+sedi 's/^DUO_USERNAMES=.*/DUO_USERNAMES=/' .agent.env
 discs d4:duo,me d5:me
 $S/fetch-duo-review.sh T1 > "$T/out.txt" 2>&1
 check "a thread you started yourself counts as answered" '[ $? -eq 0 ] && grep -q "^2 thread(s) already answered by you, skipped" "$T/out.txt" && grep -q "^REVIEW_ROUND=3$" $W/state.env'
@@ -326,7 +327,7 @@ git switch -q feature/T1-gate
 git fetch -q origin; git reset -q --hard origin/feature/T1-gate; before="$(git rev-parse HEAD)"
 printf 'see AC-1 for this\n' >> a.txt; git commit -qam "feat: total"; $S/run-checks.sh T1 all > /dev/null 2>&1
 $S/push-branch.sh T1 > "$T/out.txt" 2>&1
-check "AC-2: a workflow word in an added line: push refused, the file and line shown" '[ $? -ne 0 ] && pushed "$before" && grep -q "^Not pushing: workflow words" "$T/out.txt" && grep -q "a.txt:$(wc -l < a.txt)  \\\\bAC-\[0-9\]  see AC-1 for this" "$T/out.txt" && grep -qF "waive-leak.sh T1" "$T/out.txt"'
+check "AC-2: a workflow word in an added line: push refused, the file and line shown" '[ $? -ne 0 ] && pushed "$before" && grep -q "^Not pushing: workflow words" "$T/out.txt" && grep -q "a.txt:$(($(wc -l < a.txt)))  \\\\bAC-\[0-9\]  see AC-1 for this" "$T/out.txt" && grep -qF "waive-leak.sh T1" "$T/out.txt"'
 $S/create-mr.sh T1 > "$T/out.txt" 2>&1
 check "AC-2: create-mr goes through the same gate" '[ $? -ne 0 ] && pushed "$before" && grep -q "^Not pushing: workflow words" "$T/out.txt"'
 git reset -q --hard "$before"
@@ -421,7 +422,7 @@ Merge request: <mr-link>
 EOF
 cu $S/upload-evidence.sh T1
 check "the comment has localhost: refused before any upload, nothing sent" '[ $? -ne 0 ] && grep -q "^Not posting" "$T/out.txt" && [ ! -s "$T/curl.log" ]'
-sed -i 's/ from localhost:3000//' $CC
+sedi 's/ from localhost:3000//' $CC
 CURL_FAIL=saved.JPG cu $S/upload-evidence.sh T1
 check "an upload fails: no comment posted, says so" '[ $? -ne 0 ] && ! grep -q "/comment" "$T/curl.log" && grep -qi "no comment" "$T/out.txt"'
 check "... the upload that worked kept its url in UPLOADED" 'grep -qxF "$(printf "export-dialog.png\thttps://files.test/export-dialog.png")" $UP'

@@ -7,6 +7,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; cat "$T/out.txt" 2>/dev/null | sed 's/^/      /'; fi; }
 TAB=$'\t'
@@ -73,7 +74,7 @@ check "a hit names the line and the pattern, then the text" '[ "$(cat "$T/out.tx
 git switch -q -c feature/T1-cart
 lib 'leak_scan_push'
 check "a branch with no commits passes" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
-sed -i '/AC-1/d' a.txt; echo two >> a.txt; git commit -qam "fix: drop the old note"
+sedi '/AC-1/d' a.txt; echo two >> a.txt; git commit -qam "fix: drop the old note"
 lib 'leak_scan_push'
 check "AC-1: a clean diff and message pass; a removed line with AC-1 isn't scanned" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" ]'
 printf 'x\nconst url = "http://localhost:3000"\n' > b.txt; git add b.txt; git commit -qm "feat: add b"
@@ -138,7 +139,7 @@ check "clean posted text passes, quietly" '[ $rc -eq 0 ] && [ ! -s "$T/out.txt" 
 
 # ---------- waive-leak.sh: the user's waiver, in the one waiver file ----------
 # waive <task> <args>: waive-leak.sh in a terminal (script gives it one).
-waive() { script -qec "scripts/agent/waive-leak.sh $(printf '%q ' "$@")" /dev/null > "$T/out.txt" 2>&1; wrc=$?; }
+waive() { tty_run "scripts/agent/waive-leak.sh $(printf '%q ' "$@")" > "$T/out.txt" 2>&1; wrc=$?; }
 rm -f .work/T1/waivers
 scripts/agent/waive-leak.sh T1 'localhost:' "docs" < /dev/null > "$T/out.txt" 2>&1; wrc=$?
 check "the waiver needs a terminal" '[ $wrc -ne 0 ] && [ ! -e .work/T1/waivers ] && grep -q "needs a person" "$T/out.txt"'
@@ -157,7 +158,7 @@ check "an MR review's posts can be waived too" '[ $wrc -eq 0 ] && grep -q "leak:
 
 # ---------- #183: waiver_grant, the user-only step both waive scripts share ----------
 # grant <args>: waiver_grant in a terminal (script gives it one); status in grc.
-grant() { script -qec "bash -c 'source scripts/agent/config.sh; source scripts/agent/waiver-lib.sh; waiver_grant $(printf '%q ' "$@")'" /dev/null > "$T/out.txt" 2>&1; grc=$?; }
+grant() { tty_run "bash -c 'source scripts/agent/config.sh; source scripts/agent/waiver-lib.sh; waiver_grant $(printf '%q ' "$@")'" > "$T/out.txt" 2>&1; grc=$?; }
 bash -c 'source scripts/agent/config.sh; state_init G1 feature/T1-cart'
 rm -f .work/G1/waivers
 bash -c 'source scripts/agent/config.sh; source scripts/agent/waiver-lib.sh; waiver_grant G1 unit "a reason"' < /dev/null > "$T/out.txt" 2>&1; grc=$?
@@ -219,7 +220,7 @@ check "#197: every post runs the leak gate first, forge-lib's writes are classif
 
 # The check bites: each mutation of a scratch copy is caught, naming the file.
 mutant() { rm -rf "$T/mut"; cp -r "$ROOT/payload/scripts/agent" "$T/mut"; }
-mutant; sed -i '/leak_check_post/d' "$T/mut/reply-thread.sh"; post_problems "$T/mut" > "$T/out.txt"
+mutant; sedi '/leak_check_post/d' "$T/mut/reply-thread.sh"; post_problems "$T/mut" > "$T/out.txt"
 check "#197: a poster without leak_check_post is caught" 'grep -q "^reply-thread.sh:[0-9]* posts text without leak_check_post" "$T/out.txt"'
 mutant; awk '/^leak_check_post/ { print "forge_reply \"$MR_IID\" \"$DID\" early" } { print }' "$ROOT/payload/scripts/agent/reply-thread.sh" > "$T/mut/reply-thread.sh"; post_problems "$T/mut" > "$T/out.txt"
 check "#197: a post before the leak gate is caught" 'grep -q "^reply-thread.sh:[0-9]* posts text without leak_check_post" "$T/out.txt"'
@@ -227,7 +228,7 @@ mutant; printf '\nforge_note() {\n  glab api -X POST "projects/:id/merge_request
 check "#197: a new forge-lib write that isn't classified is caught" 'grep -q "^forge-lib.sh: forge_note writes to GitLab" "$T/out.txt"'
 mutant; printf '\ncurl -sS -X POST https://example.test/comment -d @x\n' >> "$T/mut/create-mr.sh"; post_problems "$T/mut" > "$T/out.txt"
 check "#197: curl outside clickup.sh is caught" 'grep -q "^create-mr.sh:[0-9]* runs curl" "$T/out.txt"'
-mutant; sed -i 's/glab api -X PUT "projects\/:id\/merge_requests\/$1\/discussions\/$2" -f "resolved=true"/true/' "$T/mut/forge-lib.sh"; post_problems "$T/mut" > "$T/out.txt"
+mutant; sedi 's/glab api -X PUT "projects\/:id\/merge_requests\/$1\/discussions\/$2" -f "resolved=true"/true/' "$T/mut/forge-lib.sh"; post_problems "$T/mut" > "$T/out.txt"
 check "#197: a listed function that no longer writes is caught" 'grep -q "^forge-lib.sh: forge_resolve is listed" "$T/out.txt"'
 
 echo "passed=$pass failed=$fail"

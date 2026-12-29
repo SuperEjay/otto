@@ -5,6 +5,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() {
   if eval "$2"; then pass=$((pass + 1)); else
@@ -82,11 +83,11 @@ env -i HOME="$T" PATH="$T/fake:$T/sys" bash scripts/agent/doctor.sh > "$T/out.tx
 check "token not exported: FAIL, says where to put it" '[ $rc -eq 1 ] && line FAIL "CLICKUP_API_TOKEN isn.t exported" && grep -q "shell profile" "$T/out.txt"'
 echo 'CLICKUP_API_TOKEN="pk_test_123"' >> .agent.env; doc
 check "token in .agent.env: FAIL, value not printed" '[ $rc -eq 1 ] && line FAIL "CLICKUP_API_TOKEN is set in \.agent\.env" && ! grep -q "pk_test_123" "$T/out.txt"'
-sed -i '/CLICKUP_API_TOKEN/d' .agent.env
+sedi '/CLICKUP_API_TOKEN/d' .agent.env
 echo 'token: pk_test_123' > notes.txt; git add notes.txt; git commit -qm notes; doc
 check "token value in a tracked file: FAIL, names the file, not the value" '[ $rc -eq 1 ] && line FAIL "CLICKUP_API_TOKEN.s value is in a tracked file" && grep -q "notes.txt" "$T/out.txt" && ! grep -q "pk_test_123" "$T/out.txt"'
 git rm -q notes.txt; git commit -qm rm
-sed -i '/^MAX_AUTO_FIX_ROUNDS=/d' .agent.env; doc
+sedi '/^MAX_AUTO_FIX_ROUNDS=/d' .agent.env; doc
 check ".agent.env missing a setting: WARN naming it, exit 0" '[ $rc -eq 0 ] && line WARN "\.agent\.env doesn.t set: MAX_AUTO_FIX_ROUNDS"'
 mv .agent.env "$T/env.keep"; doc
 check "no .agent.env: FAIL" '[ $rc -eq 1 ] && line FAIL "no \.agent\.env"'
@@ -124,11 +125,11 @@ check "... and \"off\" there: PASS" 'line PASS "git.addAICoAuthor is off"'
 rm -r "$T/win"
 # ---------- unset ClickUp status settings (#205) ----------
 cp .agent.env "$T/env.keep"
-sed -i '/^CLICKUP_START_STATUS=/d; s/^CLICKUP_REVIEW_STATUS=.*/CLICKUP_REVIEW_STATUS=""/' .agent.env; doc
+sedi '/^CLICKUP_START_STATUS=/d; s/^CLICKUP_REVIEW_STATUS=.*/CLICKUP_REVIEW_STATUS=""/' .agent.env; doc
 check "CLICKUP_START_STATUS missing: named, with the line to add" 'line INFO "CLICKUP_START_STATUS isn.t set" && grep -qF "CLICKUP_START_STATUS=\"in progress\"" "$T/out.txt"'
 check "CLICKUP_REVIEW_STATUS empty: named, with the line to add" 'line INFO "CLICKUP_REVIEW_STATUS isn.t set" && grep -qF "CLICKUP_REVIEW_STATUS=\"in review\"" "$T/out.txt"'
 check "CLICKUP_DONE_STATUS empty (the default, #207): named, with the line to add" 'line INFO "CLICKUP_DONE_STATUS isn.t set" && grep -qF "CLICKUP_DONE_STATUS=\"done\"" "$T/out.txt" && grep "CLICKUP_DONE_STATUS isn" "$T/out.txt" | grep -q "cleaning up a task with a merged MR"'
-sed -i 's/^CLICKUP_DONE_STATUS=.*/CLICKUP_DONE_STATUS="done"/' .agent.env; doc
+sedi 's/^CLICKUP_DONE_STATUS=.*/CLICKUP_DONE_STATUS="done"/' .agent.env; doc
 check "CLICKUP_DONE_STATUS set: no line about it" '! grep -q "CLICKUP_DONE_STATUS isn.t set" "$T/out.txt"'
 cp "$T/env.keep" .agent.env
 
@@ -157,7 +158,7 @@ mrstate 6 merged; echo 'CLICKUP_DONE_STATUS="done"' >> .agent.env; doc
 check "a merged delivery task with CLICKUP_DONE_STATUS (#207): the same WARN, its state read right" 'line WARN "T6 is finished: MR !6 is merged" && ! grep -q "can.t tell whether MR !6" "$T/out.txt"'
 check "... and it says /cleanup moves its ClickUp task to that status (#228)" 'line WARN "T6 is finished: MR !6 is merged.*/cleanup also moves its ClickUp task to \"done\""'
 check "an MR review's merged WARN says nothing about ClickUp" '! grep "mr-5 is finished" "$T/out.txt" | grep -q ClickUp'
-sed -i '/^CLICKUP_DONE_STATUS="done"$/d' .agent.env
+sedi '/^CLICKUP_DONE_STATUS="done"$/d' .agent.env
 rm "$FAKE_FORGE/mr-6.json"; doc
 check "an MR glab can't read: INFO, not a guess" 'line INFO "can.t tell whether MR !6 .T6. is finished"'
 glab_logged_out
@@ -177,9 +178,9 @@ check "@playwright/test in package.json: no skip line" '! line INFO "e2e: skippe
 rm package.json
 echo 'E2E_CMD="npx playwright test --reporter=line"' >> .agent.env; doc
 check "E2E_CMD runs Playwright, but no @playwright/test: WARN, says how to skip" '[ $rc -eq 0 ] && line WARN "E2E_CMD runs Playwright" && grep -q "E2E_CMD=" "$T/out.txt"'
-sed -i '/^E2E_CMD=/d' .agent.env; echo 'E2E_CMD="npm run e2e"' >> .agent.env; doc
+sedi '/^E2E_CMD=/d' .agent.env; echo 'E2E_CMD="npm run e2e"' >> .agent.env; doc
 check "E2E_CMD set to something else: no e2e skip or WARN line" '! line INFO "e2e: skipped" && ! line WARN "E2E_CMD runs"'
-sed -i '/^E2E_CMD=/d' .agent.env
+sedi '/^E2E_CMD=/d' .agent.env
 
 # ---------- test tooling per stack (#131) ----------
 # tooling: the lines of the test tooling section.
@@ -311,7 +312,7 @@ check "Laravel with neither: recommends Pest and prints its command" 'has "UNIT_
 # AC-4: a command .agent.env sets (to other than the example's value) wins.
 # The example's Node defaults, as install.sh copies them, don't count as set.
 echo 'E2E_CMD="vendor/bin/pest tests/Browser"' >> .agent.env
-sed -i 's#^LINT_CMD=.*#LINT_CMD="vendor/bin/phpcs"#; s#^TYPECHECK_CMD=.*#TYPECHECK_CMD=#' .agent.env
+sedi 's#^LINT_CMD=.*#LINT_CMD="vendor/bin/phpcs"#; s#^TYPECHECK_CMD=.*#TYPECHECK_CMD=#' .agent.env
 snapshot > "$T/before"; doc
 check "E2E_CMD set: shows it, recommends no e2e tool" 'line INFO " +E2E_CMD is set in \.agent\.env: vendor/bin/pest tests/Browser" && ! tooling | grep -q "Pest browser\|Playwright"'
 check "LINT_CMD set: shows it, doesn't recommend Pint" 'line INFO " +LINT_CMD is set in \.agent\.env: vendor/bin/phpcs" && ! tooling | grep -q "Pint"'
@@ -427,7 +428,7 @@ echo "- old hand copy" > AGENTS.md; echo "/AGENTS.md" >> .git/info/exclude
 doc
 check "personal rules: a git-excluded root AGENTS.md is a WARN naming the master (AC-6)" 'line WARN "AGENTS.md here is git-excluded: your personal rules now come from $T/.config/otto/AGENTS.md; delete AGENTS.md here once you.ve moved anything project-specific"'
 check "personal rules: doctor never changes AGENTS.md" '[ "$(cat AGENTS.md)" = "- old hand copy" ]'
-sed -i '/^\/AGENTS.md$/d' .git/info/exclude; git add AGENTS.md; git commit -qm "team AGENTS.md"
+sedi '/^\/AGENTS.md$/d' .git/info/exclude; git add AGENTS.md; git commit -qm "team AGENTS.md"
 doc
 check "personal rules: a tracked AGENTS.md is the team's: no warning" '! grep -q "AGENTS.md here" "$T/out.txt"'
 git rm -q AGENTS.md; git commit -qm "drop AGENTS.md"; rm -rf "$T/.config"

@@ -6,6 +6,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; cat "$T/out.txt" 2>/dev/null | sed 's/^/      /'; fi; }
 S=scripts/agent
@@ -78,7 +79,7 @@ $S/start-task.sh T1 router > "$T/out.txt" 2>&1
 # ---------- the stage agents know an auto run (an old or kept agent file doesn't) ----------
 AG=.github/agents
 cp $AG/planner.agent.md "$T/planner.keep"
-sed -i '/^## In an auto run$/d' $AG/planner.agent.md
+sedi '/^## In an auto run$/d' $AG/planner.agent.md
 cp "$T/planner.keep" $AG/planner.agent.md.new   # what install.sh --update writes next to a kept file
 next T1
 check "a stage agent without the auto-run section: exit 1, naming it and its .new" '[ $rc -eq 1 ] && grep -qF "$AG/planner.agent.md" "$T/out.txt" && grep -qF "planner.agent.md.new" "$T/out.txt"'
@@ -90,7 +91,7 @@ check "no .new next to it: exit 1, naming it, pointing at --update rather than a
 rm $AG/planner.agent.md; next T1
 check "a missing stage agent: exit 1, naming it" '[ $rc -eq 1 ] && grep -qF "$AG/planner.agent.md" "$T/out.txt" && ! grep -qF ".new" "$T/out.txt"'
 cp "$T/planner.keep" $AG/planner.agent.md
-sed -i '/^## In an auto run$/d' $AG/pipeline.agent.md 2>/dev/null
+sedi '/^## In an auto run$/d' $AG/pipeline.agent.md 2>/dev/null
 next T1
 check "only the eight stage agents are checked, not the orchestrator" '[ $rc -eq 0 ]'
 cp "$ROOT/payload/.github/agents/pipeline.agent.md" $AG/; rm -f $W/status.md
@@ -243,11 +244,11 @@ next T1
 check "7 slices stop the plan" '[[ "$out" == "stop plan "*"7 slices (more than 6)"* ]]'
 next T1 approve; next T1
 check "an approved plan goes on" '[[ "$out" != stop* ]] && [ ! -f $W/auto-decisions.md ]'
-sed -i 's/^- \[ \] S1:/- [x] S1:/' $W/plan.md; next T1
+sedi 's/^- \[ \] S1:/- [x] S1:/' $W/plan.md; next T1
 check "a ticked slice doesn't bring the approved plan's stop back" '[[ "$out" == "run implementer "* ]]'
-sed -i 's/^- \[ \] S2:/- [X] S2:/' $W/plan.md; next T1
+sedi 's/^- \[ \] S2:/- [X] S2:/' $W/plan.md; next T1
 check "nor does a second one" '[[ "$out" == "run implementer "* ]]'
-sed -i 's/^- \[ \] S7: slice 7/- [ ] S7: slice 7 (changed)/' $W/plan.md; next T1
+sedi 's/^- \[ \] S7: slice 7/- [ ] S7: slice 7 (changed)/' $W/plan.md; next T1
 check "a changed slice does bring it back" '[[ "$out" == "stop plan "*"7 slices"* ]]'
 plan_md 3
 next T1
@@ -273,17 +274,17 @@ next T1
 check "updated plan: accepted again" '[ "$out" = "$BUILD" ] && [ "$(grep -c "Plan accepted without a stop" $W/auto-decisions.md)" -eq 2 ]'
 
 # ---------- slices ----------
-sed -i 's/^- \[ \] S1:/- [x] S1:/; s/^- \[ \] S2:/- [x] S2:/; s/^- \[ \] S3:/- [x] S3:/' $W/plan.md
+sedi 's/^- \[ \] S1:/- [x] S1:/; s/^- \[ \] S2:/- [x] S2:/; s/^- \[ \] S3:/- [x] S3:/' $W/plan.md
 next T1
 check "one slice left: still the implementer" '[ "$out" = "$BUILD" ]'
 check "ticked slices don't add another plan auto-decision" '[ "$(grep -c "Plan accepted without a stop" $W/auto-decisions.md)" -eq 2 ]'
-sed -i 's/^- \[ \] S4:/- [x] S4:/' $W/plan.md
+sedi 's/^- \[ \] S4:/- [x] S4:/' $W/plan.md
 next T1
 check "every slice ticked: not the implementer" '[ "$out" != "$BUILD" ]'
 printf '## Review slices\n- [ ] R1: fix CR-2\n' >> $W/plan.md
 next T1
 check "an unchecked review slice: the implementer" '[ "$out" = "$BUILD" ]'
-sed -i 's/^- \[ \] R1:/- [x] R1:/' $W/plan.md
+sedi 's/^- \[ \] R1:/- [x] R1:/' $W/plan.md
 
 # ---------- verify, and the fix-round limit ----------
 VERIFY="run verifier AUTO RUN. Verify T1."
@@ -469,12 +470,12 @@ check "a code change request at the pre-ship stop: a new finding from the user, 
 next T1
 check "... goes to the implementer as a quick fix" '[ "$out" = "$QUICK" ] && grep -qx "Fix round: 1/2" $W/status.md'
 printf 'Notes\n```\ncode\n```\n' > b.md; git add b.md; git commit -qm "fix: rename total"
-sed -i 's/^- \*\*Status:\*\* open$/- **Status:** fixed (abc1234)/' $W/code-review.md
+sedi 's/^- \*\*Status:\*\* open$/- **Status:** fixed (abc1234)/' $W/code-review.md
 next T1
 check "... then the verifier" '[ "$out" = "$VERIFY" ]'
 verify PASS; next T1
 check "... then the reviewer" '[ "$out" = "$REVIEW" ]'
-mark_reviewed; sed -i 's/^- \*\*Status:\*\* fixed (abc1234)$/- **Status:** verified/' $W/code-review.md; next T1
+mark_reviewed; sedi 's/^- \*\*Status:\*\* fixed (abc1234)$/- **Status:** verified/' $W/code-review.md; next T1
 check "... then the evidence, as HEAD moved" '[ "$out" = "$EVIDENCE" ]'
 evidence_md; next T1
 check "... and back to the pre-ship stop" '[[ "$out" == "stop pre-ship "* ]]'

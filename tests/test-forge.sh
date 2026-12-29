@@ -84,7 +84,9 @@ check "forge_mr_state: no jq, so it fails for want of jq after glab answered, no
 jq '. + {title: "Export", description: "Closes CU-86abc", web_url: "https://gitlab.test/mr/7", draft: true}' "$FAKE_FORGE/mr-7.json" > "$T/m" && mv "$T/m" "$FAKE_FORGE/mr-7.json"
 printf '[{"id":"c1","title":"feat: export","message":"feat: export\\n\\nRefs #86xyz","author_name":"ann"}]' > "$FAKE_FORGE/commits-7.json"
 lib forge_mr_summary 7
-check "forge_mr_summary: the MR's details and its commits" '[ $rc -eq 0 ] && [ "$(jq -c . <<<"$out")" = "$(jq -nc "{iid: 7, title: \"Export\", description: \"Closes CU-86abc\", source_branch: \"feature/x\", target_branch: \"main\", web_url: \"https://gitlab.test/mr/7\", author: \"ann\", draft: true, commits: [{id: \"c1\", title: \"feat: export\", message: \"feat: export\n\nRefs #86xyz\"}]}")" ]'
+# Built first: bash 3.2 brace-expands "{a, b}" written inside "$( )".
+want="$(jq -nc '{iid: 7, title: "Export", description: "Closes CU-86abc", source_branch: "feature/x", target_branch: "main", web_url: "https://gitlab.test/mr/7", author: "ann", draft: true, commits: [{id: "c1", title: "feat: export", message: "feat: export\n\nRefs #86xyz"}]}')"
+check "forge_mr_summary: the MR's details and its commits" '[ $rc -eq 0 ] && [ "$(jq -c . <<<"$out")" = "$want" ]'
 jq 'del(.draft)' "$FAKE_FORGE/mr-7.json" > "$FAKE_FORGE/mr-10.json"
 lib forge_mr_summary 10
 check "forge_mr_summary: no draft field is false, no commits is []" '[ $rc -eq 0 ] && [ "$(jq -c "[.draft, .commits]" <<<"$out")" = "[false,[]]" ]'

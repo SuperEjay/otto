@@ -8,6 +8,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; sed 's/^/      /' "$T/out.txt" 2>/dev/null; fi; }
 S=scripts/agent
@@ -29,7 +30,7 @@ git add -A; git commit -qm init; git push -q origin main
 BASE="$(git rev-parse HEAD)"
 WT="$(bash -c 'source scripts/agent/config.sh; review_worktree mr-7')"
 git worktree add -q --detach "$WT" main
-sed -i 's/^three$/THREE/' "$WT/src/a.ts"; echo new > "$WT/src/c.ts"; git -C "$WT" add -A; git -C "$WT" commit -qm "the MR"
+sedi 's/^three$/THREE/' "$WT/src/a.ts"; echo new > "$WT/src/c.ts"; git -C "$WT" add -A; git -C "$WT" commit -qm "the MR"
 HEAD="$(git -C "$WT" rev-parse HEAD)"
 bash -c 'source scripts/agent/config.sh; state_init_review mr-7 7 && state_set_target_branch mr-7 main'
 # start_sha differs from base_sha here, as it does once the target branch moves on.
@@ -94,7 +95,7 @@ check "an id that isn't CR-<digits> is refused, with a message" '[ $rc -eq 1 ] &
 post 7 CR-9
 check "an unknown finding is refused" '[ $rc -eq 1 ] && grep -q "No CR-9 in .work/mr-7/code-review.md" "$T/out.txt"'
 mr_json 0123456789abcdef0123456789abcdef01234567
-sed -i 's/^- \*\*Decision:\*\* skip$/- **Decision:** post/' $R/code-review.md
+sedi 's/^- \*\*Decision:\*\* skip$/- **Decision:** post/' $R/code-review.md
 post 7 CR-4
 check "the MR moved on since the review: refused, says to review again" '[ $rc -eq 1 ] && grep -q "/review-mr 7" "$T/out.txt"'
 check "nothing was sent for a refused post" '[ "$(ls "$STUB"/thread-*.json | wc -l)" -eq "$n_before" ]'

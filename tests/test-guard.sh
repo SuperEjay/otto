@@ -142,20 +142,21 @@ ed deny  read_file "$HOME/.ssh/id_rsa"
 
 # ---------- protected paths: every table entry behaves as its kind says ----------
 # Per kind: shell write, shell mention, edit tool, read tool.
-declare -A want=(
-  [secret]='deny deny deny deny'
-  [record]='deny deny deny allow'
-  [config]='deny allow deny allow'
-  [state]='deny allow deny allow'
-  [review]='deny allow deny allow'
-)
+want() {   # want <kind>: its row (a function: bash 3.2 has no associative arrays)
+  case "$1" in
+    secret) echo 'deny deny deny deny' ;;
+    record) echo 'deny deny deny allow' ;;
+    config|state|review) echo 'deny allow deny allow' ;;
+    *) echo unknown ;;
+  esac
+}
 list="$(bash "$GUARD" --list-protected)"
 for kind in secret record config state review; do
   if grep -q "^$kind	" <<<"$list"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: --list-protected has no $kind entries"; fi
 done
 while IFS=$'\t' read -r kind entry; do
   [ -n "$kind" ] || continue
-  read -r w_write w_mention w_edit w_read <<<"${want[$kind]:-unknown}"
+  read -r w_write w_mention w_edit w_read <<<"$(want "$kind")"
   [ "$w_write" = unknown ] && { fail=$((fail + 1)); echo "FAIL: unknown kind '$kind' for $entry"; continue; }
   file="${entry//\*/T-1}"                                           # a "*" segment: a task id
   [ "${entry%/}" != "$entry" ] && file="${file}x"                   # a file inside a folder entry
@@ -166,8 +167,9 @@ while IFS=$'\t' read -r kind entry; do
   ed "$w_edit"    editFiles "C:\\proj\\${file//\//\\}"   # Windows path
   ed "$w_read"    read_file "$file"
   ed "$w_read"    read_file "C:\\proj\\${file//\//\\}"
-  sh "$w_write"   "echo x > ${file^^}"                  # case-insensitive file systems (macOS, Windows)
-  ed "$w_edit"    editFiles "${file^^}"
+  upper="$(tr '[:lower:]' '[:upper:]' <<<"$file")"
+  sh "$w_write"   "echo x > $upper"                  # case-insensitive file systems (macOS, Windows)
+  ed "$w_edit"    editFiles "$upper"
   if [ "${entry%/}" != "$entry" ]; then   # the folder itself
     sh deny "rm -rf ${entry%/}"
     ed deny editFiles "${entry%/}"

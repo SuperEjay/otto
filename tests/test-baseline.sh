@@ -6,7 +6,8 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FX="$ROOT/tests/fixtures/baseline"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; sed 's/^/      /' "$T/out.txt" 2>/dev/null; fi; }
 # shellcheck source=/dev/null
@@ -230,7 +231,7 @@ env_with
 
 # ---------- #163: waive-failure.sh, the user's waiver ----------
 # waive <args>: waive-failure.sh T1 <args>, in a terminal (script gives it one).
-waive() { script -qec "$S/waive-failure.sh T1 $(printf '%q ' "$@")" /dev/null > "$T/waive.txt" 2>&1; wrc=$?; }
+waive() { tty_run "$S/waive-failure.sh T1 $(printf '%q ' "$@")" > "$T/waive.txt" 2>&1; wrc=$?; }
 rerun() { : > "$OUT/ran-in"; $S/run-checks.sh T1 all > "$T/out.txt" 2>&1; rc=$?; }
 WF=$W/waivers
 

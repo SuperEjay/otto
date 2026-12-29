@@ -7,7 +7,8 @@
 # Usage: tests/test-start-review.sh     (exit 0 = all passed)
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; sed 's/^/      /' "$T/out.txt" 2>/dev/null; fi; }
 S=scripts/agent
@@ -192,7 +193,7 @@ check "a changed lockfile: the install never writes through vendor/'s package li
 check "the install log is kept" 'grep -q "Dependencies: installed" "$T/out.txt" && [ -f .work/mr-11/logs/install.log ]'
 review 11
 check "the same lockfile again: no second install" '[ $rc -eq 0 ] && [ "$(wc -l < "$STUB/installs")" -eq 1 ]'
-sed -i "s|^INSTALL_CMD=.*|INSTALL_CMD='echo npm ERR boom; exit 3'|" .agent.env
+sedi "s|^INSTALL_CMD=.*|INSTALL_CMD='echo npm ERR boom; exit 3'|" .agent.env
 echo '{"lock":3}' > "$T/lock3"
 git -C "$T/proj" worktree add -q --detach "$T/fork" "$(git -C "$WT/mr-11" rev-parse HEAD)"
 cp "$T/lock3" "$T/fork/package-lock.json"; git -C "$T/fork" commit -qam "bump again"
@@ -203,11 +204,11 @@ cu fetch mr-11
 check "clickup.sh fetch for a review with no ClickUp id says how to set one" '[ $rc -eq 1 ] && grep -q "No ClickUp task for mr-11 yet" "$T/out.txt" && grep -q "set-review-spec.sh 11 <clickup-id>" "$T/out.txt"'
 
 # ---------- run-checks.sh in an MR review: the worktree, no verified commit ----------
-sed -i "s|^INSTALL_CMD=.*|INSTALL_CMD='true'|" .agent.env
+sedi "s|^INSTALL_CMD=.*|INSTALL_CMD='true'|" .agent.env
 $S/run-checks.sh mr-11 all > "$T/out.txt" 2>&1; rc=$?
 check "run-checks.sh runs an MR review's checks in its worktree" '[ "$(cat "$STUB/lint-dir")" = "$WT/mr-11" ] && grep -q "^PASS  lint" "$T/out.txt"'
 check "a failing check still fails the run" '[ $rc -eq 1 ] && grep -q "^FAIL  unit" "$T/out.txt"'
-sed -i "s|^UNIT_CMD=.*|UNIT_CMD=true|" .agent.env
+sedi "s|^UNIT_CMD=.*|UNIT_CMD=true|" .agent.env
 $S/run-checks.sh mr-11 all > "$T/out.txt" 2>&1; rc=$?
 check "a passing full run records no verified commit in an MR review" '[ $rc -eq 0 ] && [ ! -e .work/mr-11/verified-head ] && ! grep -q "^VERIFIED" "$T/out.txt"'
 check "it says which commit it checked" 'grep -q "^CHECKED $(git -C "$WT/mr-11" rev-parse HEAD)" "$T/out.txt"'
