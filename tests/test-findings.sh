@@ -6,6 +6,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; sed 's/^/      /' "$T/out.txt" 2>/dev/null; fi; }
 # shellcheck source=/dev/null
@@ -104,7 +105,7 @@ check "delivery template: CR-1 is undecided, with no route, and open" '[ "$(rec 
 template "## In an MR review" > "$T/mr.md"
 check "MR review template: CR-1 is undecided" '[ "$(rec "$T/mr.md" CR-1)" = "CR-1|||||" ]'
 check "MR review template: the heading reads" '[ "$(finding_heading "$T/mr.md" CR-1 | tr "$US" "|")" = "major|Correctness|src/api/invoices.ts:42" ]'
-sed -i 's/^- \*\*Decision:\*\* .*/- **Decision:** post/' "$T/mr.md"
+sedi 's/^- \*\*Decision:\*\* .*/- **Decision:** post/' "$T/mr.md"
 finding_set_thread "$T/mr.md" CR-1 d1
 check "MR review template: decided post and posted, it reads back" '[ "$(rec "$T/mr.md" CR-1)" = "CR-1|post||d1||" ]'
 

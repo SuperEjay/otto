@@ -4,6 +4,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; fi; }
 run() { "$ROOT/install.sh" --yes "$@" "$T/proj" > "$T/out.txt" 2>&1; }
@@ -136,7 +137,7 @@ rm composer.json artisan
 check "rules block not duplicated" '[ "$(grep -c "BEGIN agent-pipeline" .github/copilot-instructions.md)" -eq 1 ]'
 check "gitignore block not duplicated" '[ "$(grep -c "BEGIN agent-pipeline" .gitignore)" -eq 1 ]'
 check "the block was already up to date: no .gitignore warning (#161 AC-3)" '! grep -q "\.gitignore changed" "$T/out.txt"'
-sed -i '/^\*\.new$/d' .gitignore   # an older block, without a line added since
+sedi '/^\*\.new$/d' .gitignore   # an older block, without a line added since
 run --update
 check "an update that changes the block: the .gitignore warning (#161 AC-3)" 'grep -qx "\*\.new" .gitignore && grep -q "\.gitignore changed: commit it" "$T/out.txt"'
 
@@ -253,7 +254,7 @@ check "local: the next steps don't say to commit the pipeline" 'grep -q "kept ou
 mkdir -p .agents/skills/grilling; echo x > .agents/skills/grilling/SKILL.md
 check "local: the whole .agents/ is excluded, so any other skill stays out of git (#115)" 'grep -qx "/.agents/" "$EXCLUDE" && ! grep -q "ponytail" "$EXCLUDE" && [ -z "$(git status --porcelain)" ]'
 # An install from before #115 excluded only the ponytail and caveman folders.
-sed -i 's#^/\.agents/$#/.agents/skills/ponytail*/\n/.agents/skills/caveman*/#' "$EXCLUDE"
+sedi 's#^/\.agents/$#/.agents/skills/ponytail*/\n/.agents/skills/caveman*/#' "$EXCLUDE"
 "$ROOT/install.sh" --yes --update . > "$T/out.txt" 2>&1
 check "local: --update stays local without the flag" '[ -z "$(git status --porcelain)" ] && [ "$(grep -c "BEGIN agent-pipeline" "$EXCLUDE")" -eq 1 ] && grep -qx "# local" .github/agent-pipeline.manifest'
 check "local: --update replaces the old ponytail/caveman lines with /.agents/" 'grep -qx "/.agents/" "$EXCLUDE" && ! grep -q "ponytail" "$EXCLUDE"'
@@ -330,7 +331,7 @@ old_install() {
   mkdir -p "$T/src-$1"; git -C "$ROOT" archive "$1" install.sh VERSION payload | tar -x -C "$T/src-$1"
   git init -q -b main "$2"; git -C "$2" config user.email t@t; git -C "$2" config user.name t
   printf 'node_modules/\n' > "$2/.gitignore"; git -C "$2" add -A; git -C "$2" commit -qm init
-  PATH="$T/oldbin:$PATH" "$T/src-$1/install.sh" --yes "$2" > "$T/out.txt" 2>&1
+  PATH="$T/oldbin:$PATH" "$T/src-$1/install.sh" --yes "$2" < /dev/null > "$T/out.txt" 2>&1
 }
 # snapshot <dir>: every file and its content, to check nothing changed.
 snapshot() { (cd "$1" && find . -path ./.git -prune -o -type f -print | sort | xargs sha256sum); }
@@ -353,7 +354,7 @@ if tags_present v1.1.0 v1.2.0 v1.2.1 v1.2.2; then
   printf '#!/bin/sh\necho called > "%s/curl-called"\nexit 1\n' "$T" > "$T/fakebin/curl"; chmod +x "$T/fakebin/curl"
   PATH="$T/fakebin:$PATH" "$T/lone/install.sh" --yes --update "$T/old110" > "$T/out.txt" 2>&1
   check "a refused update downloads nothing" 'grep -q "v1.2.0 or later" "$T/out.txt" && [ ! -f "$T/curl-called" ]'
-  sed -i '1s/.*/# hand-edited/' "$T/old110/.github/agent-pipeline.manifest"
+  sedi '1s/.*/# hand-edited/' "$T/old110/.github/agent-pipeline.manifest"
   up "$T/old110"; rc=$?
   check "a manifest with no readable version is refused, saying so" '[ $rc -ne 0 ] && grep -q "can.t tell which version" "$T/out.txt"'
 
@@ -366,7 +367,7 @@ if tags_present v1.1.0 v1.2.0 v1.2.1 v1.2.2; then
   # Kept files and .new copies, on a real v1.2.2 install.
   P="$T/old-v1.2.2b"; old_install v1.2.2 "$P"; cd "$P"
   cp .agent.env "$T/env.v122"
-  sed -i 's/^model: .*/model: my-pinned-model/' .github/agents/planner.agent.md   # a pinned model, say
+  sedi 's/^model: .*/model: my-pinned-model/' .github/agents/planner.agent.md   # a pinned model, say
   echo "# my tweak" >> scripts/agent/clickup.sh
   up "$P"
   check "update from v1.2.2: .agent.env untouched" 'cmp -s .agent.env "$T/env.v122"'
@@ -380,7 +381,7 @@ if tags_present v1.1.0 v1.2.0 v1.2.1 v1.2.2; then
   echo stale >> .github/agents/planner.agent.md.new
   up "$P"
   check "a second update refreshes a stale .new" 'cmp -s .github/agents/planner.agent.md.new "$ROOT/payload/.github/agents/planner.agent.md"'
-  sed -i '/^MAX_AUTO_FIX_ROUNDS=/d' .agent.env; up "$P"
+  sedi '/^MAX_AUTO_FIX_ROUNDS=/d' .agent.env; up "$P"
   check "a setting .agent.env doesn't set is listed" 'grep -q "MAX_AUTO_FIX_ROUNDS" "$T/out.txt"'
   echo "MAX_AUTO_FIX_ROUNDS=3" >> .agent.env; up "$P"
   check "a setting you added isn't listed as missing" '! grep -q "MAX_AUTO_FIX_ROUNDS" "$T/out.txt"'

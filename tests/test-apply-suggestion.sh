@@ -7,6 +7,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+. "$ROOT/tests/lib/portable.sh"
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; sed 's/^/      /' "$T/out.txt" 2>/dev/null; fi; }
 S=scripts/agent
@@ -102,7 +103,7 @@ check "lines moved down one: applied at the new place" '[ $rc -eq 0 ] && [ "$(se
 reset
 
 # ---------- the lines changed: stale ----------
-sed -i 's/^l3$/changed/' a.txt
+sedi 's/^l3$/changed/' a.txt
 apply one
 check "the target line changed: refused as stale, untouched" '[ $rc -eq 3 ] && grep -qi stale "$T/out.txt" && [ "$(sed -n 3p a.txt)" = changed ]'
 reset
