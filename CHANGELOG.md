@@ -1,13 +1,21 @@
 # Changelog
 
-## Unreleased
+## v2.10.0
 
-**Stages follow the model picker** (ADR 0012). No agent file pins a model any more, so each stage runs on what you pick in chat (Copilot Fusion or Auto), and a new model needs no release. **Not yet tried for real** (only checked with the tests): whether an unpinned subagent is routed for its own task, and whether an override is applied under Fusion or Auto (#151).
+**Stages follow the model picker** (ADR 0012). No agent file pins a model any more, so each stage runs on what you pick in chat (Copilot Fusion or Auto), and a new model needs no release. **Not yet tried for real** (only checked with the tests): whether an unpinned subagent is routed for its own task, and whether an override is applied under Fusion or Auto (#151). ADR 0012 stays proposed until that run.
 
 - New, optional `.agent.env` settings: `MODEL_DEEP`, `MODEL_BUILD`, `MODEL_CHECK` and `MODEL_CHEAP` hold a group of stages to one model in an auto run; see `.agent.env.example`. The orchestrator reads them through the new `scripts/agent/stage-model.sh`.
 - `doctor.sh` lists the overrides, says when `MODEL_CHECK` is empty, and warns about a `model:` line left in one of Otto's agent files.
 - The warning against **Auto** in the model picker is gone.
-- **Upgrading:** agent files you didn't change lose their pins. For one you edited, merge the `.new` file; until you merge `pipeline.agent.md.new`, your overrides are ignored.
+
+### Upgrading to v2.10.0
+
+1. From v2.9.0 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.10.0: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.0/install.sh | bash -s -- --update`.
+2. Merge each `<file>.new` it reports: all ten agents, the pipeline instructions, `config.sh` and `doctor.sh` changed. New script: `stage-model.sh`. Agent files you didn't change lose their pins. Until you merge `pipeline.agent.md.new`, your overrides are ignored.
+3. New, optional `.agent.env` settings: `MODEL_DEEP`, `MODEL_BUILD`, `MODEL_CHECK` and `MODEL_CHEAP`. Your existing `.agent.env` isn't touched, and while they're empty each stage follows the model picker.
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit), fully quit and reopen VS Code, and pick your model in the picker.
+
+To go back to v2.9.0 and its pinned models, run the same command with `v2.9.0` in place of `v2.10.0`. A file you changed is kept, with v2.9.0's copy next to it as `.new`.
 
 ## v2.9.0
 
