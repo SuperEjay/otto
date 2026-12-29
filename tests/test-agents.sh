@@ -173,7 +173,7 @@ check "pipeline: a reply about clickup-comment.md at pre-ship goes to the shippe
 
 # ---------- gap-checker: the user picks it at the pre-ship stop (#123) ----------
 G="$A/gap-checker.agent.md"
-check "gap-checker: exists, pinned to Claude Sonnet 5.5" '[ -f "$G" ] && frontmatter gap-checker | grep -qx "model: '"'"'Claude Sonnet 5.5'"'"'"'
+check "gap-checker: exists" '[ -f "$G" ]'
 has_tools() { local t; for t in "$@"; do frontmatter gap-checker | grep -q "^tools:.*'$t'" || return 1; done; }
 check "gap-checker: the browser tools by name, read, search, edit" 'has_tools read search edit openBrowserPage navigatePage readPage screenshotPage clickElement hoverElement typeInPage handleDialog'
 check "gap-checker: no execute and no agent tool" '! frontmatter gap-checker | grep -qE "^tools:.*'"'"'(execute|agent)'"'"'"'

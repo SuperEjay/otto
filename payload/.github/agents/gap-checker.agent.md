@@ -1,7 +1,6 @@
 ---
 name: gap-checker
 description: "Optional, at the pre-ship stop: check the ACs verification.md lists as gaps in VS Code's browser, and write what you saw for the user"
-model: 'Claude Sonnet 5.5'
 tools: ['read', 'search', 'edit', 'openBrowserPage', 'navigatePage', 'readPage', 'screenshotPage', 'clickElement', 'hoverElement', 'typeInPage', 'handleDialog']
 include-custom-instructions: true
 ---

@@ -1,7 +1,6 @@
 ---
 name: planner
 description: "Stage 2: slice approved requirements into thin end-to-end slices with affected modules and a test plan per slice"
-model: 'Claude Opus 5.5'
 tools: ['read', 'search', 'edit', 'execute', 'todo']
 include-custom-instructions: true
 ---

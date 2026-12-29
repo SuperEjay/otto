@@ -291,31 +291,33 @@ admin policy that blocks MCP servers doesn't affect any of this.
      log in, close the window, and set `EVIDENCE_STORAGE_STATE`. Re-run it when the
      session expires.
 
-### Models (pinned per agent)
-Each agent file has a `model:` line, using only the models your admins allow:
+### Models
+No agent file pins a model, so every stage follows your **model picker**:
+Copilot Fusion or Auto choose for you, within the models your admins allow. A
+new model needs no Otto release (ADR 0012).
 
-| Agent | Model | Why |
+To hold a group of stages to one model in an auto run, set it in `.agent.env`,
+with the name your picker shows. Empty means follow the picker.
+
+| Setting | Stages | When to set it |
 |---|---|---|
-| requirements | Claude Opus 5.5 | Misreading the ticket is the costliest mistake; runs are short |
-| planner | Claude Opus 5.5 | Slicing and design shape everything after |
-| implementer | Claude Sonnet 5.5 | Most tokens are spent here; solid feature work at mid price |
-| verifier | GPT-6 Sol | A different family from the implementer grades more independently |
-| reviewer | GPT-6 Sol | Different blind spots from the model that wrote the code |
-| evidence | Claude Sonnet 5.5 | Playwright specs and screenshot checks: reliable, not deep |
-| shipper | GPT-6 Luna | Mostly mechanical; the cheapest model |
-| review-responder | Grok 4.7 | Triage and small fixes, cheap output. Trial it here before considering it for the implementer |
-| pipeline | GPT-6 Luna | The orchestrator only follows `next-stage.sh` and calls the stages; the cheapest model |
-| gap-checker | Claude Sonnet 5.5 | Optional, picked by you at the pre-ship stop: walks the UI like the evidence agent checks screenshots |
+| `MODEL_DEEP` | requirements, planner | Misreading the ticket or the design is the costliest mistake |
+| `MODEL_BUILD` | implementer, evidence, review-responder | Most tokens are spent here |
+| `MODEL_CHECK` | verifier, reviewer | Recommended: a different model family from the one writing the code grades more independently |
+| `MODEL_CHEAP` | shipper | The work is mostly mechanical |
 
-**Check the names once.** `model:` must match the name in your Copilot model
-picker exactly. If a name differs (say `Claude Opus 5.5` vs `Opus 5.5`), fix
-it in the agent file. Otherwise the agent may fall back to whatever model is
-selected in the picker.
+The orchestrator asks `scripts/agent/stage-model.sh` before each stage and names
+that model on the subagent call. It has no setting of its own, nor does the
+gap-checker, which you pick yourself: both follow the picker. So does every
+stage you run in manual mode.
 
-**No fast or priority modes.** Never pick a "fast mode", "priority" or other
-premium-speed variant of a model. Fast variants cost several times more than
-the standard model for the same work. The pinned names above are all standard
-variants. Leave them that way.
+**Names aren't checked.** A script can't tell which models your plan has.
+`doctor.sh` lists the overrides you set and says when `MODEL_CHECK` is empty;
+check which model each stage ran on in the chat's subagent details.
+
+**No fast or priority modes.** Never pick or set a "fast mode", "priority" or
+other premium-speed variant of a model. Fast variants cost several times more
+than the standard model for the same work.
 
 ## Daily use: auto run
 
@@ -324,14 +326,10 @@ stages for you. It comes back to you only at a **stop**, where a decision is
 yours. The design is in ADR 0001, and ADR 0002 makes it the main path. When an
 auto run can't be used, see "Manual mode (fallback)" below.
 
-**Don't use Auto in the model picker.** Under Auto, every stage runs on Auto's
-choice and ignores its pinned model. The orchestrator warns about this once per
-run, then goes on.
-
 ### Start
 
-1. Pick **pipeline** in the agent picker, and a model other than Auto in the
-   model picker if your plan offers one.
+1. Pick **pipeline** in the agent picker, and the model or router (Fusion, Auto)
+   you want in the model picker.
 2. Run `/start-task 86c1abcde invoice-export`. Instead of the id, you can paste
    the task's URL, `'https://app.clickup.com/t/86c1abcde'` (or
    `.../t/<team-id>/DEV-123` for a custom id), in single quotes when it has a
@@ -591,19 +589,6 @@ closed, run `/cleanup <id>` (any agent):
   line ends with `(moves to "<status>" on ClickUp)`, and doctor's line for it
   says `/cleanup` also moves its ClickUp task there; nothing moves. The guard asks before an agent runs a cleanup.
 
-### Pinned models in an auto run
-
-Each stage should run on its pinned model (see "Models (pinned per agent)"):
-the orchestrator names the stage's model on every subagent call.
-
-**Confirmed on a paid plan** (#67): with a model other than Auto picked, each
-stage runs on its pinned model. Check it in the chat's subagent details. Two
-limits remain:
-- **Auto cancels the pins.** With Auto picked, every stage runs on Auto.
-- **Copilot Free offers only Auto** in Agent Host, so there the run works, but
-  not on the pinned models. A `model:` line the plan can't use is ignored
-  without any error.
-
 ### No Co-authored-by trailers
 
 Otto's commits are yours, so they carry no `Co-authored-by` trailer. VS Code
@@ -758,7 +743,7 @@ and a re-review looks only at new commits.
 ## Manual mode (fallback)
 
 Use manual mode when an auto run can't be used: say a VS Code update breaks
-subagents or pinned models, or you want to drive one stage closely. You pick
+subagents, or you want to drive one stage closely. You pick
 each stage agent yourself and follow the **Next:** line at the end of its
 reply. The usual path:
 
@@ -898,7 +883,7 @@ instructions into enforcement:
 | **Deny** | Raw `git push`, `glab` write commands, or direct ClickUp API calls (the scripts must be used) |
 | **Deny** | In an MR review: changing the review worktree (`.git/pipeline-reviews/`) through edit tools or the shell, committing or pushing there, any ClickUp write for an `mr-<iid>` task, and `reply-thread.sh mr-<iid> … --resolve`. Agents may read the worktree. |
 | **Deny** | Raw test, lint and typecheck commands (`npm test`, `npx vitest`, `npx playwright test`, `npx tsc`…), so output always goes through the condensed `run-checks.sh` |
-| **Deny** | Agent changes to pipeline config, through edit tools or the shell: agent files (including their pinned models), hooks, the pipeline's skills, `copilot-instructions.md` (or `agent-pipeline.instructions.md` with `--local`), `scripts/agent/`, `.agent.env`, the install manifest (`.github/agent-pipeline.manifest`, whose fingerprints `--update` trusts). Copying one of these files elsewhere (`cp scripts/agent/x.sh /tmp`) is refused too: the guard can't tell which way a copy goes. |
+| **Deny** | Agent changes to pipeline config, through edit tools or the shell: agent files, hooks, the pipeline's skills, `copilot-instructions.md` (or `agent-pipeline.instructions.md` with `--local`), `scripts/agent/`, `.agent.env`, the install manifest (`.github/agent-pipeline.manifest`, whose fingerprints `--update` trusts). Copying one of these files elsewhere (`cp scripts/agent/x.sh /tmp`) is refused too: the guard can't tell which way a copy goes. |
 
 The agent sees the reason and adjusts. Every ask or deny is logged to
 `.work/hooks.log`, so you can see what was blocked. **You** can still edit all
@@ -920,8 +905,8 @@ The second hook, `post-edit-format.sh`, runs `FORMAT_CMD` from `.agent.env`
 - **Emergency off switch:** start VS Code with `PIPELINE_GUARD=off` in its
   environment. Agents can't set this; it has to come from your shell.
 - **Fast and priority modes can't be blocked by a hook** (hooks see tool calls,
-  not which model is running). Pinned models plus the guard on agent-file edits
-  cover the pipeline. For the rest of Copilot, ask your admins to keep the
+  not which model is running). The guard denies agent edits to the agent files and
+  `.agent.env`, so an agent can't set one for the pipeline. For the rest of Copilot, ask your admins to keep the
   fast-mode policies off. For Business and Enterprise they're off by default.
 
 ## Code review and tech debt (you decide)

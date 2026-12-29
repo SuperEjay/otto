@@ -21,7 +21,7 @@ sec() { section "$1" | grep -qE -- "$2"; }
 
 # ---------- frontmatter ----------
 check "name: pipeline" 'frontmatter | grep -qx "name: pipeline"'
-check "model: the cheapest model" 'frontmatter | grep -qx "model: '"'"'GPT-6 Luna'"'"'"'
+check "no model pinned in any agent file: stages follow the model picker (ADR 0012)" '! grep -q "^model:" "$A"/*.agent.md'
 check "tools: read, search, execute, agent, and no edit" 'frontmatter | grep -qx "tools: \[.read., .search., .execute., .agent.\]"'
 check "no handoffs: it drives the stages as subagents" '! frontmatter | grep -q "^handoffs:"'
 
@@ -29,7 +29,7 @@ check "no handoffs: it drives the stages as subagents" '! frontmatter | grep -q 
 check "runs next-stage.sh <task-id> and acts on the one line" 'sec "The loop" "scripts/agent/next-stage.sh <task-id>\`"'
 check "run: the prompt goes on word for word" 'sec "The loop" "^- \`run <agent> <prompt>\`" && sec "The loop" "word for word"'
 check "run: calls the stage by name, never vscode-agent-<hash>" 'sec "The loop" "by name" && sec "The loop" "vscode-agent-"'
-check "run: names the stage's model from its model: line on every call" 'sec "The loop" "\`model:\` line" && sec "The loop" "every call"'
+check "run: asks stage-model.sh before every call, and names only what it prints" 'sec "The loop" "scripts/agent/stage-model.sh <agent>" && sec "The loop" "every call" && sec "The loop" "name no model" && sec "Rules" "stage-model.sh"'
 check "run: one progress line with the stage's Result line" 'sec "The loop" "▶ <agent>: <its \`\*\*Result:\*\*\` line>"'
 check "run: one stage at a time" 'sec "The loop" "one at a time"'
 check "run: no loop guard of its own; the stalled stop covers it" 'sec "The loop" "\`stalled\`"'
@@ -87,8 +87,7 @@ check "retry or continue: next-stage.sh again, nothing sent to a stage" 'sec Fee
 check "start: /start-task hands over, then the loop" 'sec "Starting a run" "/start-task <task-id> <slug>"'
 check "resume: /fetch-review, or Run/Continue <task-id>" 'sec "Starting a run" "/fetch-review <task-id>" && sec "Starting a run" "\`Run <task-id>\` or \`Continue <task-id>\`"'
 check "start: /review-mr starts an MR review, the loop runs on mr-<iid>" 'sec "Starting a run" "/review-mr <iid> \[clickup-id\]" && sec "Starting a run" "mr-<iid>"'
-check "warning: Auto in the model picker cancels pinned models, once per run" 'sec "Starting a run" "\*\*Auto\*\*" && sec "Starting a run" "Copilot Free" && sec "Starting a run" "once"'
-check "warning: it doesn't block the run" 'sec "Starting a run" "don.t stop"'
+check "no warning against Auto: nothing is pinned for it to cancel" '! grep -q "pinned model" "$O"'
 check "start: --branch-only is no run: the skill ends after the push (#202)" 'sec "Starting a run" "/start-task <task-id> --branch-only \[name\]" && sec "Starting a run" "no auto run"'
 check "route: a --branch-only route pushes the branch, then the router ends the run (#202)" 'sec "The loop" "\`--branch-only\`.*pushes" && sec "The loop" "prints \`end"'
 

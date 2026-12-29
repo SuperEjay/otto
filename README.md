@@ -82,15 +82,14 @@ See
   (`changes.md`, every commit and diff), the evidence and the MR text in one
   stop, and can reply with a code change. One reply, `approve` (or
   `approve without AC-2` to leave an item out), approves the evidence and
-  confirms the push. Never with **Auto** in the model picker: it
-  cancels the pinned models. See
+  confirms the push. See
   [Daily use: auto run](payload/docs/agent-pipeline.md#daily-use-auto-run).
 - **No MCP needed:** ClickUp goes through its REST API, GitLab through `glab`.
 - **Enforced rules:** a hook guards every agent tool call. Publishing needs your
   confirmation; secrets, destructive git, raw pushes and edits to the pipeline
   itself are blocked.
 - **Token-conscious:** condensed test output, a file-based handoff between
-  stages, re-reviews of new commits only, a model pinned per agent, and optional
+  stages, re-reviews of new commits only, the model picker's choice per stage (or your own, per group), and optional
   ponytail and caveman skills.
 - **Tech debt stays local:** the reviewer parks it in `.work/<task>/tech-debt.md`
   for you to decide on. Nothing is sent anywhere unless you choose to.
@@ -270,9 +269,9 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
    - optional: Playwright and the evidence settings, for screenshots. Without
      Playwright in the project, e2e is skipped and listed as a gap; leave
      `E2E_CMD` out of `.agent.env` to get that default
-5. Check that the model names in `.github/agents/*.agent.md` match your Copilot
-   model picker. See
-   [Models](payload/docs/agent-pipeline.md#models-pinned-per-agent).
+5. Optional: hold a group of stages to one model with `MODEL_*` in
+   `.agent.env`; otherwise every stage follows your model picker. See
+   [Models](payload/docs/agent-pipeline.md#models).
 6. Commit the pipeline files, so your teammates get the same agents and hooks.
    `.agent.env` is gitignored and stays on your machine. (Installed with
    `--local`? Skip this step: there's nothing to commit. See
@@ -450,6 +449,7 @@ tests/test-baseline.sh      # checks pre-existing failures: the test output pars
 tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh, and that every post runs it first
 tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, --full, the skip pattern, an unreadable target
 tests/test-scratch.sh       # checks the scratch checkouts (scratch-lib.sh): open, move, the .env copies, dependencies, a leftover folder, removal that never follows the links
+tests/test-stage-model.sh   # checks stage-model.sh: each agent's group, empty settings and agents with no group
 tests/test-route.sh         # checks the route grammar (route-lib.sh): each route, the branch it names, and the refusals the router and /start-task share
 ```
 

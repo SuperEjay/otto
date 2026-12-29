@@ -38,6 +38,12 @@ fi
 : "${EVIDENCE_VIEWPORT:=1440x900}"
 : "${INSTALL_CMD=npm ci}"
 : "${MR_REVIEW_MAX_FILES:=40}"
+# The model for each group of stages (stage-model.sh, ADR 0012). Empty: the
+# stage follows the model picker.
+: "${MODEL_DEEP:=}"
+: "${MODEL_BUILD:=}"
+: "${MODEL_CHECK:=}"
+: "${MODEL_CHEAP:=}"
 # The leak gate (#174, leak-lib.sh): extra patterns, one extended regex per
 # line, added to the built-in workflow words and environment details.
 : "${LEAK_WORKFLOW_PATTERNS:=}"
