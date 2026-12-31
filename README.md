@@ -431,6 +431,7 @@ tests/test-guard.sh       # checks the hook guard's allow / deny / ask decision 
 tests/test-gates.sh       # checks that only the verified commit can be pushed (fake glab, local remote)
 tests/test-task-state.sh  # checks that .work/<id>/state.env is read as data and written in one format
 tests/test-next-stage.sh  # checks the auto run's router: the next stage or stop for fixture .work/ folders
+tests/test-run-record.sh  # checks the run record (run-record-lib.sh): approvals, fix rounds, repeated runs, and the status.md and run.log formats
 tests/test-agents.sh      # checks the stage agents: subagent frontmatter, no handoffs, the "In an auto run" sections
 tests/test-orchestrator.sh  # checks the orchestrator (pipeline agent) against the router's verbs and stop ids
 tests/test-commit.sh      # checks commit.sh: only the files given, and any Co-authored-by trailer taken out with the message otherwise unchanged

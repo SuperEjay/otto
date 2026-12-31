@@ -37,7 +37,7 @@ The agent that drives an auto run. It starts each stage agent as the router deci
 _Avoid_: coordinator, conductor, main agent
 
 **Router**:
-The script that decides, from a task's files, which stage of an auto run comes next, or that the run stops or ends. It alone keeps the run's status, including the user's approvals of stops.
+The script that decides, from a task's files, which stage of an auto run comes next, or that the run stops or ends. It alone changes the run record, which holds the user's approvals of stops.
 _Avoid_: dispatcher, scheduler
 
 **Stop**:
@@ -56,8 +56,12 @@ _Avoid_: state file, task env
 What a task is, as one word its task state answers (`state_shape`): `review` (an MR review), `branch-only` (a branch-only task), `branchless` (a delivery task whose route isn't applied yet) or `branch` (a delivery task with its branch), checked in that order. Scripts switch on the word instead of asking the task state's predicates in turn.
 _Avoid_: task type, mode
 
+**Run record**:
+What the router remembers about an auto run between calls, in `.work/<id>/status.md`: the pending stop, approvals, fix rounds, the accepted plan and the last run. Only the router changes it, through `run-record-lib.sh`; other scripts may ask it which stop is waiting.
+_Avoid_: run status, run state (see Task state)
+
 **Run log**:
-The router's record of an auto run in `.work/<id>/run.log`: one line for each decision it prints and each approval it records, only ever appended. Only the router writes it; it is not one of the inputs that tell a stalled stage.
+The run record's history, in `.work/<id>/run.log`: one line for each decision the router prints and each approval it records, only ever appended. Only the router writes it, through `run-record-lib.sh`; it is not one of the inputs that tell a stalled stage.
 _Avoid_: history, audit log, trace
 
 **Adopted task**:
