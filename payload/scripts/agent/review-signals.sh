@@ -8,7 +8,8 @@
 #
 # The first run covers the whole branch (merge-base with origin/BASE_BRANCH..HEAD).
 # After --mark-reviewed, later runs cover only commits since that review (a
-# "delta" review of the fixes). --full forces the whole branch again.
+# "delta" review of the fixes), unless the target branch was merged in since:
+# then the whole branch again. --full forces the whole branch too.
 #
 # For an MR review (task mr-<iid>, ADR 0003) it works in the review worktree:
 # the MR's head against its target branch (origin/<target>), then the commits
@@ -41,8 +42,9 @@ fi
 : "${REVIEW_LARGE_FILE_LINES:=400}"
 : "${REVIEW_MAX_PER_FLAG:=15}"
 
-# A delta only when the reviewed head is still in this history: after a
-# force-push or rebase it isn't, and the whole branch is reviewed again.
+# A delta only when the reviewed head is still in this history and the target
+# wasn't merged in since: after a force-push, a rebase or such a merge, the
+# whole branch is reviewed again.
 if ! read -r BASE KIND <<<"$(review_base "$TASK" "$MODE")" || [ -z "$BASE" ]; then
   if [ -n "$MR" ]; then
     echo "Can't work out the review range: origin/$TARGET (its target branch) can't be read here. Run /review-mr ${TASK#mr-} again to fetch it." >&2

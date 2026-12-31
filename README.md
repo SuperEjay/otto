@@ -449,7 +449,7 @@ tests/test-cleanup-task.sh  # checks cleaning up a finished task: merged, closed
 tests/test-tasks.sh         # checks /tasks: one line per task with its stage and what's waiting on you, read-only and offline
 tests/test-baseline.sh      # checks pre-existing failures: the test output parsers on real samples, the base-branch run in a scratch repo, and waive-failure.sh
 tests/test-leak.sh          # checks the leak gate's scan (leak-lib.sh): each pattern, added lines only, commits, branch name, posted text, extra patterns and waive-leak.sh, and that every post runs it first
-tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, --full, the skip pattern, an unreadable target
+tests/test-review-lib.sh    # checks the review range (review-lib.sh): full, delta, force-push, the target merged in, --full, the skip pattern, an unreadable target
 tests/test-scratch.sh       # checks the scratch checkouts (scratch-lib.sh): open, move, the .env copies, dependencies, a leftover folder, removal that never follows the links
 tests/test-stage-model.sh   # checks stage-model.sh: each agent's group, empty settings and agents with no group
 tests/test-route.sh         # checks the route grammar (route-lib.sh): each route, the branch it names, and the refusals the router and /start-task share

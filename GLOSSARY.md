@@ -101,7 +101,7 @@ The scratch checkout an MR review checks the MR's head out into, so the user's o
 _Avoid_: review checkout, sandbox
 
 **Review range**:
-What a review covers: the whole branch or MR from where it left its target branch (`origin/<target>`), or on a re-review only the commits since the reviewed head. Lockfiles and generated files (`MR_REVIEW_SKIP_PATTERN`) don't count in an MR review. When the target branch can't be read, there is no range: the review stops with an error, never as "no changes". Only `review-lib.sh` works it out; the reviewer's signals and the router's focus stop both use it.
+What a review covers: the whole branch or MR from where it left its target branch (`origin/<target>`), or on a re-review only the commits since the reviewed head. If the target branch was merged in since then, or the reviewed head is gone from the history, a re-review covers the whole branch or MR again. Lockfiles and generated files (`MR_REVIEW_SKIP_PATTERN`) don't count in an MR review. When the target branch can't be read, there is no range: the review stops with an error, never as "no changes". Only `review-lib.sh` works it out; the reviewer's signals and the router's focus stop both use it.
 _Avoid_: diff, review scope, delta
 
 **Finding**:
