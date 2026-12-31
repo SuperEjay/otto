@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **An approved stop no longer counts as waiting** (#240). After `next-stage.sh <id> approve`, `status.md` kept the stop on its `Pending stop:` line until the router ran again, so `add-user-finding.sh` still accepted a code change at a pre-ship stop you had already approved. The approval now empties that line, and the change is refused. The file's format is the same, and tasks in progress carry on.
+
 ## v2.10.1
 
 **The guard can't be skipped by a long command, and always asks before publishing.** On v2.10.0 and earlier, a long enough shell command (about 64 KB on macOS) kept the hook guard busy past its 10 seconds, and Copilot then lets the call through with no rule checked. Some calls also published or cleaned up without asking you. Everyone should update.

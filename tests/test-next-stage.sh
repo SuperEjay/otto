@@ -481,7 +481,13 @@ evidence_md; next T1
 check "... and back to the pre-ship stop" '[[ "$out" == "stop pre-ship "* ]]'
 check "changes.md is rewritten for the new HEAD: the fix commit and its file" 'each_commit_listed && grep -q "fix: rename total" $CH && grep -qx "## b.md" $CH && sed -n "/^## Files/,/^## /p" $CH | grep -q "b\.md"'
 check "a diff with a fence in it gets a longer fence, so it can't close the block" 'grep -qx "\`\`\`\`diff" $CH && grep -qx "+\`\`\`" $CH'
-next T1 approve; next T1
+next T1 approve
+check "approved: no stop is waiting, before the router runs again (#240)" '[ $rc -eq 0 ] && grep -qx "Pending stop: " $W/status.md'
+cp $W/code-review.md "$T/review.keep"; $S/add-user-finding.sh T1 "Rename the button" > "$T/out.txt" 2>&1; rc=$?
+check "... so a code change request is refused and code-review.md stays as it is (#240)" '[ $rc -eq 1 ] && grep -q "pre-ship" "$T/out.txt" && cmp -s "$T/review.keep" $W/code-review.md'
+cp $W/status.md "$T/status.keep"; next T1 approve
+check "... and a second approve is refused, nothing recorded" '[ $rc -eq 1 ] && grep -q "No stop is waiting" "$T/out.txt" && cmp -s "$T/status.keep" $W/status.md'
+next T1
 check "approved after the code change: the shipper ships" '[ "$out" = "$SHIP" ]'
 mr_opened; next T1
 check "MR open: the run ends until Duo has reviewed" '[ "$out" = "end MR open. Run /fetch-review T1 after Duo has reviewed it." ]'
