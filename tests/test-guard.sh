@@ -602,6 +602,31 @@ done
 ed allow editFiles 'docs/pipeline-reviews/notes.md'
 sh allow 'echo x > docs/pipeline-reviews/notes.md'
 
+# ---------- a long command is decided before the hook times out ----------
+# A hook that times out lets the call through, so 64 KB has to take at most half
+# of the hook's time limit, also in a UTF-8 locale, where bash 3.2 is slowest.
+limit=$(( $(jq '.hooks.preToolUse[0].timeoutSec' "$ROOT/payload/.github/hooks/pipeline-guard.json") / 2 ))
+utf8="$(locale -a 2>/dev/null | grep -iE '^(en_US|C)\.utf-?8$' | head -1)"
+in_time() {   # in_time <allow|deny|ask> <what> <command> [<agent id>]
+  local got pid watchdog
+  jq -n --arg c "$3" --arg cwd "$T" --arg a "${4:-}" '{toolName: "bash", toolArgs: {command: $c}, cwd: $cwd, agentId: $a}' > "$T/long.json"
+  LC_ALL="${utf8:-C}" PIPELINE_GUARD=on bash "$GUARD" < "$T/long.json" > "$T/long.out" 2>/dev/null & pid=$!
+  ( sleep "$limit"; kill -9 "$pid" ) >/dev/null 2>&1 & watchdog=$!
+  if wait "$pid" 2>/dev/null; then got="$(jq -r '.permissionDecision // "allow"' "$T/long.out")"; else got="no decision in ${limit}s"; fi
+  { kill "$watchdog"; wait "$watchdog"; } 2>/dev/null
+  if [ "$got" = "$1" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: expected $1, got $got: ${#3} characters, $2"; fi
+}
+times() { awk -v s="$1" -v n="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%s", s }'; }
+long_file="$(printf '%s\n' "cat > notes.txt <<'EOF'" "$(times 'const line = "of a source file";\n' 2000)" EOF)"
+in_time ask   'a heredoc, then a script that asks'  "$long_file"$'\n''cd scripts/agent && ./create-mr.sh T'
+in_time deny  'a heredoc, then a protected write'   "$long_file"$'\n''cp notes.txt scripts/agent/config.sh'
+in_time allow 'a heredoc'                           "$long_file"
+in_time allow 'many reads by a subagent, one of the router' "$(times 'cat notes.txt | wc -l\n' 2700)grep x scripts/agent/next-stage.sh" a1
+in_time deny  'many writer commands'                "$(times 'rm x; ' 10000)rm scripts/agent/config.sh"
+in_time ask   'many quotes on one line'             "echo $(times '\"it; $(x)\" ' 6000); scripts/agent/create-mr.sh T"
+in_time ask   'many ../ on one line'                "cat $(times 'src/a/../b.ts ' 4500); scripts/agent/create-mr.sh T"
+in_time ask   'many redirects on one line'          "$(times 'x 2>&1 | ' 7000)scripts/agent/create-mr.sh T"
+
 # ---------- the denial names state.env's writers (#228) ----------
 # The scripts REASON_state says write state.env must be the ones that call
 # task-state.sh's writers. A new writer has to be named there too.

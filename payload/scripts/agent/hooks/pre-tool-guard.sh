@@ -182,7 +182,7 @@ script_runs() {
     {
       line = $0 "\n"; len = length(line)
       for (i = 1; i <= len; i++) {
-        rest = substr(line, i)
+        rest = substr(line, i, 64)                                           # enough to tell what comes next
         if (match(rest, /^[A-Za-z0-9_.,:@%+\/-]+/)) { put(substr(rest, 1, RLENGTH)); i += RLENGTH - 1; continue }
         c = substr(rest, 1, 1); two = substr(rest, 1, 2)
         if (c == stop[d]) { pop(); continue }
@@ -200,7 +200,7 @@ script_runs() {
         else if (c == "(") push(1, ")")
         else if (c == "#" && buf[b] ~ /(^| )$/) { flush(); break }
         else if (substr(rest, 1, 3) == "<<<") { put(" <<<"); i += 2 }
-        else if (match(rest, /^<<-?[ \t]*[\\"\047]?[A-Za-z_][A-Za-z0-9_.-]*["\047]?/)) {
+        else if (two == "<<" && match(rest = substr(line, i), /^<<-?[ \t]*[\\"\047]?[A-Za-z_][A-Za-z0-9_.-]*["\047]?/)) {
           next_heredoc = substr(rest, 1, RLENGTH); gsub(/^<<-?[ \t]*|[\\"\047]/, "", next_heredoc)
           heredoc_code = (buf[b] ~ /(^|[ \/])(ba|da|z|k)?sh( |$)/)             # bash <<EOF: the text is code
           i += RLENGTH - 1
@@ -247,24 +247,55 @@ PATH_START='(^|/)'                         # where a segment starts inside a pat
 
 # squash_path <text>: the paths in a path or command in one shape, into $REPLY,
 # so .work//T-1/./status.md or .work/T-1/../T-1/status.md match their entry:
-# "//" becomes "/", "/./" becomes "/", and "<dir>/../" is folded away.
-SEG_CHAR='[^/[:space:]"'"'"'=<>(`]'           # a character inside one path segment
-NON_DOT='[^./[:space:]"'"'"'=<>(`]'           # so ".." itself is never folded away
+# "//" becomes "/", "/./" becomes "/", and "<dir>/../" is folded away. One pass
+# over the parts between slashes, so a long line of them stays quick.
 squash_path() {
-  REPLY="$(sed -E -e ':a' -e 's#//+#/#g' -e 's#/\./#/#g' \
-    -e "s#$SHELL_START$SEG_CHAR*$NON_DOT$SEG_CHAR*/\.\./#\1#" -e 'ta' <<<"$1")"
+  REPLY="$1"
+  [[ $1 == *//* || $1 == */./* || $1 == */../* ]] || return 0
+  REPLY="$(LC_ALL=C awk '{
+    # item[1..top] is the text kept so far, gap[k] what goes before item[k], and
+    # sep what goes before the next one: "/", or "" at the start of a path.
+    n = split($0, part, "/"); top = 0; sep = ""
+    for (i = 1; i <= n; i++) {
+      p = part[i]; inner = (i > 1 && i < n)               # inner: a slash on both sides
+      if (inner && (p == "" || p == ".")) continue
+      if (inner && p == ".." && sep == "/") {
+        match(item[top], /[^ \t\r\v\f"\047=<>(`]*$/)       # the folder: back to where a path can start
+        if (substr(item[top], RSTART) ~ /[^.]/) {           # ".." itself is never folded away
+          if (RSTART > 1) { item[top] = substr(item[top], 1, RSTART - 1); sep = "" }
+          else sep = gap[top--]
+          continue
+        }
+      }
+      item[++top] = p; gap[top] = sep; sep = "/"
+    }
+    for (i = 1; i <= top; i++) printf "%s%s", gap[i], item[i]
+    print ""
+  }' <<<"$1")"
 }
 
 # split_segments <command>: the command's segments, one per line, into $REPLY.
-# It splits at ; | & (so && and || too), in bash rather than sed: BSD/macOS
-# sed may write a literal "n" for "\n" in a replacement, which would leave the
-# command whole. Redirects to a descriptor (2>&1, >&2, 2>&-) are taken out
-# first, so their "&" doesn't split.
-FD_REDIRECT='[0-9]*>&[0-9-]+'
+# It splits at ; | & (so && and || too). Redirects to a descriptor (2>&1, >&2,
+# 2>&-) are taken out first, so their "&" doesn't split; taking one out can
+# leave another (>>&1&2), which goes too. In awk, because bash 3.2's
+# ${s//[;|&]/x} takes minutes on a command of 64 KB, and a hook that times out
+# lets the call through. Not in sed: BSD/macOS sed may write a literal "n" for
+# "\n" in a replacement, which would leave the command whole.
 split_segments() {
-  local s="$1" nl=$'\n'
-  while [[ $s =~ $FD_REDIRECT ]]; do s="${s/"${BASH_REMATCH[0]}"/}"; done
-  REPLY="${s//[;|&]/$nl}"
+  REPLY="$1"
+  [[ $1 == *[\;\|\&]* ]] || return 0
+  REPLY="$(LC_ALL=C awk '{
+    rest = $0; kept = ""
+    while (match(rest, /[0-9]*>&[0-9-]+/)) {
+      kept = kept substr(rest, 1, RSTART - 1); rest = substr(rest, RSTART + RLENGTH)
+      if (kept !~ />$/) { gsub(/[;|&]/, "\n", kept); printf "%s", kept; kept = "" }
+      else if (substr(rest, 1, 1) == "&") {                 # the two sides make a new ">&": read it again
+        for (k = length(kept); k > 1 && substr(kept, k - 1, 1) ~ /[0-9]/; k--) ;
+        rest = substr(kept, k) rest; kept = substr(kept, 1, k - 1)
+      }
+    }
+    rest = kept rest; gsub(/[;|&]/, "\n", rest); print rest
+  }' <<<"$1")"
 }
 
 input="$(cat)"
@@ -306,6 +337,7 @@ shopt -s nocasematch
 if $is_shell; then
   cmd="$(jq -r '.command // .cmd // .script // ([.. | strings] | join(" "))' <<<"$args")"
   has() { grep -qE -- "$1" <<<"$cmd"; }
+  unquoted() { tr -d "\"'\\\\" <<<"$cmd"; }   # the command without quotes and backslashes (tr: see split_segments)
   squash_path "$cmd"; path_cmd="$REPLY"   # the command, for matching protected paths
 
   has 'approve-evidence\.sh' &&
@@ -324,7 +356,7 @@ if $is_shell; then
   # it is denied unless every part of it only reads (cat, grep, git diff ...)
   # and nothing is substituted into it.
   if [ -n "$subagent" ]; then
-    bare="${cmd//[\"\'\\]/}"
+    bare="$(unquoted)"
     router_name='(^|[/[:space:]=<>(`])next-(stage|s[a-z]*[*?[])'
     if [[ $bare =~ $router_name ]]; then
       reader='^[[:space:]]*(cat|head|tail|less|more|grep|egrep|fgrep|wc|ls|stat|file|nl|diff|git[[:space:]]+(diff|log|show|blame|grep|status))([[:space:]]|$)'
@@ -333,7 +365,7 @@ if $is_shell; then
       [[ $cmd =~ $substituted ]] && only_reads=false
       split_segments "$cmd"; cmd_segs="$REPLY"
       while IFS= read -r seg; do
-        [[ -z "${seg//[[:space:]]/}" || $seg =~ $reader ]] || only_reads=false
+        [[ ! $seg =~ [^[:space:]] || $seg =~ $reader ]] || only_reads=false
       done <<<"$cmd_segs"
       $only_reads ||
         decide deny "Only the orchestrator runs next-stage.sh. Finish your stage, end with your **Result:** line and return. (Reading it with cat, grep or git diff is fine.)"
@@ -360,12 +392,13 @@ if $is_shell; then
   done
   split_segments "$path_cmd"; path_segs="$REPLY"
   writer='(^|[[:space:]/(])(tee|cp|mv|rm|rmdir|ln|chmod|chown|truncate|install|dd|patch|unlink|shred|rsync|sed[[:space:]]+([^|;&]*[[:space:]])?(-[a-zA-Z]*i|--in-place)|perl[[:space:]]+-[a-zA-Z]*i|(python[0-9.]*|node|ruby|perl)[[:space:]]+-[a-zA-Z]*[ce]|git[[:space:]]+(checkout|restore|rm|mv|apply|stash))([[:space:]]|$)'
-  while IFS= read -r seg; do
+  writes="$(grep -aiE -- "$writer" <<<"$path_segs")"   # the segments that run one; a [[ =~ ]] on each segment is slow
+  [ -z "$writes" ] || while IFS= read -r seg; do
     for kind in config state review; do
       v="PATHS_$kind"; r="REASON_$kind"
-      [[ $seg =~ $writer ]] && [[ $seg =~ $SHELL_START${!v} ]] && decide deny "${!r}"
+      [[ $seg =~ $SHELL_START${!v} ]] && decide deny "${!r}"
     done
-  done <<<"$path_segs"
+  done <<<"$writes"
 
   # An MR review's worktree: no commit or push that names it, and nothing
   # changed from inside it (a relative path there names no protected segment).
@@ -377,7 +410,7 @@ if $is_shell; then
   fi
   if $in_review; then
     [[ $path_cmd =~ \>[|\&]?[[:space:]]*[^[:space:]\&] && ! $path_cmd =~ \>[|]?[[:space:]]*/dev/(null|stdout|stderr) ]] && decide deny "$REASON_review"
-    while IFS= read -r seg; do [[ $seg =~ $writer ]] && decide deny "$REASON_review"; done <<<"$path_segs"
+    [ -n "$writes" ] && decide deny "$REASON_review"
   fi
 
   [[ $path_cmd =~ $SHELL_START$PATHS_secret ]] && decide deny "$REASON_secret"
@@ -403,7 +436,7 @@ if $is_shell; then
 
   # The scripts that publish or delete: the SCRIPTS table, matched on what the
   # command runs and, as each row's "named" says, on the command as written.
-  bare="$(tr -d "\"'\\\\" <<<"$cmd")"; runs=""; as_written=""
+  bare="$(unquoted)"; runs=""; as_written=""
   while read -r script named args decision reason; do
     [ -n "$script" ] && [[ $bare == *"$script"* ]] || continue
     [ -n "$as_written" ] || { runs="$(script_runs "$cmd")"; as_written="$(tr -s '[:blank:]' ' ' <<<"$cmd")"; }

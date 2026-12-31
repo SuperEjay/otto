@@ -902,7 +902,8 @@ The second hook, `post-edit-format.sh`, runs `FORMAT_CMD` from `.agent.env`
 - **If the guard script errors, the call is denied, not allowed** (Copilot's
   rule for `preToolUse`). A guard that can't run (missing `jq`, say) blocks
   agent tool calls until it's fixed. **Timeouts do let calls through**, so the
-  guard is kept fast: about 30 ms per call.
+  guard is kept fast: under 0.1 s for an ordinary call, and under a second for a
+  64 KB file written through a heredoc.
 - **Emergency off switch:** start VS Code with `PIPELINE_GUARD=off` in its
   environment. Agents can't set this; it has to come from your shell.
 - **Fast and priority modes can't be blocked by a hook** (hooks see tool calls,
