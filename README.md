@@ -85,9 +85,10 @@ See
   confirms the push. See
   [Daily use: auto run](payload/docs/agent-pipeline.md#daily-use-auto-run).
 - **No MCP needed:** ClickUp goes through its REST API, GitLab through `glab`.
-- **Enforced rules:** a hook guards every agent tool call. Publishing needs your
-  confirmation; secrets, destructive git, raw pushes and edits to the pipeline
-  itself are blocked.
+- **Enforced rules:** a hook guards every agent tool call. Publishing and
+  cleanup need your confirmation, from whatever folder an agent runs the script;
+  secrets, destructive git, raw pushes and edits to the pipeline itself are
+  blocked.
 - **Token-conscious:** condensed test output, a file-based handoff between
   stages, re-reviews of new commits only, the model picker's choice per stage (or your own, per group), and optional
   ponytail and caveman skills.

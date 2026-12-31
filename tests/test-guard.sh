@@ -92,6 +92,156 @@ sh ask 'scripts/agent/start-review.sh 142 --done'
 sh allow 'scripts/agent/start-review.sh 142'
 sh allow 'scripts/agent/apply-suggestion.sh T-1 disc1'   # edits the working tree only, publishes nothing
 
+# ---------- the scripts that publish or delete, however they're called ----------
+# Each call below asks (or is denied) from any folder, with doubled slashes and
+# with any word quoted. The guard's SCRIPTS table says which calls those are.
+confirmed_calls='
+ask   create-mr.sh T-1
+ask   push-branch.sh T-1
+ask   start-task.sh T-1 --branch-only
+ask   start-task.sh T-1 --branch-only release/2.0
+ask   upload-evidence.sh T-1
+ask   reply-thread.sh mr-142 disc1 r.md
+deny  reply-thread.sh mr-142 disc1 r.md --resolve
+ask   post-review-thread.sh 142 CR-3
+ask   cleanup-task.sh T-1
+ask   cleanup-task.sh --finished
+ask   start-review.sh 142 --done
+ask   clickup.sh comment T-1 f
+ask   clickup.sh status T-1
+ask   clickup.sh attach T-1 a.png
+ask   clickup.sh done T-1
+deny  clickup.sh comment mr-142 f
+deny  upload-evidence.sh mr-142
+allow upload-evidence.sh T-1 --check
+allow start-task.sh T-1 login-form
+allow start-task.sh T-1 --branch feat/x
+allow start-review.sh 142 86abc
+allow reply-thread.sh T-1 disc1 r.md --resolve
+allow clickup.sh start T-1
+allow clickup.sh fetch T-1
+allow clickup.sh id T-1
+allow run-checks.sh T-1 all
+'
+between="' '"
+while read -r want call; do
+  [ -n "$want" ] || continue
+  name="${call%% *}"; args="${call#* }"
+  sh "$want" "scripts/agent/$call"
+  sh "$want" "cd scripts/agent && ./$call"
+  sh "$want" "cd scripts/agent; bash $call 2>&1 | tail -5"
+  sh "$want" "bash scripts//agent/$call"
+  sh "$want" "scripts/agent/$name \"${args%% *}\"${args#"${args%% *}"}"      # the first argument quoted
+  sh "$want" "cd scripts/agent && './$name' '${args// /$between}'"            # every word quoted
+  sh "$want" "bash -c \"cd scripts/agent && ./$call\""
+done <<<"$confirmed_calls"
+sh ask 'scripts/agent/clickup.sh "comment" T1 f'
+# Other ways to run one after a cd.
+sh ask 'cd scripts/agent && FOO=1 ./create-mr.sh T-1'
+sh ask 'cd scripts/agent && if true; then ./create-mr.sh T-1; fi'
+sh ask 'cd scripts/agent && (./create-mr.sh T-1)'
+sh ask 'cd scripts/agent && out="$(./create-mr.sh T-1 2>&1)"'
+sh ask 'cd scripts/agent && out=`./create-mr.sh T-1`'
+sh ask 'cd scripts/agent && env -u X nohup timeout 60 bash -x ./push-branch.sh T-1 >/tmp/log 2>&1 &'
+sh ask 'cd scripts/agent && echo T-1 | xargs -n 1 ./push-branch.sh'
+sh ask 'cd scripts/agent && find . -maxdepth 0 -exec ./push-branch.sh T-1 \;'
+sh ask 'cd scripts/agent && ./push-"branch".sh T-1'
+sh ask 'cd scripts/agent && . ./push-branch.sh T-1'
+sh ask 'cd scripts/agent && ./Push-Branch.sh T-1'                  # case-insensitive file systems
+sh ask 'cd scripts/agent && ./start-task.sh "$(cat id)" --branch-only'
+sh ask "$(printf '%s\n' 'cd scripts/agent' "# don't stop here" './push-branch.sh T-1')"
+sh ask "$(printf '%s\n' 'cd scripts/agent && \' '  ./push-branch.sh \' '  T-1')"
+sh ask "$(printf '%s\n' 'bash <<EOF' 'cd scripts/agent' './push-branch.sh T-1' 'EOF')"
+sh ask "$(printf '%s\n' "cat > n.md <<'EOF'" "don't" 'EOF' 'cd scripts/agent && ./push-branch.sh T-1')"
+# --check excuses only its own call, and only as upload-evidence.sh reads it.
+sh ask 'scripts/agent/upload-evidence.sh T-1 --check && scripts/agent/upload-evidence.sh T-1'
+sh ask 'scripts/agent/upload-evidence.sh T-1 --CHECK'
+sh ask 'scripts/agent/upload-evidence.sh T-1 --checked'
+# A script named in full still asks when it runs through a variable.
+sh ask 'S=scripts/agent/push-branch.sh; $S T-1'
+
+# Reading a script, or naming one in a message or a search, isn't running it.
+sh allow 'cd scripts/agent && cat create-mr.sh'
+sh allow 'cd scripts/agent && head -n 40 ./push-branch.sh | grep gate'
+sh allow 'cd scripts/agent && sed -n 1,20p cleanup-task.sh && wc -l create-mr.sh'
+sh allow 'cd scripts/agent && git diff main -- create-mr.sh push-branch.sh'
+sh allow 'cd scripts/agent && bash -n create-mr.sh'
+sh allow 'grep -rn push-branch.sh docs/'
+sh allow 'grep -rnE "create-mr.sh|push-branch.sh T-1|cleanup-task.sh" docs/'
+sh allow "grep -rn 'x; push-branch.sh T-1' docs/"
+sh allow 'git ls-files | xargs -n1 grep -l create-mr.sh'
+sh allow 'grep -n comment scripts/agent/clickup.sh'
+sh allow 'cat scripts/agent/clickup.sh'
+sh allow "grep -rn 'clickup.sh \"comment\"' docs/"
+sh allow 'git commit -m "fix: call; push-branch.sh T-1 asks (create-mr.sh too)"'
+sh allow 'git commit -m "$(printf "%s" "push-branch.sh asks")"'
+sh allow "$(printf '%s\n' "cat > notes.md <<'EOF'" 'push-branch.sh T-1 pushes; it'"'"'s confirmed.' 'EOF')"
+sh allow "$(printf '%s\n' "git commit -m \"\$(cat <<'EOF'" 'fix: x' '' 'create-mr.sh now asks' 'EOF' ')"')"
+sh allow 'bash tests/test-cleanup-task.sh'
+sh allow 'echo $((1<<2)); command -v push-branch.sh'
+
+# ---------- every script that publishes or deletes is in the table ----------
+# publishers <dir>: the scripts in <dir> that push, write to GitLab or ClickUp,
+# or delete a branch, a worktree or a folder: themselves, through a library's
+# function, or by running another script that does. A library is sourced, never
+# run (the guard denies sourcing), so it counts through the scripts that call it.
+publishers() {
+  awk '
+    function flush_unit() { if (unit != "") { text[unit] = body; units[++n] = unit }; unit = ""; body = "" }
+    FNR == 1 { flush_unit(); file = FILENAME; sub(/.*\//, "", file); lib = (file ~ /-lib\.sh$/); if (!lib) unit = file }
+    /^[ \t]*#/ { next }
+    lib && /^[a-z_]+\(\)/ { flush_unit(); unit = $0; sub(/\(.*/, "", unit) }
+    { line = $0; sub(/[ \t]#[ \t].*/, "", line); gsub(/echo "[^"]*"/, "", line); body = body "\n" line }
+    lib && /^}/ { flush_unit() }
+    END {
+      flush_unit()
+      direct = "git ([^\n]* )?push( |$)|glab mr (create|update|note|merge|close|delete)|glab api[^\n]* (-X|--method) *(POST|PUT|PATCH|DELETE)" \
+               "|curl [^\n]*-X *(POST|PUT|PATCH|DELETE)|(^|[^a-z_])api (POST|PUT|PATCH|DELETE)|branch -D|worktree remove|rm -[a-zA-Z]*r"
+      for (i = 1; i <= n; i++) if (text[units[i]] ~ direct) hit[units[i]] = 1
+      do {
+        grew = 0
+        for (i = 1; i <= n; i++) {
+          if (units[i] in hit) continue
+          for (h in hit) {
+            name = h; gsub(/\./, "\\.", name)
+            # A script is run by path ("$(dirname "$0")/x.sh"), a function by name.
+            pat = (h ~ /\.sh$/) ? "([)}]|[$][A-Za-z_]+)/(scripts/agent/)?" name "([^A-Za-z.-]|$)" : "(^|[^A-Za-z_])" name "([^A-Za-z_]|$)"
+            if (text[units[i]] ~ pat) { hit[units[i]] = 1; grew = 1; break }
+          }
+        }
+      } while (grew)
+      for (h in hit) if (h ~ /\.sh$/) print h
+    }' "$1"/*.sh | sort
+}
+# Scripts that match but need no confirmation, each with its reason.
+UNCONFIRMED_SCRIPTS='
+run-checks.sh   deletes only the base run'"'"'s own temporary worktree and folder (ADR 0008)
+doctor.sh       deletes only the temporary folder its guard test ran in
+'
+in_table() { grep -q "^$1	" <<<"$table"; }
+table="$(bash "$GUARD" --list-scripts)"
+scripts_dir="$ROOT/payload/scripts/agent"
+unlisted() {   # unlisted <dir>: its publishers that are neither in the table nor excused
+  publishers "$1" | while read -r s; do in_table "$s" || grep -q "^$s " <<<"$UNCONFIRMED_SCRIPTS" || echo "$s"; done
+}
+check() { if [ "$2" = "$3" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; diff <(echo "$2") <(echo "$3") | sed 's/^/      /'; fi; }
+check "every script that publishes or deletes is in the guard's SCRIPTS table (or in UNCONFIRMED_SCRIPTS, with a reason)" "" "$(unlisted "$scripts_dir")"
+# The check finds what it should: every script in the table, and new ones that
+# publish directly, through a library or through another script.
+check "publishers finds the scripts in the table" "$(cut -f1 <<<"$table" | sort -u)" \
+  "$(publishers "$scripts_dir" | while read -r s; do in_table "$s" && echo "$s"; done)"
+mkdir -p "$T/newer"; cp "$scripts_dir"/*.sh "$T/newer/"
+printf '%s\n' '#!/usr/bin/env bash' '# git push, in a comment' 'echo "run git push yourself"' > "$T/newer/new-harmless.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'git push origin HEAD' > "$T/newer/new-push.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'forge_resolve 7 disc1' > "$T/newer/new-resolve.sh"
+printf '%s\n' '#!/usr/bin/env bash' '"$(dirname "$0")/cleanup-task.sh" "$1"' > "$T/newer/new-wrapper.sh"
+check "a new publishing script fails the check" "$(printf '%s\n' new-push.sh new-resolve.sh new-wrapper.sh)" "$(unlisted "$T/newer")"
+# clickup.sh: each subcommand asks, except the ones named here. start is a
+# forward-only status write that belongs to /start-task (#205).
+while read -r sub; do
+  case "$sub" in fetch|start) sh allow "scripts/agent/clickup.sh $sub T-1" ;; *) sh ask "scripts/agent/clickup.sh $sub T-1" ;; esac
+done < <(sed -n '/^case "\$CMD" in/,/^esac/s/^  \([a-z]*\)).*/\1/p' "$scripts_dir/clickup.sh")
+
 # ---------- shell writes to pipeline config ----------
 sh deny "echo 'echo {}; exit 0' > scripts/agent/hooks/pre-tool-guard.sh"
 sh deny 'echo x >> ./scripts/agent/config.sh'
@@ -454,6 +604,31 @@ done
 # A project's own folder named pipeline-reviews isn't a review worktree.
 ed allow editFiles 'docs/pipeline-reviews/notes.md'
 sh allow 'echo x > docs/pipeline-reviews/notes.md'
+
+# ---------- a long command is decided before the hook times out ----------
+# A hook that times out lets the call through, so 64 KB has to take at most half
+# of the hook's time limit, also in a UTF-8 locale, where bash 3.2 is slowest.
+limit=$(( $(jq '.hooks.preToolUse[0].timeoutSec' "$ROOT/payload/.github/hooks/pipeline-guard.json") / 2 ))
+utf8="$(locale -a 2>/dev/null | grep -iE '^(en_US|C)\.utf-?8$' | head -1)"
+in_time() {   # in_time <allow|deny|ask> <what> <command> [<agent id>]
+  local got pid watchdog
+  jq -n --arg c "$3" --arg cwd "$T" --arg a "${4:-}" '{toolName: "bash", toolArgs: {command: $c}, cwd: $cwd, agentId: $a}' > "$T/long.json"
+  LC_ALL="${utf8:-C}" PIPELINE_GUARD=on bash "$GUARD" < "$T/long.json" > "$T/long.out" 2>/dev/null & pid=$!
+  ( sleep "$limit"; kill -9 "$pid" ) >/dev/null 2>&1 & watchdog=$!
+  if wait "$pid" 2>/dev/null; then got="$(jq -r '.permissionDecision // "allow"' "$T/long.out")"; else got="no decision in ${limit}s"; fi
+  { kill "$watchdog"; wait "$watchdog"; } 2>/dev/null
+  if [ "$got" = "$1" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: expected $1, got $got: ${#3} characters, $2"; fi
+}
+times() { awk -v s="$1" -v n="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%s", s }'; }
+long_file="$(printf '%s\n' "cat > notes.txt <<'EOF'" "$(times 'const line = "of a source file";\n' 2000)" EOF)"
+in_time ask   'a heredoc, then a script that asks'  "$long_file"$'\n''cd scripts/agent && ./create-mr.sh T'
+in_time deny  'a heredoc, then a protected write'   "$long_file"$'\n''cp notes.txt scripts/agent/config.sh'
+in_time allow 'a heredoc'                           "$long_file"
+in_time allow 'many reads by a subagent, one of the router' "$(times 'cat notes.txt | wc -l\n' 2700)grep x scripts/agent/next-stage.sh" a1
+in_time deny  'many writer commands'                "$(times 'rm x; ' 10000)rm scripts/agent/config.sh"
+in_time ask   'many quotes on one line'             "echo $(times '\"it; $(x)\" ' 6000); scripts/agent/create-mr.sh T"
+in_time ask   'many ../ on one line'                "cat $(times 'src/a/../b.ts ' 4500); scripts/agent/create-mr.sh T"
+in_time ask   'many redirects on one line'          "$(times 'x 2>&1 | ' 7000)scripts/agent/create-mr.sh T"
 
 # ---------- the denial names state.env's writers (#228) ----------
 # The scripts REASON_state says write state.env must be the ones that call
