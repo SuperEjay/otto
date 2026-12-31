@@ -143,10 +143,10 @@
 # approves the fix-limit or review stop; approving another stop keeps the count.
 # The same run with none of its inputs changed is the stalled stop. When that
 # run is the planner updating plan.md for changed requirements, approving it
-# keeps the plan as it is. The script writes all this to status.md (Key: value
-# lines, read as data, never sourced) and owns that file; the orchestrator only
-# reads it. It also appends one line per decision and approval to the run log,
-# run.log (see log_run).
+# keeps the plan as it is. All this is the run record, status.md, with one line
+# per decision and approval in the run log, run.log. run-record-lib.sh reads
+# and writes both; only this script changes them, and the orchestrator only
+# reads them.
 set -uo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/evidence-lib.sh"
@@ -156,6 +156,7 @@ source "$(dirname "$0")/duo-round-lib.sh"
 source "$(dirname "$0")/review-lib.sh"
 source "$(dirname "$0")/changes-lib.sh"
 source "$(dirname "$0")/route-lib.sh"
+source "$(dirname "$0")/run-record-lib.sh"
 
 # A plan with more S slices than this stops for the user (ADR 0001).
 MAX_PLAN_SLICES=6
@@ -201,9 +202,9 @@ if [ -n "$PEEK" ] && [ "$KIND" != MR_REVIEW ] && _b="$(state_branch "$TASK" 2>/d
   HEAD_REF="refs/heads/$_b"
 fi
 _head() { git -C "$HEAD_DIR" rev-parse "$@" "$HEAD_REF"; }
+_short_head() { _head --short 2>/dev/null || echo none; }   # for the run log
 
 DIR="$(task_dir "$TASK")"
-STATUS="$DIR/status.md"
 REL="${DIR#"$REPO_ROOT"/}"
 # An adopted task (ADR 0004): every planner prompt says so, the first plan and
 # each update, so the planner keeps crediting the branch's existing commits.
@@ -250,10 +251,6 @@ _last_value() {
     (s == "" || on) && index($0, k) == 1 { v = substr($0, length(k) + 1) } END { print v }' "$1"
 }
 
-# _status_value <Key>: the value of the last "Key: value" line in status.md, or
-# empty.
-_status_value() { _last_value "$STATUS" "$1: "; }
-
 # _checksum <file|@HEAD|@verified|@unticked:file|@nothreads:file>...: one
 # checksum over these inputs (a missing file counts too). @verified is the
 # verified commit, from the ship gate (gate_verified). @unticked:<file> reads every "- [x]"
@@ -276,9 +273,6 @@ _checksum() {
     else echo "(none)"; fi
   done | sha256 /dev/stdin | cut -c1-16
 }
-
-# _approved <stop-id> <fp>: the user approved this stop at this fingerprint.
-_approved() { [ -n "$2" ] && [ "$(_status_value "Approved $1")" = "$2" ]; }
 
 # ---------- the decision ----------
 # decide sets VERB (run|stop|end|route), WHAT (agent or stop id), TEXT (prompt
@@ -306,7 +300,7 @@ _plan_flag() {
 # and AUTO_PLAN), or set a run/stop. Returns 1 when it set a decision.
 check_plan() {
   local rfp="$1" pfp acc name flag n reasons=() sfp
-  pfp="$(_checksum @unticked:plan.md)"; acc="$(_status_value "Plan accepted")"
+  pfp="$(_checksum @unticked:plan.md)"; acc="$(run_plan_accepted)"
   if [ -n "$acc" ] && [ "${acc% *}" = "$pfp" ] && [ "${acc#* }" != "$rfp" ]; then
     _run planner "$PLAN_UPDATE"; return 1
   fi
@@ -325,7 +319,7 @@ check_plan() {
 
   if [ "${#reasons[@]}" -gt 0 ]; then
     sfp="$(_checksum @unticked:plan.md requirements.md)"
-    if ! _approved plan "$sfp"; then
+    if ! run_approved plan "$sfp"; then
       local IFS=,; _stop plan "$sfp" "Review $REL/plan.md: it flags ${reasons[*]}." "approve the plan"; return 1
     fi
   else
@@ -370,7 +364,7 @@ decide() {
     _stop requirements "$fp" "Review $REL/requirements.md: answer its open questions here. It proposes no route the pipeline can apply (a 'Route:' line under '## Route'): reply with the one you want." \
       "approve the requirements and the route"; return
   fi
-  if ! _approved requirements "$fp"; then
+  if ! run_approved requirements "$fp"; then
     if [ -n "$branchless" ]; then
       local after=""
       [[ $route == --branch-only* ]] && after=" Approving creates and pushes the branch, and ends the run: you build on it yourself."
@@ -415,7 +409,7 @@ decide() {
   fp="$(_checksum @HEAD mr.md clickup-comment.md evidence/evidence.md auto-decisions.md)"
   # Approving records the evidence approval (ADR 0011); an evidence file
   # changed since voids it, and the stop comes back.
-  if ! _approved pre-ship "$fp" || ! approval_verify "$TASK" "$(_head)" > /dev/null 2>&1; then
+  if ! run_approved pre-ship "$fp" || ! approval_verify "$TASK" "$(_head)" > /dev/null 2>&1; then
     local gaps gap_note=""
     gaps="$(sed -n '/^## Gaps/,/^## /p' "$DIR/verification.md" 2>/dev/null | grep -c '^- ')" || true
     if [ "${gaps:-0}" -gt 0 ]; then
@@ -446,7 +440,7 @@ decide_review() {
   fi
   if [ "$(tr '[:upper:]' '[:lower:]' <<<"$src")" = none ]; then
     fp="$(_checksum requirements.md)"
-    if _approved spec "$fp"; then
+    if run_approved spec "$fp"; then
       _run requirements "The user approved the MR description as the spec for $TASK. Write the ACs from it, with Spec source: MR description (weak)."; return
     fi
     _stop spec "$fp" "No ClickUp task found for !$iid (see $REL/requirements.md). Reply with a ClickUp task id or the acceptance criteria, or approve reviewing against the MR description alone (a weak spec check)." \
@@ -465,7 +459,7 @@ decide_review() {
   fi
   if [ "$n" -gt "$MR_REVIEW_MAX_FILES" ]; then
     fp="$(_checksum @HEAD focus.md)"
-    if ! _approved focus "$fp"; then
+    if ! run_approved focus "$fp"; then
       local what="approve to review the $MR_REVIEW_MAX_FILES files with the most churn"
       [ -f "$DIR/focus.md" ] && what="approve to review what $REL/focus.md lists"
       _stop focus "$fp" "!$iid changes $n files (more than MR_REVIEW_MAX_FILES=$MR_REVIEW_MAX_FILES, not counting lockfiles and generated files). Reply with what to review, or $what." "pick the files to review"
@@ -501,7 +495,7 @@ decide_review() {
     esac
   done < <(findings_list "$DIR/code-review.md")
   fp="$(_checksum @nothreads:code-review.md)"
-  if ! _approved findings "$fp"; then
+  if ! run_approved findings "$fp"; then
     [ "${#pending[@]}" -gt 0 ] && APPROVE_BLOCK="Decide ${pending[*]} first (post, debt or skip); approval can't decide for you."
     _stop findings "$fp" "Review $REL/code-review.md: mark each finding post, debt (kept in $REL/tech-debt.md) or skip. Approving posts the ones marked post, each with your confirmation." \
       "post, park or skip each finding"
@@ -550,7 +544,7 @@ check_duo() {
   pushed="$(git rev-parse --verify -q "refs/remotes/origin/$(state_branch "$TASK")" || true)"
   if [ "$asks" -gt 0 ] || [ "$pushed" != "$head" ]; then
     fp="$(_checksum @HEAD review-triage.md)"
-    if ! _approved duo "$fp"; then
+    if ! run_approved duo "$fp"; then
       [ "$asks" -gt 0 ] && why=" $asks ASK thread(s) wait for you; they get no reply."
       [ "$pushed" != "$head" ] && why="$why Approving confirms the push of the verified fixes."
       _stop duo "$fp" "Review $REL/review-triage.md.$why" \
@@ -610,7 +604,7 @@ check_review() {
 
   if [ $(( ${#pending[@]} + ${#req[@]} + ${#replan[@]} )) -gt 0 ]; then
     fp="$(_checksum code-review.md)"
-    if [ "${#pending[@]}" -eq 0 ] && _approved review "$fp"; then
+    if [ "${#pending[@]}" -eq 0 ] && run_approved review "$fp"; then
       if [ "${#req[@]}" -gt 0 ]; then
         _run requirements "Update requirements for $TASK from the code review (Route: requirements in code-review.md)."
       else
@@ -635,17 +629,11 @@ check_review() {
 
 # apply_fix_round: count a new fix round, or turn it into the fix-limit stop.
 apply_fix_round() {
-  local round key
-  round="$(_status_value "Fix round")"; round="${round%%/*}"; round="${round:-0}"; key="$(_status_value "Fix key")"
-  NEW_ROUND="$round"; NEW_KEY="$key"
-  [ -n "$RESET_ROUNDS" ] && NEW_ROUND=0
-  [ "$VERB" = run ] && [ -n "$FIX_KEY" ] && [ "$FIX_KEY" != "$key" ] || return 0
-  if [ "$round" -ge "$MAX_AUTO_FIX_ROUNDS" ]; then
-    _stop fix-limit "$FIX_KEY" "$MAX_AUTO_FIX_ROUNDS fix rounds used (MAX_AUTO_FIX_ROUNDS) and the work still needs fixing: $TEXT Approve to allow more rounds, or tell me how to go on." \
-      "the fix rounds ran out: approve more, or step in"
-    return 0
-  fi
-  NEW_ROUND=$(( round + 1 )); NEW_KEY="$FIX_KEY"
+  [ -z "$RESET_ROUNDS" ] || run_reset_fixes
+  [ "$VERB" = run ] && [ -n "$FIX_KEY" ] || return 0
+  run_count_fix "$FIX_KEY" && return 0
+  _stop fix-limit "$FIX_KEY" "$MAX_AUTO_FIX_ROUNDS fix rounds used (MAX_AUTO_FIX_ROUNDS) and the work still needs fixing: $TEXT Approve to allow more rounds, or tell me how to go on." \
+    "the fix rounds ran out: approve more, or step in"
 }
 
 # check_stall: the same run as last time, with none of its inputs changed,
@@ -656,13 +644,13 @@ INPUTS=(@HEAD requirements.md plan.md verification.md code-review.md evidence/ev
 [ "$KIND" = MR_REVIEW ] && INPUTS=(@HEAD requirements.md focus.md verification.md code-review.md tech-debt.md state.env)
 check_stall() {
   [ "$VERB" = run ] || return 0
-  INPUTS_FP="$(_checksum "${INPUTS[@]}")"
-  LAST_RUN="run $WHAT $TEXT"; LAST_RUN_FP="$INPUTS_FP"
-  [ "$LAST_RUN" = "$(_status_value "Last run")" ] && [ "$INPUTS_FP" = "$(_status_value "Last run inputs")" ] || return 0
-  if _approved stalled "$INPUTS_FP"; then _drop_approval stalled; return 0; fi
+  local inputs_fp; inputs_fp="$(_checksum "${INPUTS[@]}")"
+  LAST_RUN="run $WHAT $TEXT"
+  run_repeats "$LAST_RUN" "$inputs_fp" || return 0
+  if run_use_approval stalled "$inputs_fp"; then return 0; fi
   local offer="Approve to run it once more"
   _plan_update_stalled && offer="Approve to keep plan.md as it is for the new requirements"
-  _stop stalled "$INPUTS_FP" "$WHAT ran but changed nothing in $REL or the code. $offer, or tell me how to go on. It would get: $TEXT" \
+  _stop stalled "$inputs_fp" "$WHAT ran but changed nothing in $REL or the code. $offer, or tell me how to go on. It would get: $TEXT" \
     "a stage changed nothing: approve a rerun, or say how to go on"
 }
 # _plan_update_stalled: the stalled run is the planner updating plan.md for
@@ -684,52 +672,14 @@ record_auto_plan() {
     "Plan: stop only on requirement gaps, a migration, a feature flag, another team's work, or more than $MAX_PLAN_SLICES slices (ADR 0001)."
 }
 
-# ---------- status.md writer ----------
-write_status() {
-  local pending=""
-  [ "$VERB" = stop ] && pending="$WHAT $STOP_FP"
-  mkdir -p "$DIR"
-  {
-    echo "# Auto run status: $TASK"
-    echo "Written by scripts/agent/next-stage.sh. Don't edit it."
-    echo
-    echo "Stage: $STAGE"
-    echo "Last decision: $LINE"
-    echo "Last run: ${LAST_RUN:-$(_status_value "Last run")}"
-    echo "Last run inputs: ${LAST_RUN_FP:-$(_status_value "Last run inputs")}"
-    echo "Pending stop: $pending"
-    echo "Fix round: $NEW_ROUND/$MAX_AUTO_FIX_ROUNDS"
-    echo "Fix key: $NEW_KEY"
-    echo "Plan accepted: ${PLAN_ACCEPTED:-$(_status_value "Plan accepted")}"
-    if [ -n "$APPROVALS" ]; then sed 's/^/Approved /' <<<"$APPROVALS"; fi
-  } > "$STATUS.tmp"
-  mv "$STATUS.tmp" "$STATUS"
-}
-
-# ---------- run.log writer ----------
-# One line per decision printed and per approval recorded (ADR 0002), only ever
-# appended: "<UTC time> <run|stop|end|approve> <agent or stop id, - for end>
-# round=<n>/<max> head=<short HEAD>". Not one of the run's INPUTS, so writing it
-# never hides a stalled stage.
-log_run() {
-  printf '%s %s %s round=%s/%s head=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "${2:--}" \
-    "$NEW_ROUND" "$MAX_AUTO_FIX_ROUNDS" "$(_head --short 2>/dev/null || echo none)" >> "$DIR/run.log"
-}
-
-# Approvals: one fingerprint per stop id.
-# A plain list of "<stop-id>: <fingerprint>" lines: bash 3.2 (macOS) has no
-# associative arrays.
-APPROVALS="$(grep '^Approved [a-z-]*: ' "$STATUS" 2>/dev/null | sed 's/^Approved //')"
-_drop_approval() { APPROVALS="$(grep -v "^$1: " <<<"$APPROVALS")"; }
-_set_approval() { _drop_approval "$1"; APPROVALS="${APPROVALS:+$APPROVALS$'\n'}$1: $2"; }
-
-PLAN_ACCEPTED=""; AUTO_PLAN=""; FIX_KEY=""; LAST_RUN=""; LAST_RUN_FP=""; RESET_ROUNDS=""; APPROVE_BLOCK=""
+STOP_FP=""; PLAN_ACCEPTED=""; AUTO_PLAN=""; FIX_KEY=""; LAST_RUN=""; RESET_ROUNDS=""; APPROVE_BLOCK=""
+run_load "$TASK"
 if [ "$KIND" = MR_REVIEW ]; then decide_review; else decide; fi
 apply_fix_round
 check_stall
 
 if [ "$CMD" = approve ]; then
-  pending="$(_status_value "Pending stop")"
+  pending="$(run_waiting "$TASK")"
   if [ -z "$pending" ]; then echo "No stop is waiting for an approval." >&2; exit 1; fi
   if [ -n "$WITHOUT" ] && [ "${pending%% *}" != pre-ship ]; then
     echo "--without names evidence to leave out, which only the pre-ship stop approves. Nothing recorded." >&2; exit 1
@@ -752,15 +702,13 @@ if [ "$CMD" = approve ]; then
     while IFS= read -r f; do [ -n "$f" ] && approve_list+=("$f"); done <<<"$approve_files"
     approval_write "$TASK" ${approve_list[@]+"${approve_list[@]}"}
   fi
-  _set_approval "$WHAT" "$STOP_FP"
-  case "$WHAT" in fix-limit|review) NEW_ROUND=0 ;; esac   # more rounds allowed, or the findings were decided: the count starts over
-  PLAN_ACCEPTED=""
+  case "$WHAT" in fix-limit|review) run_reset_fixes ;; esac   # more rounds allowed, or the findings were decided: the count starts over
+  # A plan accepted on the way to this stop isn't recorded here: the next call
+  # accepts it again, with its auto-decision.
   if [ "$WHAT" = stalled ] && _plan_update_stalled; then
-    PLAN_ACCEPTED="$(_checksum @unticked:plan.md) $(_checksum requirements.md)"   # keep the plan for the new requirements
+    run_accept_plan "$(_checksum @unticked:plan.md) $(_checksum requirements.md)"   # keep the plan for the new requirements
   fi
-  LINE="$(_status_value "Last decision")"
-  write_status
-  log_run approve "$WHAT"
+  run_save_approval "$STAGE" "$WHAT" "$STOP_FP" "$(_short_head)"
   echo "Approved the $WHAT stop."
   exit 0
 fi
@@ -783,8 +731,8 @@ if [ -n "$PEEK" ]; then
   printf '%s %s\nnext %s\nwait%s\n' "$STAGE" "$LINE" "$next" "${WAIT:+ $WAIT}"
   exit 0
 fi
-write_status
-log_run "$VERB" "$WHAT"
+[ -z "$PLAN_ACCEPTED" ] || run_accept_plan "$PLAN_ACCEPTED"
+run_save_decision "$STAGE" "$VERB" "$WHAT" "$STOP_FP" "$LINE" "$(_short_head)"
 [ -n "$AUTO_PLAN" ] && record_auto_plan "$AUTO_PLAN"
 # The pre-ship stop shows the code (#211): changes.md, from HEAD, written again
 # each time the stop is shown. Not an input or part of the fingerprint.

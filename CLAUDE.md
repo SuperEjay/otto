@@ -23,7 +23,7 @@ Tests must pass on macOS (bash 3.2, BSD tools) as well as GNU/Linux: use `sedi` 
 ## Rules the code must keep
 
 - `install.sh` and `payload/scripts/` run on macOS's bash 3.2. Tests run on whatever bash is installed, so only `tests/test-portability.sh`'s static scan catches a bash 4 construct.
-- Some knowledge has one owner script; extend the owner rather than reading its format elsewhere: `glab` in `forge-lib.sh`, `state.env` in `task-state.sh`, `code-review.md` findings in `findings-lib.sh`, Duo rounds in `duo-round-lib.sh`, the push rule in `ship-gate.sh`.
+- Some knowledge has one owner script; extend the owner rather than reading its format elsewhere: `glab` in `forge-lib.sh`, `state.env` in `task-state.sh`, the run record (`status.md`, `run.log`) in `run-record-lib.sh`, `code-review.md` findings in `findings-lib.sh`, Duo rounds in `duo-round-lib.sh`, the push rule in `ship-gate.sh`.
 - A new pipeline file gets an entry in the guard's protected list (`payload/scripts/agent/hooks/pre-tool-guard.sh`).
 - The agents and `next-stage.sh` share line formats (`Result:`, `Commit:`, Stop flags, stop ids). Change the template and the reader together.
 - Behaviour changes update `README.md`, `payload/docs/agent-pipeline.md` and `CHANGELOG.md` in the same branch.
