@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## v2.10.1
+
+**The guard can't be skipped by a long command, and always asks before publishing.** On v2.10.0 and earlier, a long enough shell command (about 64 KB on macOS) kept the hook guard busy past its 10 seconds, and Copilot then lets the call through with no rule checked. Some calls also published or cleaned up without asking you. Everyone should update.
+
+**Not yet tried for real** (only checked with the tests, on macOS; not run on Linux):
+- The guard's new confirmations and its speed in a VS Code session.
+- From v2.10.0, still: the unpinned stages and the model overrides (#151).
+
+### Upgrading to v2.10.1
+
+1. From v2.10.0 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.10.1: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.1/install.sh | bash -s -- --update`.
+2. Only `scripts/agent/hooks/pre-tool-guard.sh`, `scripts/agent/next-stage.sh`, `scripts/agent/add-user-finding.sh` and `docs/agent-pipeline.md` changed. New script: `run-record-lib.sh`. If you'd changed one of them, merge its `.new` file: until you merge `pre-tool-guard.sh.new`, you don't have the guard fixes. No agent or skill changed.
+3. No new `.agent.env` settings.
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit). No need to restart VS Code: the scripts are read on each run.
+
+Tasks already started carry on as before. A project's own script with the same name as one of Otto's publishing scripts, such as `tools/create-mr.sh`, now asks for confirmation too.
 
 ### Changes
 
