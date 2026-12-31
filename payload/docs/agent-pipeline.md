@@ -873,7 +873,7 @@ instructions into enforcement:
 
 | Decision | What |
 |---|---|
-| **Ask you** | Anything that publishes: `create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, and `clickup.sh comment / status / attach`. In an MR review: each `post-review-thread.sh` (a finding posted on the MR) and each `reply-thread.sh mr-<iid>` reply. Cleaning up (`cleanup-task.sh`, `start-review.sh <iid> --done`), which deletes a task's branch, work folder or review worktree. VS Code shows a confirm prompt, which is your final go-ahead. |
+| **Ask you** | Anything that publishes: `create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, `start-task.sh … --branch-only`, and `clickup.sh comment / status / attach / done`. In an MR review: each `post-review-thread.sh` (a finding posted on the MR) and each `reply-thread.sh mr-<iid>` reply. Cleaning up (`cleanup-task.sh`, `start-review.sh <iid> --done`), which deletes a task's branch, work folder or review worktree. VS Code shows a confirm prompt, which is your final go-ahead. |
 | **Deny** | Running `approve-evidence.sh`, `waive-failure.sh` or `waive-leak.sh`, or touching `evidence/APPROVED`, `evidence/UPLOADED`, `verified-head` or `.work/<id>/waivers` |
 | **Deny** | Running `next-stage.sh` from a subagent, however it's spelled (quoted, through a variable or a glob, piped into a shell). Only the orchestrator runs the auto run's router, so a stage agent can't approve a stop itself. Reading it with `cat`, `grep` or `git diff` is fine. |
 | **Deny** | Changing `.work/<id>/state.env` (the task state), `.work/<id>/status.md` (the auto run's record, including stop approvals) or `.work/<id>/run.log` (the run log) through edit tools or the shell. Agents may read them; only the scripts write them. |
@@ -895,6 +895,7 @@ The second hook, `post-edit-format.sh`, runs `FORMAT_CMD` from `.agent.env`
 
 **Good to know:**
 - **Protected paths are matched the same way everywhere.** The guard keeps one list (`scripts/agent/hooks/pre-tool-guard.sh --list-protected`), used for shell commands and edit tools alike, ignoring case and treating `\` as `/`.
+- **A script that publishes or deletes asks however it's called:** after a `cd scripts/agent`, with doubled slashes, quoted, or inside `bash -c "…"`. The guard keeps one list of these calls (`scripts/agent/hooks/pre-tool-guard.sh --list-scripts`). It doesn't follow variables or globs: it's a backstop, not a sandbox. The ship gate still checks every `create-mr.sh` and `push-branch.sh` run.
 - **Hooks are in preview** in VS Code, and your organization can restrict which
   hooks run. After setup, check they're active: ask any agent to run
   `git push`. It should be refused with the guard's reason.
