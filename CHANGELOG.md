@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **Publishing and cleanup ask for confirmation however the script is called.** The guard missed some calls: `create-mr.sh`, `push-branch.sh` and `cleanup-task.sh` run after `cd scripts/agent` or with a doubled slash (`scripts//agent/`), and a quoted `clickup.sh "comment"`. They went ahead without asking you. The ship gate still checked both push scripts, so no unverified commit could get out. The guard now has one table of these scripts (`pre-tool-guard.sh --list-scripts`), matched on the script a command runs, whatever the folder, slashes or quotes. Reading a script asks no more often than before. `upload-evidence.sh --check` no longer excuses a real upload in the same command.
+- **The guard decides a long shell command in time.** Its run time grew much faster than the command: on macOS's bash 3.2 a file of 64 KB written through a heredoc took minutes, and past the hook's 10 seconds Copilot lets the call through, skipping every rule. Such a file now takes under a second. The decisions and reasons are the same.
+
 ## v2.10.0
 
 **Stages follow the model picker** (ADR 0012). No agent file pins a model any more, so each stage runs on what you pick in chat (Copilot Fusion or Auto), and a new model needs no release. **Not yet tried for real** (only checked with the tests): whether an unpinned subagent is routed for its own task, and whether an override is applied under Fusion or Auto (#151). ADR 0012 stays proposed until that run.
