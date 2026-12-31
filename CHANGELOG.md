@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **The router's memory of a run has its own script** (#241). Internal: a run behaves as before, and tasks in progress carry on. `next-stage.sh` decided the next stage and also kept the approvals, fix rounds, `status.md` and `run.log`. The new `scripts/agent/run-record-lib.sh` keeps them now, and `add-user-finding.sh` asks it which stop is waiting instead of searching `status.md`.
+
 ## v2.10.0
 
 **Stages follow the model picker** (ADR 0012). No agent file pins a model any more, so each stage runs on what you pick in chat (Copilot Fusion or Auto), and a new model needs no release. **Not yet tried for real** (only checked with the tests): whether an unpinned subagent is routed for its own task, and whether an override is applied under Fusion or Auto (#151). ADR 0012 stays proposed until that run.

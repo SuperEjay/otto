@@ -109,5 +109,24 @@ check "a last line with no newline is read, and lines it doesn't know go" 'grep 
 printf 'Fix round: 1/2\n' > "$F"
 rec "run_count_fix k9; $RUN";              check "missing keys are empty ones"              '[ $rc -eq 0 ] && grep -qx "Fix round: 2/2" "$F" && [ -z "$(sed -n "s/^Last run: //p" "$F")" ]'
 
+# ---------- the record has one owner ----------
+# outsiders <scripts folder>: code outside run-record-lib.sh that names the
+# record's files, or outside the router that calls more than run_waiting. The
+# guard only lists the files as protected paths. Comments don't count.
+outsiders() {
+  (cd "$1" && find . -name '*.sh' ! -name run-record-lib.sh | sort | while IFS= read -r f; do
+    [ "$f" = ./hooks/pre-tool-guard.sh ] || grep -nE 'status\.md|run\.log' "$f" | grep -vE '^[0-9]+:[[:space:]]*#' | sed "s#^#$f:#"
+    [ "$f" = ./next-stage.sh ] || grep -nE "(^|[^A-Za-z0-9_])($CHANGERS)([^A-Za-z0-9_]|\$)" "$f" | grep -vE '^[0-9]+:[[:space:]]*#' | sed "s#^#$f:#"
+  done)
+}
+CHANGERS="$(sed -nE 's/^(run_[a-z_]+)\(\).*/\1/p' "$ROOT/payload/scripts/agent/run-record-lib.sh" | grep -vx run_waiting | tr '\n' '|')"; CHANGERS="${CHANGERS%|}"
+check "the check knows the record's functions" '[[ "|$CHANGERS|" == *"|run_load|"*"|run_save_approval|"* ]] && [[ "|$CHANGERS|" != *"|run_waiting|"* ]]'
+outsiders "$ROOT/payload/scripts/agent" > "$T/out.txt"
+check "only run-record-lib.sh reads or writes status.md and run.log, and only the router changes them" '[ ! -s "$T/out.txt" ]'
+cp -r "$ROOT/payload/scripts/agent" "$T/mut"
+echo 'grep -q "^Pending stop" "$DIR/status.md"' >> "$T/mut/tasks.sh"; echo '  run_save_approval plan plan x y' >> "$T/mut/commit.sh"
+outsiders "$T/mut" > "$T/out.txt"
+check "a script that does either is caught" '[ "$(cut -d: -f1 "$T/out.txt" | tr "\n" " ")" = "./commit.sh ./tasks.sh " ]'
+
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

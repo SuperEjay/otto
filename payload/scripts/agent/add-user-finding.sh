@@ -18,6 +18,7 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 source "$(dirname "$0")/findings-lib.sh"
+source "$(dirname "$0")/run-record-lib.sh"
 
 usage='usage: add-user-finding.sh <task-id> ["<request>"], or the request on stdin'
 TASK="${1:?$usage}"
@@ -28,7 +29,8 @@ if state_is_review "$TASK"; then
 fi
 DIR="$(task_dir "$TASK")"
 REL="${DIR#"$REPO_ROOT"/}"
-if ! grep -q '^Pending stop: pre-ship ' "$DIR/status.md" 2>/dev/null; then
+waiting="$(run_waiting "$TASK")" || waiting=""
+if [ "${waiting%% *}" != pre-ship ]; then
   echo "The pre-ship stop isn't the one waiting for $TASK, so there's nothing to add a code change to. Run scripts/agent/next-stage.sh $TASK and show the user its line." >&2
   exit 1
 fi

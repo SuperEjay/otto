@@ -287,6 +287,9 @@ sh allow 'echo x > .work/T-1/../../docs/status.md'
 sh deny "bash -c 'source scripts/agent/config.sh; source scripts/agent/ship-gate.sh; gate_record_run T-1 0'"
 sh deny "bash -c 'source scripts/agent/config.sh; source scripts/agent/evidence-lib.sh; approval_write T-1 AC-1.md'"
 sh deny "bash -c 'source scripts/agent/config.sh; state_set_review T-1 0 x'"
+# The run record (#241) holds the stop approvals: sourcing it would approve one.
+sh deny "bash -c 'source scripts/agent/config.sh; source scripts/agent/run-record-lib.sh; run_load T-1; run_save_approval ship pre-ship x y'"
+sh deny '. scripts/agent/run-record-lib.sh && run_save_approval ship pre-ship x y'
 sh deny '. ./scripts/agent/config.sh && set_state T-1 REVIEW_ROUND 0'
 # The forge module (#103) holds the GitLab writes: sourcing it would reach GitLab
 # around create-mr.sh, reply-thread.sh and post-review-thread.sh.
