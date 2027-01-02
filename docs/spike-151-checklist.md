@@ -18,7 +18,7 @@ Does Otto work as it is on VS Code's Copilot harness, and what must v3.0.0 chang
 
 You need a paid Copilot plan, a real project with a GitLab remote, and a small ClickUp task made for this test. `/start-task` assigns the task to you and moves its status.
 
-- [ ] Update the project to the first Otto release after v2.10.2 (it fixes two guard gaps that check 2 looks at) and commit the result. Merge any `.new` files.
+- [ ] Update the project to Otto v2.10.3 or later (v2.10.3 fixes two guard gaps that check 2 looks at) and commit the result. Merge any `.new` files.
 - [ ] `scripts/agent/doctor.sh` shows no FAIL.
 - [ ] `PIPELINE_GUARD` isn't `off`: `echo "${PIPELINE_GUARD:-on}"` prints `on`.
 - [ ] Add the probe, from the project's root in a normal terminal (WSL's, on Windows). It records each hook input in your home folder and decides nothing:
