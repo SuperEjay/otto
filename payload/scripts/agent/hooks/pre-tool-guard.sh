@@ -34,6 +34,7 @@
 
 # ---------- protected paths ----------
 # Paths agents may not change. What each kind blocks is written once, below:
+# A text search (rg, grep) counts as a read tool: it prints the lines it finds.
 #   kind    shell                        edit tool  read tool
 #   secret  denied if mentioned at all   denied     denied
 #   record  denied if mentioned at all   denied     allowed
@@ -322,11 +323,12 @@ subagent="$(jq -r '.agentId // empty' <<<"$input")"
 args="$(jq -c '(.toolArgs // .tool_input // {}) | if type == "string" then (fromjson? // {command: .}) else . end' <<<"$input")"
 
 # Tool families, covering Copilot harness names and older/alternate names.
-is_shell=false; is_edit=false; is_read=false
+is_shell=false; is_edit=false; is_read=false; is_search=false
 case "$tool" in
   bash|powershell|shell|Bash|runInTerminal|run_in_terminal|execute*|terminal*) is_shell=true ;;
   edit|create|Edit|Write|MultiEdit|NotebookEdit|editFiles|createFile|create_file|insert_edit_into_file|replace_string_in_file|multi_replace_string_in_file|apply_patch|str_replace*) is_edit=true ;;
   view|Read|readFile|read_file|NotebookRead) is_read=true ;;
+  rg|grep|Grep|grep_search) is_search=true ;;
 esac
 
 # From here on, [[ =~ ]] ignores case: on macOS and Windows, Scripts/Agent/x.sh
@@ -459,9 +461,16 @@ if $is_shell; then
   decide allow
 fi
 
-# ---------- file edits ----------
+# ---------- file edits and reads ----------
 if $is_edit || $is_read; then
-  paths="$(jq -r '[.path, .file_path, .filePath, .filename, .uri, (.files // [] | .[]?), (.filePaths // [] | .[]?)] | map(select(type == "string")) | .[]' <<<"$args" 2>/dev/null)"
+  paths=""
+  # apply_patch names its files inside the patch, on "*** Update File: <path>"
+  # lines. Copilot sends the patch as plain text, not as a field. A line of the
+  # patched text starts with "+", "-" or a space, so a header quoted in a "+"
+  # or "-" line isn't one; an indented header counts, to be safe.
+  [ "$tool" = apply_patch ] && paths="$(jq -r '.. | strings' <<<"$args" 2>/dev/null |
+    LC_ALL=C sed -nE 's/^[[:space:]]*\*\*\*[[:space:]]*(Add File|Update File|Delete File|Move to):[[:space:]]*//p' | tr -d '\r')"
+  [ -z "$paths" ] && paths="$(jq -r '[.path, .file_path, .filePath, .filename, .uri, (.files // [] | .[]?), (.filePaths // [] | .[]?)] | map(select(type == "string")) | .[]' <<<"$args" 2>/dev/null)"
   [ -z "$paths" ] && paths="$(jq -r '[.. | strings | select(test("^[./~A-Za-z0-9_-]+/|\\.[A-Za-z0-9]{1,6}$"))] | .[]' <<<"$args" 2>/dev/null)"
   while IFS= read -r p; do
     [ -z "$p" ] && continue
@@ -475,6 +484,15 @@ if $is_edit || $is_read; then
       [[ $p =~ $PATH_START$PATHS_review ]] && decide deny "$REASON_review"
     fi
   done <<<"$paths"
+fi
+
+# ---------- text searches ----------
+# Only where it looks counts, not what it looks for: searching src/ for
+# ".npmrc" is fine. A glob starting with "!" leaves files out.
+if $is_search; then
+  paths="$(jq -r '[.path, .paths, .file_path, .filePath, .glob, .include, .includePattern] | flatten | map(select(type == "string" and (startswith("!") | not))) | .[]' <<<"$args" 2>/dev/null)"
+  squash_path "${paths//\\//}"
+  [[ $REPLY =~ $SHELL_START$PATHS_secret ]] && decide deny "$REASON_secret"
 fi
 
 decide allow

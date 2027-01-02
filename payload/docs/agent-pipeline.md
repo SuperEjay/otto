@@ -881,7 +881,7 @@ instructions into enforcement:
 | **Deny** | Running `next-stage.sh` from a subagent, however it's spelled (quoted, through a variable or a glob, piped into a shell). Only the orchestrator runs the auto run's router, so a stage agent can't approve a stop itself. Reading it with `cat`, `grep` or `git diff` is fine. |
 | **Deny** | Changing `.work/<id>/state.env` (the task state), `.work/<id>/status.md` (the auto run's record, including stop approvals) or `.work/<id>/run.log` (the run log) through edit tools or the shell. Agents may read them; only the scripts write them. |
 | **Deny** | Sourcing the pipeline's scripts (`source scripts/agent/config.sh`, `. scripts/agent/ship-gate.sh`…). Their functions would record a verified commit, approve evidence or change the task state without the scripts' checks. Agents run the scripts instead. |
-| **Deny** | Reading or printing secrets: token variables, `printenv`/`env`, `.auth/` sessions, `~/.ssh`, `.netrc`, `.npmrc`, literal `pk_`/`glpat-` tokens |
+| **Deny** | Reading or printing secrets: token variables, `printenv`/`env`, `.auth/` sessions, `~/.ssh`, `.netrc`, `.npmrc`, literal `pk_`/`glpat-` tokens. Searching inside those files with the text search tool (`rg`, `grep`) counts as reading them |
 | **Deny** | Destructive git: force push, remote branch delete, `reset --hard`, `clean -f`, `branch -D`, `checkout -- .`, `--no-verify` |
 | **Deny** | Raw `git push`, `glab` write commands, or direct ClickUp API calls (the scripts must be used) |
 | **Deny** | In an MR review: changing the review worktree (`.git/pipeline-reviews/`) through edit tools or the shell, committing or pushing there, any ClickUp write for an `mr-<iid>` task, and `reply-thread.sh mr-<iid> … --resolve`. Agents may read the worktree. |
@@ -897,7 +897,7 @@ The second hook, `post-edit-format.sh`, runs `FORMAT_CMD` from `.agent.env`
 `FORMAT_CMD` is empty.
 
 **Good to know:**
-- **Protected paths are matched the same way everywhere.** The guard keeps one list (`scripts/agent/hooks/pre-tool-guard.sh --list-protected`), used for shell commands and edit tools alike, ignoring case and treating `\` as `/`.
+- **Protected paths are matched the same way everywhere.** The guard keeps one list (`scripts/agent/hooks/pre-tool-guard.sh --list-protected`), used for shell commands, edit tools (every file named in an `apply_patch` patch included) and searches alike, ignoring case and treating `\` as `/`.
 - **A script that publishes or deletes asks however it's called:** after a `cd scripts/agent`, with doubled slashes, quoted, or inside `bash -c "…"`. The guard keeps one list of these calls (`scripts/agent/hooks/pre-tool-guard.sh --list-scripts`). It doesn't follow variables or globs: it's a backstop, not a sandbox. The ship gate still checks every `create-mr.sh` and `push-branch.sh` run.
 - **Hooks are in preview** in VS Code, and your organization can restrict which
   hooks run. After setup, check they're active: ask any agent to run

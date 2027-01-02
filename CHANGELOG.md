@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **The guard sees which files `apply_patch` changes.** Copilot's GPT models edit files with `apply_patch`, which sends the patch as plain text. The guard looked for a path field, found none and allowed the edit, so an agent could change any protected file that way: `.agent.env`, `status.md` with your stop approvals, or the guard itself. It now reads every file the patch adds, updates, deletes or moves to. A protected path that only appears in the patched text is still fine.
+- **The guard stops text searches in secrets.** `rg` and `grep` tool calls could print lines from `.auth/`, `~/.ssh`, `.netrc` and `.npmrc`. They're now denied there, as reading the file already was. Searching your code for one of those names still works.
+
 ## v2.10.2
 
 **A review after merging the base branch covers only your branch's changes, and an approved stop no longer accepts a late code change.** Two fixes. Update if you merge the base branch into a task's branch, or review MRs whose authors do.

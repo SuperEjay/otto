@@ -18,6 +18,13 @@ expect() {     # expect <allow|deny|ask> <tool> <args-json>
 }
 sh() { expect "$1" bash "$(jq -n --arg c "$2" '{command: $c}')"; }
 ed() { expect "$1" "$2" "$(jq -n --arg p "$3" '{path: $p}')"; }
+# As Copilot sends them: apply_patch's toolArgs is the patch itself, as text, and rg names its
+# folders in "paths".
+patch() { expect "$1" apply_patch "$(jq -n --arg p "$2" '$p')"; }   # patch <decision> <patch text>
+patch_file() {   # patch_file <decision> <Add|Update|Delete> <path>: a patch of one file
+  patch "$1" "$(printf '*** Begin Patch\n*** %s File: %s\n@@\n-old\n+new\n*** End Patch' "$2" "$3")"
+}
+rg() { expect "$1" rg "$(jq -n --arg p "$2" '{pattern: "x", paths: [$p], output_mode: "content", "-n": true}')"; }
 sub_sh() {   # sub_sh <allow|deny|ask> <command>: the call comes from a subagent
   local got
   got="$(jq -n --arg c "$2" --arg cwd "$T" '{toolName: "bash", toolArgs: {command: $c}, cwd: $cwd, agentId: "a1", agentType: "reviewer", parentAgentId: "p1"}' |
@@ -290,6 +297,39 @@ ed deny  create_file '.work/T-1/verified-head'
 ed deny  read_file '.auth/session.json'
 ed deny  read_file "$HOME/.ssh/id_rsa"
 
+# ---------- apply_patch: the files are named inside the patch ----------
+patch_file allow Update 'src/app.ts'
+patch_file deny  Update '.agent.env'
+patch_file deny  Add    '.github/agents/new.agent.md'
+patch_file deny  Delete 'scripts/agent/hooks/pre-tool-guard.sh'
+patch_file deny  Update '/home/u/my proj/.work/T-1/status.md'
+patch_file deny  Update 'scripts//agent/./config.sh'
+patch_file deny  Update ".agent.env$(printf '\r')"                 # CRLF line ends
+patch deny  "$(printf '%s\n' '*** Begin Patch' '*** Update File: src/a.ts' '@@' '-a' '+b' '*** Update File: .work/T-1/state.env' '@@' '-a' '+b' '*** End Patch')"   # not only the first file
+patch deny  "$(printf '%s\n' '*** Begin Patch' '*** Update File: src/a.ts' '*** Move to: scripts/agent/config.sh' '@@' '-a' '+b' '*** End Patch')"
+patch deny  "$(printf '%s\n' '*** Begin Patch' '  *** Update File: .agent.env' '@@' '-a' '+b' '*** End Patch')"   # an indented header
+# A protected path in the patched text isn't an edit of that file.
+patch allow "$(printf '%s\n' '*** Begin Patch' '*** Update File: docs/setup.md' '@@ .agent.env' '-Open .agent.env' '+Edit scripts/agent/config.sh, .auth/x' '+*** Update File: .agent.env' '*** End Patch')"
+expect deny  apply_patch "$(jq -n '{input: "*** Begin Patch\n*** Update File: .agent.env\n@@\n-a\n+b\n*** End Patch"}')"
+expect allow edit        "$(jq -n '{path: "docs/x.md", old_str: "a", new_str: "*** Update File: .agent.env"}')"
+
+# ---------- text search prints what it finds, so it can't read secrets ----------
+rg allow 'src'
+rg allow '.work/T-1/status.md'
+rg deny  '.auth'
+rg deny  '.auth/session.json'
+rg deny  "$HOME/.ssh/"
+expect deny  rg   "$(jq -n '{pattern: "x", paths: ["src", ".auth/"]}')"                # not only the first
+expect deny  rg   "$(jq -n '{pattern: "x", paths: ".auth/"}')"                         # a string, not a list
+expect deny  rg   "$(jq -n '{pattern: "x", paths: "src .auth/"}')"
+expect deny  rg   "$(jq -n '{pattern: "x", path: ".auth/"}')"
+expect deny  rg   "$(jq -n '{pattern: "x", paths: ["."], glob: ".auth/**"}')"
+expect deny  grep "$(jq -n '{pattern: "x", path: ".npmrc"}')"
+expect deny  Grep "$(jq -n '{pattern: "x", path: ".auth"}')"
+expect allow rg   "$(jq -n '{pattern: "x", paths: ["."], glob: "!.auth/**"}')"         # leaves it out
+expect allow rg   "$(jq -n '{pattern: ".auth/session.json|.npmrc", paths: ["src"]}')"   # looks for the name
+expect allow rg   "$(jq -n '{pattern: ".npmrc"}')"
+
 # ---------- protected paths: every table entry behaves as its kind says ----------
 # Per kind: shell write, shell mention, edit tool, read tool.
 want() {   # want <kind>: its row (a function: bash 3.2 has no associative arrays)
@@ -315,7 +355,10 @@ while IFS=$'\t' read -r kind entry; do
   ed "$w_edit"    editFiles "$file"
   ed "$w_edit"    editFiles "/home/u/proj/$file"
   ed "$w_edit"    editFiles "C:\\proj\\${file//\//\\}"   # Windows path
+  patch_file "$w_edit" Update "$file"
+  patch_file "$w_edit" Add "C:\\proj\\${file//\//\\}"
   ed "$w_read"    read_file "$file"
+  rg "$w_read"    "$file"
   ed "$w_read"    read_file "C:\\proj\\${file//\//\\}"
   upper="$(tr '[:lower:]' '[:upper:]' <<<"$file")"
   sh "$w_write"   "echo x > $upper"                  # case-insensitive file systems (macOS, Windows)
@@ -629,6 +672,10 @@ in_time deny  'many writer commands'                "$(times 'rm x; ' 10000)rm s
 in_time ask   'many quotes on one line'             "echo $(times '\"it; $(x)\" ' 6000); scripts/agent/create-mr.sh T"
 in_time ask   'many ../ on one line'                "cat $(times 'src/a/../b.ts ' 4500); scripts/agent/create-mr.sh T"
 in_time ask   'many redirects on one line'          "$(times 'x 2>&1 | ' 7000)scripts/agent/create-mr.sh T"
+# The same for a long patch, which isn't a shell command.
+SECONDS=0
+patch deny "$(printf '%s\n' '*** Begin Patch' '*** Add File: notes.txt' "$(times '+const line = "of a source file";\n' 2000)" '*** Update File: .agent.env' '@@' '-a' '+b' '*** End Patch')"
+if [ "$SECONDS" -lt 8 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: a 64 KB patch took ${SECONDS}s"; fi
 
 # ---------- the denial names state.env's writers (#228) ----------
 # The scripts REASON_state says write state.env must be the ones that call
