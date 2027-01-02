@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## v2.10.3
+
+**Agents can no longer edit protected files with `apply_patch`, or search inside your secrets.** On v2.10.2 and earlier, the hook guard let both through. GPT models edit files with `apply_patch`, so with one of them an agent could change `.agent.env`, a stop approval or the guard itself. Everyone should update.
+
+**Not yet tried for real** (only checked with the tests, on macOS; not run on Linux):
+- The guard's new checks on `apply_patch` and on text searches, in a VS Code session.
+- From v2.10.2, still: the reviewer's new instructions for a second pass over the whole branch.
+- From v2.10.1, still: the guard's new confirmations and its speed in a VS Code session.
+- From v2.10.0, still: the unpinned stages and the model overrides (#151).
+
+### Upgrading to v2.10.3
+
+1. From v2.10.2 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.10.3: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.3/install.sh | bash -s -- --update`.
+2. Only `scripts/agent/hooks/pre-tool-guard.sh` and `docs/agent-pipeline.md` changed. If you'd changed one of them, merge its `.new` file: until you merge `pre-tool-guard.sh.new`, you don't have the fixes. No agent or skill changed.
+3. No new `.agent.env` settings.
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit). No need to restart VS Code: the scripts are read on each run.
+
+Tasks already started carry on as before.
 
 ### Changes
 
