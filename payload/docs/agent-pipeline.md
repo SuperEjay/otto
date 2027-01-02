@@ -509,7 +509,8 @@ starts with `AUTO RUN`. Run by hand, the agents work as before. In an auto run:
 ### Fix rounds
 
 A fix round is one return to the implementer: a verifier FAIL, or quick review
-fixes (then verify and a delta review). After `MAX_AUTO_FIX_ROUNDS` rounds in a
+fixes (then verify and a delta review, or a full one if you merged the base
+branch in since the last review). After `MAX_AUTO_FIX_ROUNDS` rounds in a
 row (default 2), the run stops at `fix-limit`. Approving it allows that many
 more. Rounds start over when a review settles, a Duo round starts, or you
 approve `fix-limit` or `review`. Approving `stalled` keeps the count. Set it in `.agent.env`:
@@ -700,7 +701,9 @@ The run then ends with the counts: posted, parked as debt, skipped.
 After the author pushes, run `/review-mr <iid>` again. The worktree moves to
 the new head. With no new commits, the run ends at once. Otherwise:
 - **Only what's new is reviewed:** the commits since the last review. The focus
-  stop counts only the files they change.
+  stop counts only the files they change. When the author merged the target
+  branch in since then, or force-pushed, the whole MR is reviewed again
+  instead, without what the merge brought in.
 - **Each posted finding is checked** and marked verified or still open. New
   findings get new CR numbers, and decisions already made aren't reopened.
 - **Replies:** after the findings stop and any new posts, the reviewer replies

@@ -15,7 +15,7 @@ Read the project's standards files that exist: `CODING_STANDARDS.md`, `CONTRIBUT
 
 ## Steps
 1. Check that `verification.md` says `Result: PASS`. If it doesn't, stop. Its `- pre-existing:` Gap lines are tests that already fail on the base branch (ADR 0008): they aren't findings, and they don't make the result a FAIL. The same goes for its `- waived:` Gap lines: failures the user waived, with their reason (#163).
-2. Run `scripts/agent/review-signals.sh <task-id>` and read `review-signals.md`. On a second pass it covers only commits since your last review. If it fails, stop and report its message. Signals are leads: confirm each one in the code before reporting it.
+2. Run `scripts/agent/review-signals.sh <task-id>` and read `review-signals.md`. On a second pass it covers only commits since your last review, or the whole branch again ("full") when the base branch was merged in since or the history was rewritten: then don't report again what code-review.md already lists. If it fails, stop and report its message. Signals are leads: confirm each one in the code before reporting it.
 3. Read the ACs in `requirements.md` and the "Affected modules" section of `plan.md`.
 4. Review file by file, starting with the most churn: `git diff <range> -- <file>`. Read surrounding code only where you need it (callers of a changed function, the interface it implements). Search, don't open whole directories.
 5. Go through the checklist below. If the code-review skill is available, also run it (Standards + Spec), and merge its findings into yours without duplicates.
@@ -118,17 +118,17 @@ Follow this section when the task is an MR review: the task id is `mr-<iid>`, an
 
 **"Review mr-<iid>."**
 1. Run `scripts/agent/fetch-duo-review.sh mr-<iid>` and read `.work/mr-<iid>/threads.json`: every open thread on the MR, from people and Duo. A point already raised there isn't a new finding: list it under `## Already raised`. Add "+1, see thread <id>" there only when you have new evidence for it.
-2. Run `scripts/agent/review-signals.sh mr-<iid>` and read `review-signals.md`. It reads the review worktree: the MR's diff against its target branch, or on a later run only the commits since your last review. Lockfiles and generated files aren't counted, as in the focus stop. If it fails (the target branch can't be read), stop and report its message: never review an empty range. Review the code there with `git -C <review worktree> diff <range> -- <file>` and the read tool.
+2. Run `scripts/agent/review-signals.sh mr-<iid>` and read `review-signals.md`. It reads the review worktree: the MR's diff against its target branch, or on a later run only the commits since your last review (the whole MR again when its target branch was merged in since, or after a force-push). Lockfiles and generated files aren't counted, as in the focus stop. If it fails (the target branch can't be read), stop and report its message: never review an empty range. Review the code there with `git -C <review worktree> diff <range> -- <file>` and the read tool.
 3. Read `requirements.md`: its ACs, its `Spec source:` line and its `## Spec gaps`. Check each AC against the diff. Each spec gap that the change makes matter is a finding with category `spec-gap`. When the Spec source is `MR description (weak)`, say in the Summary that the spec check was weak.
 4. Read `verification.md`. If it says `Result: FAIL`, each failing check is a finding, blocker or major (blocker when the build or the tests are broken), with the failing lines as its Scenario.
 5. **Focus:** if `focus.md` exists, review only what it lists. If the focus stop was approved without one, review the files with the most churn in review-signals.md, up to `MR_REVIEW_MAX_FILES`, and say in the Summary which files you left out.
 6. Go through the checklist. For **Project standards**, read the standards files in the review worktree (see Project standards). For **Test data**, run `bash scripts/agent/stacks.sh hints <review worktree>`, so the hints come from the MR's code: a test in the MR that reads data it didn't create is a finding here too. Write `code-review.md` from the template below. Recommend **post**, **debt** or **skip** for each finding, and set its Decision to the same. There's no fix and no route: the MR isn't yours to change. Then run `scripts/agent/review-signals.sh mr-<iid> --mark-reviewed`.
 7. Append each **debt** finding to `tech-debt.md` (the template above, Status `parked`). Keep tech-debt.md matching the debt decisions whenever they change.
 
-**Re-review** (a later `Review mr-<iid>.` after the author pushed: review-signals.md says "delta since last review"):
+**Re-review** (a later `Review mr-<iid>.` after the author pushed: `code-review.md` already exists, whether review-signals.md says "delta since last review" or "full MR"):
 - Fetch the threads again; the author may have answered.
 - Check each posted finding (one with a `- **Thread:**` line) against the new commits. Add `- **Status:** verified` when the change addresses it, or `- **Status:** open` when it doesn't yet, with one line on why.
-- Review only the new code, and give what you find new CR numbers after the last one.
+- Review only the new code (with "full MR", the whole range, without reporting again what code-review.md already lists), and give what you find new CR numbers after the last one.
 - Don't reopen decisions already made, and don't change the text of a posted finding.
 
 **A reply from the findings stop:** change each Decision the user names to **post**, **debt** or **skip**, and keep tech-debt.md matching. Don't post anything: the findings stop comes back for the user's approval. **A reply from the focus stop:** write what to review to `focus.md`, one path or glob per line.

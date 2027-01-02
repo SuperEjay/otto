@@ -56,6 +56,32 @@ check "--full: the whole branch again" '[ "$out" = "$FORK full" ]'
 lib 'review_files T1 --full'
 check "review_files --full: every counted file" '[ "$out" = "$(printf "src/b.ts\nsrc/c.ts")" ]'
 
+# ---------- the target was merged in since the last review ----------
+git checkout -q -b teammate "$FORK"; echo theirs > src/theirs.ts; git add -A; git commit -qm "a teammate's work"
+git push -q origin teammate:main; git fetch -q origin
+THEIRS="$(git rev-parse HEAD)"
+git checkout -q feature/T1
+lib 'review_base T1'
+check "the target moved but wasn't merged in: still the delta" '[ "$out" = "$FIRST delta" ]'
+git checkout -q -b synced; git merge -q --no-edit origin/main
+lib 'review_base T1'
+check "the target merged in since the review: the full range, from the target's tip" '[ $rc -eq 0 ] && [ "$out" = "$THEIRS full" ]'
+lib 'review_files T1'
+check "... with only the branch's own files, none the merge brought in" '[ "$out" = "$(printf "src/b.ts\nsrc/c.ts")" ]'
+$S/review-signals.sh T1 > "$T/out.txt" 2>&1
+check "... and so do the reviewer's signals" 'grep -q "^Scope: full branch vs origin/main" .work/T1/review-signals.md && grep -q "src/b.ts" .work/T1/review-signals.md && ! grep -q "src/theirs.ts" .work/T1/review-signals.md'
+MERGED="$(git rev-parse HEAD)"; reviewed "$MERGED"
+echo four > src/e.ts; git add -A; git commit -qm "a fix after the merge"
+lib 'review_base T1'
+check "the merge itself was reviewed: the delta since then" '[ "$out" = "$MERGED delta" ]'
+bash -c 'source scripts/agent/config.sh; state_init_review mr-8 8 && state_set_target_branch mr-8 main && state_set_reviewed_sha mr-8 "$1"' _ "$FIRST"
+lib 'review_files mr-8'
+check "an MR review whose author merged the target: only the MR's own files" '[ "$out" = "$(printf "src/b.ts\nsrc/c.ts\nsrc/e.ts")" ]'
+bash -c 'source scripts/agent/config.sh; state_set_target_branch mr-8 no-such-branch'
+lib 'review_base mr-8'
+check "the target can't be read, but the reviewed head is here: still the delta" '[ $rc -eq 0 ] && [ "$out" = "$FIRST delta" ]'
+reviewed "$FIRST"; git checkout -q feature/T1
+
 # ---------- a rewritten history: the reviewed head is gone ----------
 git checkout -q --detach "$FORK"; echo again > src/d.ts; git add -A; git commit -qm rebased
 lib 'review_base T1'

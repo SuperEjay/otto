@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **A review after merging the base branch covers only your branch's changes** (part 1 of #247). When the base branch was merged in after a review, the next review ran from the last reviewed commit, so it also covered everything your teammates had changed in the meantime. An MR review did the same when the author merged the target branch, and its focus stop counted those files. Such a review now covers the whole branch or MR again, without what the merge brought in. The reviewer keeps its earlier findings, their numbers and your decisions on such a pass, also after a force-push.
+
 ## v2.10.1
 
 **The guard can't be skipped by a long command, and always asks before publishing.** On v2.10.0 and earlier, a long enough shell command (about 64 KB on macOS) kept the hook guard busy past its 10 seconds, and Copilot then lets the call through with no rule checked. Some calls also published or cleaned up without asking you. Everyone should update.
