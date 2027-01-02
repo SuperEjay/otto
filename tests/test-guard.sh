@@ -118,6 +118,8 @@ ask   clickup.sh comment T-1 f
 ask   clickup.sh status T-1
 ask   clickup.sh attach T-1 a.png
 ask   clickup.sh done T-1
+ask   sync-task.sh T-1 --abort
+allow sync-task.sh T-1
 deny  clickup.sh comment mr-142 f
 deny  upload-evidence.sh mr-142
 allow upload-evidence.sh T-1 --check
@@ -189,7 +191,7 @@ sh allow 'echo $((1<<2)); command -v push-branch.sh'
 
 # ---------- every script that publishes or deletes is in the table ----------
 # publishers <dir>: the scripts in <dir> that push, write to GitLab or ClickUp,
-# or delete a branch, a worktree or a folder: themselves, through a library's
+# or delete a branch, a worktree, a folder or a merge in progress: themselves, through a library's
 # function, or by running another script that does. A library is sourced, never
 # run (the guard denies sourcing), so it counts through the scripts that call it.
 publishers() {
@@ -203,7 +205,7 @@ publishers() {
     END {
       flush_unit()
       direct = "git ([^\n]* )?push( |$)|glab mr (create|update|note|merge|close|delete)|glab api[^\n]* (-X|--method) *(POST|PUT|PATCH|DELETE)" \
-               "|curl [^\n]*-X *(POST|PUT|PATCH|DELETE)|(^|[^a-z_])api (POST|PUT|PATCH|DELETE)|branch -D|worktree remove|rm -[a-zA-Z]*r"
+               "|curl [^\n]*-X *(POST|PUT|PATCH|DELETE)|(^|[^a-z_])api (POST|PUT|PATCH|DELETE)|branch -D|worktree remove|merge --abort|rm -[a-zA-Z]*r"
       for (i = 1; i <= n; i++) if (text[units[i]] ~ direct) hit[units[i]] = 1
       do {
         grew = 0
@@ -387,6 +389,9 @@ done < <(cd "$ROOT/payload" && find . -type f ! -name '.DS_Store' | sed 's#^\./#
 # A new file in a pipeline folder is blocked too, not just the files listed.
 sh deny  'echo x > .github/skills/cleanup/NOTES.md'
 sh deny  'echo x > .github/skills/tasks/SKILL.md'   # #209
+sh deny  'echo x > .github/skills/sync/SKILL.md'    # #247
+sh deny  'echo x >> .work/T-1/sync.md'              # the sync stop names the conflicts from it
+sh allow 'cat .work/T-1/sync.md'
 sh allow 'scripts/agent/tasks.sh'                   # #209: read-only, no confirmation
 # The manifest records the installed files' hashes; --update trusts it.
 sh deny  'echo x > .github/agent-pipeline.manifest'

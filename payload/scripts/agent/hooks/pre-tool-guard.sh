@@ -7,7 +7,8 @@
 #   deny  approving evidence, touching evidence/APPROVED|UPLOADED or verified-head
 #   deny  running next-stage.sh from a subagent (only the orchestrator runs the router)
 #   deny  agent changes to the task state (.work/<id>/state.env) or the auto run's record
-#         (.work/<id>/status.md, which holds stop approvals, and run.log); reading them is fine
+#         (.work/<id>/status.md, which holds stop approvals, and run.log) or of its syncs
+#         (.work/<id>/sync.md, #247); reading them is fine
 #   deny  sourcing the pipeline's scripts (their functions would skip the scripts' checks)
 #   deny  reading or printing secrets (tokens, .auth/ sessions, ~/.ssh)
 #   deny  destructive git (force push, reset --hard, clean -f, branch -D, --no-verify)
@@ -25,6 +26,8 @@
 #         an MR review's thread (never --resolve)
 #   ask   a cleanup (cleanup-task.sh, start-review.sh <iid> --done): it deletes a task's
 #         local branch, work folder or review worktree
+#   ask   cancelling a merge (sync-task.sh <id> --abort, #247): it throws away the
+#         conflicts you resolved
 # The scripts that ask are one table, SCRIPTS below.
 #
 # Every decision other than allow is logged to .work/hooks.log.
@@ -65,6 +68,7 @@ config  .github/skills/fetch-review/
 config  .github/skills/review-mr/
 config  .github/skills/cleanup/
 config  .github/skills/tasks/
+config  .github/skills/sync/
 config  .github/agent-pipeline.manifest
 config  .github/copilot-instructions.md
 config  .github/instructions/agent-pipeline.instructions.md
@@ -73,11 +77,12 @@ config  .agent.env
 state   state.env
 state   .work/*/status.md
 state   .work/*/run.log
+state   .work/*/sync.md
 review  pipeline-reviews/mr-*/
 '
 REASON_secret="That file holds credentials or a saved login session. Agents never need to read or change it."
 REASON_record="verified-head, evidence/APPROVED|UPLOADED and .work/<id>/waivers are written only by the pipeline's scripts: run-checks.sh records the verified commit, the user approves evidence at the pre-ship stop (next-stage.sh approve) or with approve-evidence.sh, the user waives a failing test with waive-failure.sh and a leak gate hit with waive-leak.sh. Run scripts/agent/run-checks.sh <task-id> all to re-verify."
-REASON_state="state.env (the task's state), .work/<id>/status.md (the auto run's record, including stop approvals) and .work/<id>/run.log (the run log) are written only by the pipeline's scripts: start-task.sh, start-review.sh, set-review-spec.sh, create-mr.sh, fetch-duo-review.sh and review-signals.sh --mark-reviewed write state.env, next-stage.sh writes status.md and run.log. Read them if you need to; don't change them. Only the user approves a stop."
+REASON_state="state.env (the task's state), .work/<id>/status.md (the auto run's record, including stop approvals), .work/<id>/run.log (the run log) and .work/<id>/sync.md (its syncs) are written only by the pipeline's scripts: start-task.sh, start-review.sh, set-review-spec.sh, create-mr.sh, fetch-duo-review.sh and review-signals.sh --mark-reviewed write state.env, next-stage.sh writes status.md and run.log, sync-task.sh writes sync.md. Read them if you need to; don't change them. Only the user approves a stop."
 REASON_review="That's an MR review's worktree: the MR's code, checked out read-only (ADR 0003). An MR review never changes, commits or pushes it. Write what you found in .work/mr-<iid>/code-review.md instead."
 REASON_config="Pipeline config (agents and their models, hooks, prompts, skills, instructions, scripts, .agent.env, the install manifest) is user-owned, from the shell too. Tell the user what you'd change and why."
 
@@ -112,6 +117,7 @@ reply-thread.sh        name  mr-[0-9]+                               ask   reply
 post-review-thread.sh  name  -                                       ask   finding
 cleanup-task.sh        path  -                                       ask   cleanup
 start-review.sh        name  [^,]+,--done                            ask   cleanup
+sync-task.sh           name  [^,]+,--abort                           ask   sync_abort
 clickup.sh             name  (comment|status|attach|done)            ask   clickup
 '
 ASK_review_clickup="An MR review never writes to ClickUp (ADR 0003). The only thing it publishes is a finding, through scripts/agent/post-review-thread.sh."
@@ -122,6 +128,7 @@ ASK_evidence="This uploads your approved evidence to ClickUp."
 ASK_reply="This replies on a thread of someone else's MR, under your GitLab account."
 ASK_finding="This posts a review finding as a thread on the MR, under your GitLab account. Approve only if you marked it post."
 ASK_cleanup="This deletes a finished task's local branch, work folder or review worktree. Approve only if you asked for the cleanup."
+ASK_sync_abort="This cancels the merge in progress and throws away the conflicts you resolved in it. Approve only if you asked for it."
 ASK_clickup="This writes to the ClickUp task (comment, status or attachment)."
 
 if [ "${1:-}" = "--list-scripts" ]; then

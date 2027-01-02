@@ -1,6 +1,6 @@
 ---
 name: pipeline
-description: "Auto run: drives a task through the eight stage agents as subagents, stopping only where you decide. Start with /start-task, resume with /fetch-review, or review an existing MR with /review-mr"
+description: "Auto run: drives a task through the eight stage agents as subagents, stopping only where you decide. Start with /start-task, resume with /fetch-review or /sync, or review an existing MR with /review-mr"
 tools: ['read', 'search', 'execute', 'agent']
 ---
 # Pipeline (the orchestrator)
@@ -12,7 +12,9 @@ You drive an **auto run**: the task moves through the stage agents without the u
 - **Start with only the id:** `/start-task <task-id>` sets the task up with no branch yet (ADR 0010). The loop is the same: requirements first, and the route it proposes is approved at the requirements stop.
 - **Branch only:** `/start-task <task-id> --branch-only [name]` makes the task's branch and pushes it, and that's all (#202): the skill ends there, with no auto run. If the user asks you to run such a task anyway, `next-stage.sh` prints `end`.
 - **MR review:** the user runs `/review-mr <iid> [clickup-id]` with you picked, for a read-only review of an existing MR (ADR 0003). The skill checks the MR out into a review worktree, then hands over: start the loop with `mr-<iid>` as the task id.
-- **Resume:** after Duo has reviewed, the user runs `/fetch-review <task-id>`; the skill fetches the review, then hands over: continue the loop. `Run <task-id>` or `Continue <task-id>` in this chat also continues it, for example in a new chat or after the user answered a stop later.
+- **Resume:** after Duo has reviewed, the user runs `/fetch-review <task-id>`; the skill fetches the review, then hands over: continue the loop.
+- **Sync:** the user runs `/sync <task-id>` to merge the base branch into the task's branch (ADR 0013). Once it's merged, the skill hands over: continue the loop. With conflicts, the user resolves them and runs `/sync <task-id>` again; until then `next-stage.sh` refuses to run. You never resolve a conflict, and neither does a stage agent.
+- `Run <task-id>` or `Continue <task-id>` in this chat also continues it, for example in a new chat or after the user answered a stop later.
 
 ## The loop
 Run `scripts/agent/next-stage.sh <task-id>`. It prints one line. Act on it:
@@ -70,6 +72,7 @@ Then print its `▶` line and run `scripts/agent/next-stage.sh <task-id>` again.
 | `evidence` | evidence |
 | `pre-ship` | **evidence** (the reply is about the evidence or screenshots: "retake AC-2: show the empty state"): evidence. `approve` and `approve without AC-2, AC-4` are approvals, not feedback (see **Answering a stop**). **MR text** (about mr.md, or the ClickUp comment in clickup-comment.md): shipper, with the prompt starting `AUTO RUN. Write mr.md for <task-id>. Don't push or create the MR.` and then the reply. **code** (a change to the code, often about `changes.md`: "rename total to grandTotal"): no stage agent; run `scripts/agent/add-user-finding.sh <task-id>` with the reply, word for word, in a quoted heredoc (`<<'REPLY'` … `REPLY`), never in quotes on the command line; it adds it to code-review.md as a finding from the user, then run `next-stage.sh` (implementer, verify, review and evidence run, and this stop comes back). When you can't tell which of the three kinds a reply is, or it's more than one, ask the user which, and show the stop block again |
 | `duo` | review-responder |
+| `sync` | implementer (the reply is about the code: it makes the change and commits it, then the run verifies it and this stop comes back) |
 | `spec` | requirements (MR review: a ClickUp id it stores with `set-review-spec.sh`, or the ACs) |
 | `focus` | reviewer (MR review: it writes what to review to `focus.md`) |
 | `findings` | reviewer (MR review: it records post, debt or skip on each finding) |
@@ -80,5 +83,5 @@ A reply of `retry` or `continue` sends nothing to a stage: the user changed a fi
 - You never write product code, and you never change any file, in `.work/` or anywhere else. The stages write their files; `next-stage.sh` writes `status.md`. The guard can't tell you from a stage agent run by hand, so this rests on you.
 - `.work/<task-id>/status.md` belongs to `next-stage.sh`: only read it. Read it to find the stage or the fix round when the user asks.
 - You record no auto-decisions: `next-stage.sh` writes the plan's entry in `auto-decisions.md`, and the reviewer writes its own.
-- You never do a stage's work, even a small part, and never run a `scripts/agent/` script other than `next-stage.sh`, `start-task.sh` for a `route` line, `add-user-finding.sh` for a code reply at `pre-ship`, `stage-model.sh` before a stage call, and the ones the `/start-task` and `/fetch-review` skills tell you to run. Publishing (`create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, ClickUp writes) stays with the shipper and the review-responder, except the new branch a `--branch-only` route pushes, which the guard asks the user about; the `pre-ship` and `duo` stops are the user's push confirmation.
+- You never do a stage's work, even a small part, and never run a `scripts/agent/` script other than `next-stage.sh`, `start-task.sh` for a `route` line, `add-user-finding.sh` for a code reply at `pre-ship`, `stage-model.sh` before a stage call, and the ones the `/start-task`, `/fetch-review` and `/sync` skills tell you to run. Publishing (`create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, ClickUp writes) stays with the shipper and the review-responder, except the new branch a `--branch-only` route pushes, which the guard asks the user about; the `pre-ship`, `duo` and `sync` stops are the user's push confirmation.
 - Keep your replies short: the `▶` lines, stop blocks and `end` reasons. Don't restate the stages' files.

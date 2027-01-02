@@ -50,6 +50,10 @@ from its "Next:" line.
   │                 ▼
   └─────────── ■ end: round answered. After the next Duo review: /fetch-review <id>
 
+/sync <id> (ADR 0013): merges origin/<BASE_BRANCH> into the task's branch.
+  Before the MR: the run goes back to the verifier, and on from there.
+  MR open:  verifier: re-verify ─► shipper: push ·· ⏸ sync: commits not on the MR yet ─► ■ end
+
 MR review (ADR 0003): a read-only review of an existing MR, in a review worktree.
 
               /review-mr <iid> [clickup-id]
@@ -141,10 +145,11 @@ its reply with a **Next:** line naming the agent to pick and what to say, e.g.
 | `.github/skills/fetch-review/SKILL.md` | `/fetch-review <id> [--force]`: pull Duo's open threads, then on to review-responder, or resumes the auto run when **pipeline** is picked |
 | `.github/skills/review-mr/SKILL.md` | `/review-mr <iid> [clickup-id]`: check out an existing MR for a read-only review and start its auto run when **pipeline** is picked; `/review-mr <iid> --done` cleans up (see "MR review (a teammate's MR)") |
 | `.github/skills/tasks/SKILL.md` | `/tasks`: one line per task in `.work/`, with its stage, branch, MR and what's waiting on you; read-only and offline (see "Tasks in progress" under "Daily use: auto run") |
+| `.github/skills/sync/SKILL.md` | `/sync <id> [--abort]`: merge the base branch into the task's branch, finish that merge after you resolved its conflicts, or cancel it; then continues the auto run when **pipeline** is picked (see "Syncing with the base branch" under "Daily use: auto run") |
 | `.github/skills/cleanup/SKILL.md` | `/cleanup <id>` or `/cleanup --finished`: once a task's MR is merged or closed, removes its branch (merged only), its `.work/` folder and, for an MR review, its worktree (see "Cleanup" under "Daily use: auto run") |
 | `.github/hooks/pipeline-guard.json` | Hooks: a guard before every agent tool call, and a formatter after each edit |
 | `.github/copilot-instructions.md` | Six short rules every agent follows (kept short on purpose: it's sent with every request) |
-| `scripts/agent/` | Deterministic steps: branch/folder setup, ClickUp fetch/comment/status/attach, condensed test runner, review signals, evidence capture/approve/upload, MR create/update, Duo fetch, applying a thread's suggestion block (`apply-suggestion.sh`), thread reply/resolve, MR review setup and posting (`start-review.sh`, `set-review-spec.sh`, `post-review-thread.sh`), cleaning up finished tasks (`cleanup-task.sh`), `doctor.sh`, which checks your setup, `stacks.sh`, its test tooling per stack and the paths no test may read (`stacks.sh hints`), and `base-branch.sh`, which detects origin's default branch |
+| `scripts/agent/` | Deterministic steps: branch/folder setup, ClickUp fetch/comment/status/attach, condensed test runner, review signals, evidence capture/approve/upload, MR create/update, Duo fetch, applying a thread's suggestion block (`apply-suggestion.sh`), thread reply/resolve, MR review setup and posting (`start-review.sh`, `set-review-spec.sh`, `post-review-thread.sh`), merging the base branch in (`sync-task.sh`), cleaning up finished tasks (`cleanup-task.sh`), `doctor.sh`, which checks your setup, `stacks.sh`, its test tooling per stack and the paths no test may read (`stacks.sh hints`), and `base-branch.sh`, which detects origin's default branch |
 | `.agent.env.example` | Your test commands, Duo username, round limit, ClickUp workspace and status, and the MR review settings |
 
 **No MCP needed.** ClickUp goes through its REST API (`scripts/agent/clickup.sh`)
@@ -413,6 +418,7 @@ afterwards, the stop comes back.
 | `stalled` | A stage ran and changed nothing | Read its **Result:** line in the block. Approve to run it once more, or say how to go on. When it's the planner updating plan.md for changed requirements, approving keeps the plan as it is |
 | `pre-ship` | Before the push | Review the code in changes.md, then evidence.md, mr.md and auto-decisions.md (see "Reviewing the code at pre-ship"). Reply `approve` to approve all the evidence and push, or `approve without AC-2, AC-4` to leave those items out of the upload (ADR 0011). This approval is your push confirmation. Or reply with a change to the code, the MR text or the evidence (`retake AC-2: <note>`). |
 | `duo` | After a Duo round: ASK threads, or fixes not yet pushed | Review review-triage.md, then approve the push or answer the ASK threads |
+| `sync` | The MR is open and the branch has verified commits that aren't on it yet: a `/sync` merge, or commits you made by hand | Check the commits it lists, and the files that had conflicts. Approving is your push confirmation. Or say what to change: the implementer does it, and the stop comes back |
 | `spec` | MR review: no ClickUp task found for the MR | Reply with a ClickUp task id or the acceptance criteria, or approve reviewing against the MR description alone (the report says the spec check was weak) |
 | `focus` | MR review: the MR changes more than `MR_REVIEW_MAX_FILES` files (lockfiles and generated files don't count) | Reply with what to review, or approve to review the files with the most churn |
 | `findings` | MR review: always, once the review is written | Mark each finding in code-review.md post, debt or skip, then approve. Each post asks for your confirmation |
@@ -456,7 +462,7 @@ evidence.md is refused, and nothing is recorded. Anything that changes
 afterwards (a commit, mr.md, clickup-comment.md, evidence.md, or an evidence
 file) brings the stop back. VS Code still asks you to confirm the push itself.
 
-The run ends when the MR is open, and again each time a Duo round is answered: run `/fetch-review <id>` after Duo's next review. An MR review ends once its findings are posted.
+The run ends when the MR is open, and again each time a Duo round is answered: run `/fetch-review <id>` after Duo's next review. It doesn't end while the branch has commits that aren't on the MR: those go through verify and the `sync` stop first. An MR review ends once its findings are posted.
 
 ### What the stages do in an auto run
 
@@ -476,7 +482,7 @@ starts with `AUTO RUN`. Run by hand, the agents work as before. In an auto run:
 - **The implementer** marks a quick fix that turned out bigger than its
   estimate as `re-plan`, so the `review` stop shows it to you.
 - **The shipper** runs twice: once to write mr.md, and once to ship after you
-  approve `pre-ship`. The MR it opens is assigned to you (the `glab` user). An
+  approve `pre-ship`. It also does the push after a `sync` stop. The MR it opens is assigned to you (the `glab` user). An
   existing MR with no assignee gets you too; someone already assigned is kept.
   If assigning fails, the ship still goes ahead with a warning.
 - **The review-responder** triages Duo's threads and commits the fixes without
@@ -501,6 +507,8 @@ starts with `AUTO RUN`. Run by hand, the agents work as before. In an auto run:
 - **`.work/<id>/changes.md`:** the branch's commits and diffs, written at the
   `pre-ship` stop for you to review the code. See "Reviewing the code at
   pre-ship".
+- **`.work/<id>/sync.md`:** each merge `/sync` started and the files that had
+  conflicts in it, which the `sync` stop names. Only `sync-task.sh` writes it.
 - **`.work/<id>/auto-decisions.md`:** each **auto-decision**: what the pipeline
   decided for you, when, why and under which rule. A plan that went on without
   a stop has an entry, and so does each review finding the reviewer decided.
@@ -512,8 +520,8 @@ A fix round is one return to the implementer: a verifier FAIL, or quick review
 fixes (then verify and a delta review, or a full one if you merged the base
 branch in since the last review). After `MAX_AUTO_FIX_ROUNDS` rounds in a
 row (default 2), the run stops at `fix-limit`. Approving it allows that many
-more. Rounds start over when a review settles, a Duo round starts, or you
-approve `fix-limit` or `review`. Approving `stalled` keeps the count. Set it in `.agent.env`:
+more. Rounds start over when a review settles, a Duo round starts, the run ends
+with everything on the MR, or you approve `fix-limit` or `review`. Approving `stalled` keeps the count. Set it in `.agent.env`:
 
 ```
 MAX_AUTO_FIX_ROUNDS=2
@@ -530,6 +538,46 @@ MAX_AUTO_FIX_ROUNDS=2
   `Continue 86c1abcde` (or `Run 86c1abcde`).
 - **The MR is merged or closed:** `/fetch-review` says so and points you to
   `/cleanup`.
+
+### Syncing with the base branch
+
+When a task's branch falls behind, or its MR has conflicts, pick **pipeline**
+and run `/sync <id>` with the task's branch checked out. It fetches
+`origin/<BASE_BRANCH>` and merges it in. It never rebases, because the pipeline
+never force-pushes (ADR 0013), and it never pushes.
+
+- **Already up to date:** it says so and changes nothing.
+- **No conflicts:** it commits the merge, says how many commits came in, and the
+  run continues.
+- **Conflicts:** it lists the files and leaves the merge in progress. Resolve
+  them yourself (agents never do), stage each with `git add`, then run
+  `/sync <id>` again to finish. It refuses while a file is unresolved, unstaged
+  or still has conflict markers.
+- **`/sync <id> --abort`** cancels the merge and puts the branch back. What you
+  resolved is lost, so the guard asks you first.
+
+While a merge is in progress, `next-stage.sh` refuses to run, and `/tasks` says
+so for that task.
+
+**What happens next** depends on the MR:
+
+- **Before the MR:** the commit changed, so the run verifies and reviews again
+  (only your branch's own changes), captures the evidence again and shows
+  `pre-ship` again.
+- **MR open:** the run verifies the merge. A failed check goes to the
+  implementer. Then the `sync` stop lists the commits to push and the files
+  that had conflicts, and once you approve, the shipper pushes them. Commits
+  you made by hand after the MR opened take the same way, with no `/sync`. In
+  the middle of a Duo round, the merge goes out with that round's fixes, at the
+  `duo` stop.
+
+As after any new commit, waivers and the evidence approval no longer count.
+
+It refuses, and changes nothing, with uncommitted changes to tracked files, on
+another branch, when a merge it didn't start is in progress, when the branch is
+behind or has diverged from its own `origin/<branch>`, when the MR is merged or
+closed (or `glab` can't tell), and for an MR review, a branch-only task or a
+task with no branch yet.
 
 ### Tasks in progress
 
@@ -551,7 +599,7 @@ mr-150 (review) · findings · review worktree · MR !150 · stopped at findings
   `branch-only <name>`, or `review worktree` for an MR review.
 - **Waiting on you:** each stop says it (a stop whose file needs fixing
   says so): the stop it's at (the requirements and route, the plan,
-  the evidence and the MR go-ahead, the Duo round, a review's spec, focus or
+  the evidence and the MR go-ahead, the Duo round, the push after a sync, a review's spec, focus or
   findings), or once the run ended: Duo's next review, a re-review, the
   cleanup, and parked debt in `tech-debt.md` to copy before `/cleanup`.
 - **Local only:** `.work/` and git, no ClickUp or GitLab call, so it's
@@ -598,7 +646,8 @@ Otto's commits are yours, so they carry no `Co-authored-by` trailer. VS Code
 `scripts/agent/commit.sh <id> <message-file> -- <files>` (#210). It stages
 exactly the files given, commits, and if the commit's message has any
 `Co-authored-by:` line (any name, any case), it amends that commit at once
-with the lines taken out, before anything records the commit. If a trailer
+with the lines taken out, before anything records the commit. `/sync` does the
+same for its merge commit. If a trailer
 comes back after that, it stops with a message. Commits you make yourself
 never go through it.
 
@@ -764,6 +813,10 @@ reply. The usual path:
 | 10 | **review-responder** | `Triage 86c1abcde`, then approve the table. It commits the fixes without pushing. |
 | 11 | **verifier**, then **review-responder** | `Re-verify 86c1abcde`, then `Push and reply 86c1abcde`. Confirm the push. |
 
+To merge the base branch in, run `/sync 86c1abcde`, then pick the **verifier**
+(`Re-verify 86c1abcde`). Once it passes: with the MR open, the **shipper**
+(`Push 86c1abcde`); before the MR, go on from step 6.
+
 After `MAX_REVIEW_ROUNDS` Duo rounds, the fetch script stops and leaves the
 rest to you. Fetching the same set of threads again doesn't count as a new round. Picking a later agent too early is safe: each one checks that the
 earlier stages are done, and tells you what's missing.
@@ -876,10 +929,10 @@ instructions into enforcement:
 
 | Decision | What |
 |---|---|
-| **Ask you** | Anything that publishes: `create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, `start-task.sh … --branch-only`, and `clickup.sh comment / status / attach / done`. In an MR review: each `post-review-thread.sh` (a finding posted on the MR) and each `reply-thread.sh mr-<iid>` reply. Cleaning up (`cleanup-task.sh`, `start-review.sh <iid> --done`), which deletes a task's branch, work folder or review worktree. VS Code shows a confirm prompt, which is your final go-ahead. |
+| **Ask you** | Anything that publishes: `create-mr.sh`, `push-branch.sh`, `upload-evidence.sh`, `start-task.sh … --branch-only`, and `clickup.sh comment / status / attach / done`. In an MR review: each `post-review-thread.sh` (a finding posted on the MR) and each `reply-thread.sh mr-<iid>` reply. Cleaning up (`cleanup-task.sh`, `start-review.sh <iid> --done`), which deletes a task's branch, work folder or review worktree. Cancelling a merge (`sync-task.sh <id> --abort`), which throws away the conflicts you resolved. VS Code shows a confirm prompt, which is your final go-ahead. |
 | **Deny** | Running `approve-evidence.sh`, `waive-failure.sh` or `waive-leak.sh`, or touching `evidence/APPROVED`, `evidence/UPLOADED`, `verified-head` or `.work/<id>/waivers` |
 | **Deny** | Running `next-stage.sh` from a subagent, however it's spelled (quoted, through a variable or a glob, piped into a shell). Only the orchestrator runs the auto run's router, so a stage agent can't approve a stop itself. Reading it with `cat`, `grep` or `git diff` is fine. |
-| **Deny** | Changing `.work/<id>/state.env` (the task state), `.work/<id>/status.md` (the auto run's record, including stop approvals) or `.work/<id>/run.log` (the run log) through edit tools or the shell. Agents may read them; only the scripts write them. |
+| **Deny** | Changing `.work/<id>/state.env` (the task state), `.work/<id>/status.md` (the auto run's record, including stop approvals) `.work/<id>/run.log` (the run log) or `.work/<id>/sync.md` (its syncs) through edit tools or the shell. Agents may read them; only the scripts write them. |
 | **Deny** | Sourcing the pipeline's scripts (`source scripts/agent/config.sh`, `. scripts/agent/ship-gate.sh`…). Their functions would record a verified commit, approve evidence or change the task state without the scripts' checks. Agents run the scripts instead. |
 | **Deny** | Reading or printing secrets: token variables, `printenv`/`env`, `.auth/` sessions, `~/.ssh`, `.netrc`, `.npmrc`, literal `pk_`/`glpat-` tokens. Searching inside those files with the text search tool (`rg`, `grep`) counts as reading them |
 | **Deny** | Destructive git: force push, remote branch delete, `reset --hard`, `clean -f`, `branch -D`, `checkout -- .`, `--no-verify` |

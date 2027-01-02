@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**`/sync <id>` merges the base branch into a task's branch and has it verified again.** When a branch falls behind or its MR has conflicts, you no longer have to merge, check and push by hand.
+
+**Not yet tried for real** (only checked with the tests, on macOS; not run on Linux):
+- `/sync` in a VS Code session: the skill, the `sync` stop and the shipper's push after it.
+
+### Changes
+
+- **`/sync <id>`** (#247, ADR 0013; part 1, the review range, came in v2.10.2). The new `scripts/agent/sync-task.sh` fetches `origin/<BASE_BRANCH>` and merges it into the task's branch. It never rebases and never pushes. With conflicts, it lists the files and leaves the merge in progress: you resolve and stage them, then run `/sync <id>` again. Agents never resolve a conflict. `/sync <id> --abort` cancels the merge, after the guard asks you. It refuses, changing nothing, whenever the merge wouldn't be safe, such as with uncommitted changes, on another branch or with the MR merged or closed.
+- **Commits that aren't on the open MR are verified and pushed, after a new `sync` stop.** The run used to end as soon as the MR was open or a Duo round was answered, so a merge, or a commit you added by hand, was never pushed unless a Duo round followed. Now it's verified first, the stop lists the commits and any files that had conflicts, and the shipper pushes once you approve. `/tasks` names the stop too. Before the MR is open nothing new is needed: the run goes back through verify, review and evidence to the `pre-ship` stop.
+- **The router doesn't run while a merge is in progress.** `next-stage.sh` says how to finish or cancel it instead.
+- **The fix rounds start over when the run ends with everything on the MR,** so a sync after a Duo round that used them up gets its own.
+- **The rules for agents say that only you merge the base branch.** They used to tell agents how to combine both sides of a conflict.
+- **Internal:** `commit.sh` and `sync-task.sh` share the code that takes out `Co-authored-by` lines, in the new `commit-lib.sh`. The new `sync-lib.sh` owns the record of a task's syncs, `.work/<id>/sync.md`, which the guard protects.
+
 ## v2.10.3
 
 **Agents can no longer edit protected files with `apply_patch`, or search inside your secrets.** On v2.10.2 and earlier, the hook guard let both through. GPT models edit files with `apply_patch`, so with one of them an agent could change `.agent.env`, a stop approval or the guard itself. Everyone should update.

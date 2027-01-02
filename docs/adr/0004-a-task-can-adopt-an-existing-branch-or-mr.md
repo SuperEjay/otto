@@ -19,6 +19,8 @@ An **adopted task** is a delivery task that starts on a branch the user already 
 - **One branch per task.** Running `/start-task` again for a task on another branch is refused, for adopted and ordinary tasks alike.
 - **A ClickUp id is still required** (#97 is about adopting without one).
 
+_Amended 2027-01-02 (#247):_ merging it is now `/sync <id>` (ADR 0013). When to do it stays the user's call, and the pipeline still never rebases.
+
 ## Considered options
 
 - **Record the MR iid at adopt time and change `check_duo`:** the router would need a second "MR open but not yet checked" state. Leaving `MR_IID` unset reuses the existing route and gates unchanged.

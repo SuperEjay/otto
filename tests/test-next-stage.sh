@@ -524,6 +524,102 @@ triage_md 3 no FIX "PUSH BACK"; awk -F'|' 'BEGIN { OFS = "|" } /^\| d2 / { $5 = 
 commit_change; verify PASS; next T1
 check "an ASK in the Reason column isn't an ASK thread (#106)" '[[ "$out" == "stop duo "* ]] && [[ "$out" != *"ASK thread"* ]]'
 
+# ---------- /sync, the MR open (#247): verify, the sync stop, push, end ----------
+export FAKE_FORGE="$T/forge" PATH="$ROOT/tests/lib/fake-glab:$PATH"; mkdir -p "$FAKE_FORGE"
+printf '{"iid":7,"state":"opened","target_branch":"main"}\n' > "$FAKE_FORGE/mr-7.json"
+# on_main <file> <text>: someone else's commit on origin/main, without leaving the branch.
+on_main() { rm -rf "$T/mate"; git clone -q "$T/remote.git" "$T/mate" && (cd "$T/mate" && git config user.email m@m && git config user.name m && echo "$2" > "$1" && git add -A && git commit -qm "mate: $1" && git push -q origin main); }
+BR="$(git branch --show-current)"
+REVERIFY="run verifier AUTO RUN. Re-verify T1."
+SYNC_PUSH="run shipper AUTO RUN. Push T1. The user confirmed the push at the sync stop."
+ENDED="end Duo round 3 is answered. Run /fetch-review T1 after the next review."
+triage_md 3 yes FIX; git push -q origin HEAD; next T1
+check "MR open, everything pushed: the run ends" '[ "$out" = "$ENDED" ] && grep -qx "Fix round: 0/2" $W/status.md'
+on_main m1.txt x; on_main m2.txt x; $S/sync-task.sh T1 > /dev/null 2>&1; next T1
+check "a synced branch: re-verify first" '[ "$out" = "$REVERIFY" ]'
+verify FAIL; next T1
+check "a failed check after a sync: back to the implementer, as a fix round" '[ "$out" = "$FIX" ] && grep -qx "Fix round: 1/2" $W/status.md'
+commit_change; git commit -q --amend -m "fix: call the new name"; next T1
+check "fixed: verify again" '[ "$out" = "$REVERIFY" ]'
+verify PASS; next T1
+check "verified: the sync stop" '[[ "$out" == "stop sync "* ]] && grep -q "^Pending stop: sync " $W/status.md'
+check "... lists the branch's commits to push, the merge and the fix" '[[ "$out" == *"\`$(git rev-parse --short HEAD^)\` Merge branch '"'main'"' into $BR"*"\`$(git rev-parse --short HEAD)\` fix: call the new name"* ]]'
+check "... counts what the merge brought in rather than listing it" '[[ "$out" == *"2 commit(s)"* ]] && [[ "$out" != *"mate: m1.txt"* ]]'
+check "... says no file had conflicts, and that approving confirms the push" '[[ "$out" != *"onflicts"* ]] && [[ "$out" == *"Approving confirms the push"* ]]'
+next T1 --peek
+check "--peek names the sync stop and what it waits for" '[ "$(head -n1 <<<"$out" | cut -d" " -f1-3)" = "sync stop sync" ] && [ "$(sed -n 2,3p <<<"$out")" = "next stopped at sync
+wait approve the push of the commits not on the MR yet" ]'
+next T1 approve; next T1
+check "approved: the shipper pushes" '[ "$out" = "$SYNC_PUSH" ]'
+next T1
+check "the push refused or not done: stalled, not a loop" '[[ "$out" == "stop stalled shipper "* ]]'
+$S/push-branch.sh T1 > "$T/out.txt" 2>&1; rc=$?
+check "push-branch.sh pushes it" '[ $rc -eq 0 ] && [ "$(git ls-remote origin "refs/heads/$BR" | cut -f1)" = "$(git rev-parse HEAD)" ]'
+next T1
+check "pushed: the run ends, and the fix rounds start over" '[ "$out" = "$ENDED" ] && grep -qx "Fix round: 0/2" $W/status.md'
+
+commit_change; next T1
+check "a commit you added by hand after the MR opened: verified too" '[ "$out" = "$REVERIFY" ]'
+verify PASS; next T1
+check "... then the sync stop" '[[ "$out" == "stop sync "*"change"* ]] && [[ "$out" != *"came in"* ]]'
+next T1 approve; commit_change; next T1
+check "another commit after the approval: verify again, the approval is gone" '[ "$out" = "$REVERIFY" ]'
+verify PASS; next T1
+check "... and the sync stop again" '[[ "$out" == "stop sync "* ]]'
+git switch -q main; next T1
+check "on another branch: no verifying the wrong commit; it says which branch to switch to" '[[ "$out" == "end "*"git switch $BR"* ]]'
+next T1 --peek
+check "... and --peek still judges the task's branch" '[ "$(sed -n 2p <<<"$out")" = "next stopped at sync" ]'
+git switch -q "$BR"; git push -q origin HEAD
+
+# Conflicts: no router run during the merge, and the stop names the files.
+echo ours > clash.txt; git add clash.txt; git commit -qm "feat: clash"; git push -q origin HEAD; on_main clash.txt theirs
+$S/sync-task.sh T1 > /dev/null 2>&1; snap0="$(cat $W/status.md $W/run.log)"; next T1
+check "a merge in progress: the router refuses, says how to finish or abort it, and records nothing" '[ $rc -eq 1 ] && grep -qF "/sync T1 --abort" "$T/out.txt" && grep -qF "git add" "$T/out.txt" && [ "$(cat $W/status.md $W/run.log)" = "$snap0" ]'
+next T1 approve
+check "... approve too" '[ $rc -eq 1 ] && grep -q "merge is in progress" "$T/out.txt"'
+next T1 --peek
+check "... and --peek for that task" '[ $rc -eq 1 ] && grep -q "merge is in progress" "$T/out.txt"'
+next R1 --peek
+check "... but --peek still reads a task on another branch" '[ $rc -eq 0 ]'
+next R1
+check "... a run of another task is refused, naming the task to finish" '[ $rc -eq 1 ] && grep -qF "/sync T1" "$T/out.txt"'
+echo both > clash.txt; git add clash.txt; $S/sync-task.sh T1 > /dev/null 2>&1; verify PASS; next T1
+check "after a sync with conflicts: the stop names the files that had them" '[[ "$out" == "stop sync "*"conflicts"*"clash.txt"* ]]'
+on_main m3.txt x; $S/sync-task.sh T1 > /dev/null 2>&1; verify PASS; next T1
+check "a second, clean sync before the push: still named" '[[ "$out" == "stop sync "*"clash.txt"* ]]'
+git push -q origin HEAD; commit_change; verify PASS; next T1
+check "once pushed, an old conflict isn't named again" '[[ "$out" == "stop sync "* ]] && [[ "$out" != *"clash.txt"* ]]'
+git push -q origin HEAD
+git merge -q --no-commit --no-ff "$(git commit-tree "HEAD^{tree}" -p HEAD~1 -m other)" > /dev/null 2>&1; next T1
+check "a merge /sync didn't start: refused, pointing at git" '[ $rc -eq 1 ] && grep -qF "git merge --abort" "$T/out.txt" && ! grep -qF "/sync" "$T/out.txt"'
+git merge --abort; next T1
+check "aborted: the router runs again" '[ $rc -eq 0 ] && [ "$out" = "$ENDED" ]'
+bash -c 'source scripts/agent/config.sh; state_set_review T1 0 ""'; commit_change; next T1
+check "MR open with no Duo round yet: commits to push are verified the same way" '[ "$out" = "$REVERIFY" ]'
+git push -q origin HEAD; next T1
+check "... and with none, it ends as before" '[ "$out" = "end MR open. Run /fetch-review T1 after Duo has reviewed it." ]'
+bash -c 'source scripts/agent/config.sh; state_set_review T1 3 ids3'
+
+# ---------- /sync before the MR (#247): the same route, from verify on ----------
+$S/start-task.sh S1 before > /dev/null 2>&1; W1="$W"; W=.work/S1
+printf '# S1\n## Acceptance criteria\n- AC-1: x\n' > $W/requirements.md; next S1; next S1 approve
+plan_md 1; sedi 's/^- \[ \]/- [x]/' $W/plan.md
+echo s1 > s1.txt; git add s1.txt; git commit -qm "feat: s1"; verify PASS
+bash -c 'source scripts/agent/config.sh; state_set_reviewed_sha S1 "$(git rev-parse HEAD)"'
+review_md "fix quick verified"; evidence_md; echo "T" > $W/mr.md; echo c > $W/clickup-comment.md; next S1
+check "before the MR: at the pre-ship stop" '[[ "$out" == "stop pre-ship "* ]]'
+next S1 approve; on_main m4.txt x; $S/sync-task.sh S1 > /dev/null 2>&1; next S1
+check "synced before the MR: back to the verifier, though pre-ship was approved" '[ "$out" = "run verifier AUTO RUN. Verify S1." ]'
+verify PASS; next S1
+check "... then the reviewer" '[ "$out" = "run reviewer AUTO RUN. Review S1." ]'
+check "... over the branch's own files only, not what the merge brought in" '[ "$(bash -c "source $S/config.sh; source $S/review-lib.sh; review_files S1")" = s1.txt ]'
+bash -c 'source scripts/agent/config.sh; state_set_reviewed_sha S1 "$(git rev-parse HEAD)"'; next S1
+check "... then the evidence again" '[ "$out" = "run evidence AUTO RUN. Capture evidence for S1." ]'
+evidence_md; next S1
+check "... and the pre-ship stop again, never the sync stop" '[[ "$out" == "stop pre-ship "* ]]'
+W="$W1"; git switch -q "$BR"
+
 # ---------- the agents' templates write the lines next-stage.sh reads ----------
 A="$ROOT/payload/.github/agents"
 check "planner template: the four Stop flags" 'grep -qx "## Stop flags" $A/planner.agent.md && [ "$(grep -cxE -- "- (Requirement gaps|Migration|Feature flag|Other team): no" $A/planner.agent.md)" -eq 4 ]'

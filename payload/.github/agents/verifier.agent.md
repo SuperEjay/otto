@@ -62,6 +62,7 @@ Follow this section when the task is an MR review: the task id is `mr-<iid>`, an
 End **every** reply with exactly one line starting with `**Next:**`, telling the user what to do next. Fill in the task id. Pick the line that matches where you stopped:
 - FAIL → `**Next:** pick the **implementer** agent and say "Fix the verification failures for <task-id>".`
 - PASS, and you were asked to re-verify Duo review fixes (`review-triage.md` has FIX rows not yet pushed) → `**Next:** pick the **review-responder** agent and say "Push and reply <task-id>".`
+- PASS, and the MR is already open (`MR_IID` in state.env) → `**Next:** pick the **shipper** agent and say "Push <task-id>".`
 - PASS otherwise → `**Next:** pick the **reviewer** agent and say "Review <task-id>".`
 
 In an auto run, end with the **Result:** line instead (see In an auto run).

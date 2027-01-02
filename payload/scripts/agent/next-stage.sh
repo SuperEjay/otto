@@ -8,7 +8,7 @@
 #                                     this prompt (it starts with "AUTO RUN.")
 #       stop <stop-id> <reason>       wait for the user's decision; stop ids:
 #                                     requirements plan review fix-limit stalled
-#                                     pre-ship duo; in an MR review, spec focus
+#                                     pre-ship duo sync; in an MR review, spec focus
 #                                     findings stalled. A file missing a line it
 #                                     reads is a stop no approval passes, under
 #                                     the stage's id: plan review duo verify
@@ -50,7 +50,8 @@
 #
 # Exit 0 for any decision. Exit 1 with the reason on stderr when it can't
 # decide (no task state yet: run /start-task or /review-mr first; a stage agent has no
-# "## In an auto run" section), or when approve refuses:
+# "## In an auto run" section; a merge is in progress in the checkout, #247: with
+# --peek, only for the task whose branch it is on), or when approve refuses:
 # no stop is pending, the stop changed since it was shown, a file needs fixing,
 # a review finding has no decision, or at pre-ship an id or a file is wrong.
 #
@@ -89,12 +90,18 @@
 #                     the user asks for there is a finding from the user in
 #                     code-review.md (add-user-finding.sh): an open quick fix,
 #                     so the review step above sends it to the implementer.
-#                     Approved: run shipper (ship). MR_IID recorded: end.
+#                     Approved: run shipper (ship). MR_IID recorded: end, or the sync below.
 #   Duo round         REVIEW_ROUND 0: end. Newer than review-triage.md's "Round:":
 #                     run review-responder (triage). "Replied: yes": end. Then
 #                     re-verify as above; ASK threads or commits not yet on
 #                     origin/<branch>: the duo stop. Then run review-responder
 #                     (push and reply).
+#   sync              where the run would end with the MR open (#247): commits
+#                     on the branch that aren't on origin/<branch>, from /sync or
+#                     made by hand. Re-verify as above, then the sync stop, which
+#                     lists them and the files that had conflicts (sync-lib.sh).
+#                     Approved: run shipper (push). None left: end. Before the MR
+#                     there's no such step: HEAD moved, so the steps above run again.
 #
 # An MR review (KIND=MR_REVIEW in the task state, ADR 0003) takes its own route,
 # read from the review worktree's head instead of HEAD (see decide_review):
@@ -134,12 +141,13 @@
 #
 # Approvals are tied to a checksum of what the stop is about (requirements.md;
 # plan.md and requirements.md; code-review.md; HEAD, mr.md, clickup-comment.md,
-# the evidence and auto-decisions.md; HEAD and review-triage.md), so a change after approval
+# the evidence and auto-decisions.md; HEAD and review-triage.md; HEAD for sync), so a change after approval
 # brings the stop back. fix-limit is tied to the fix it's about (verify or
 # review, and the commit), and stalled to a checksum of the run's inputs.
 # Ticks in plan.md don't count as a change: building a slice ticks it.
 # Fix rounds (MAX_AUTO_FIX_ROUNDS) count each return to the implementer once per
-# commit, and start over when a review settles, a Duo round starts or the user
+# commit, and start over when a review settles, a Duo round starts, the run ends
+# with the MR open and nothing left to push, or the user
 # approves the fix-limit or review stop; approving another stop keeps the count.
 # The same run with none of its inputs changed is the stalled stop. When that
 # run is the planner updating plan.md for changed requirements, approving it
@@ -157,6 +165,7 @@ source "$(dirname "$0")/review-lib.sh"
 source "$(dirname "$0")/changes-lib.sh"
 source "$(dirname "$0")/route-lib.sh"
 source "$(dirname "$0")/run-record-lib.sh"
+source "$(dirname "$0")/sync-lib.sh"
 
 # A plan with more S slices than this stops for the user (ADR 0001).
 MAX_PLAN_SLICES=6
@@ -211,6 +220,22 @@ REL="${DIR#"$REPO_ROOT"/}"
 ADOPTED_NOTE=""
 [ -n "$(state_adopted "$TASK" 2>/dev/null || true)" ] && ADOPTED_NOTE=" The branch was adopted: tick the slices its existing commits already cover."
 PLAN_UPDATE="Requirements for $TASK changed; update plan.md.$ADOPTED_NOTE"   # the planner's prompt when requirements change
+
+# ---------- before deciding: no run while a merge is in progress (#247) ----------
+# HEAD and the files don't belong together then, so no stage can work on them.
+# --peek judges a branch's tip, so only the merging branch's own task is unreadable.
+if sync_merging > /dev/null; then
+  _on="$(git symbolic-ref --quiet --short HEAD || true)"
+  if [ -z "$PEEK" ] || { [ -n "$_on" ] && [ "$(state_branch "$TASK" 2>/dev/null)" = "$_on" ]; }; then
+    for _t in "$TASK" $(state_tasks); do
+      [ "$(state_branch "$_t" 2>/dev/null)" = "$_on" ] && sync_ours "$_t" || continue
+      echo "A merge is in progress on $_on, started by /sync $_t. Finish it: resolve each conflict, stage it with git add, then run /sync $_t again. Or cancel it: /sync $_t --abort. Then continue." >&2
+      exit 1
+    done
+    echo "A merge is in progress on ${_on:-a detached HEAD}. Finish it (git commit) or cancel it (git merge --abort), then continue." >&2
+    exit 1
+  fi
+fi
 
 # ---------- before deciding: can this task use an auto run at all? ----------
 # A stage agent without its "## In an auto run" section (a file you changed,
@@ -524,7 +549,7 @@ _review_files() { (cd "$HEAD_DIR" && review_files "$TASK"); }
 check_duo() {
   local round triage triage_round replied asks head pushed fp why=""
   round="$(state_review_round "$TASK")"
-  if [ "$round" = 0 ]; then _end "MR open. Run /fetch-review $TASK after Duo has reviewed it." \
+  if [ "$round" = 0 ]; then check_pushed || return; _end "MR open. Run /fetch-review $TASK after Duo has reviewed it." \
     "Duo's review: /fetch-review $TASK once Duo has commented, or /cleanup $TASK once the MR is merged"; return; fi
   if ! triage="$(round_triage "$DIR/review-triage.md" 2>&1)"; then
     _unreadable duo "$REL/$triage. The review-responder must write it from the review-triage.md template in its instructions."; return
@@ -534,6 +559,7 @@ check_duo() {
     RESET_ROUNDS=1; _run review-responder "Triage $TASK."; return
   fi
   if [ "$replied" = yes ]; then
+    check_pushed || return
     _end "Duo round $round is answered. Run /fetch-review $TASK after the next review." \
       "Duo's review: /fetch-review $TASK once Duo has commented, or /cleanup $TASK once the MR is merged"; return
   fi
@@ -552,6 +578,46 @@ check_duo() {
     fi
   fi
   _run review-responder "Push and reply $TASK."
+}
+
+# check_pushed: the run may end with the MR open, as the MR has every commit of
+# the branch; or set a run/stop for the ones it doesn't have (a /sync merge, or
+# commits made by hand) and return 1. With no local branch or no
+# origin/<branch> (deleted with a merged MR), there's nothing to compare: it ends.
+check_pushed() {
+  local branch tip pushed total listed=0 commits="" conflicts="" c names more="" fp
+  branch="$(state_branch "$TASK")"
+  tip="$(git rev-parse --verify -q "refs/heads/$branch")"
+  pushed="$(git rev-parse --verify -q "refs/remotes/origin/$branch")"
+  total=0
+  [ -z "$tip" ] || [ -z "$pushed" ] || total="$(git rev-list --count "$pushed..$tip")"
+  if [ "$total" -eq 0 ]; then RESET_ROUNDS=1; return 0; fi
+
+  STAGE=sync
+  # Every check below reads HEAD, so on another branch it would judge that one.
+  if [ -z "$PEEK" ] && [ "$(git branch --show-current)" != "$branch" ]; then
+    _end "$branch has $total commit(s) that aren't on its MR yet, but it isn't checked out. To have them verified and pushed, switch to it (git switch $branch), then continue $TASK." \
+      "switch to $branch to push its new commits"
+    return 1
+  fi
+  check_verified "Re-verify" || return 1
+
+  fp="$(_checksum @HEAD)"
+  if ! run_approved sync "$fp"; then
+    # The branch's own commits, oldest first; a merge stands for what it brought in.
+    while IFS= read -r c; do
+      listed=$((listed + 1))
+      commits="${commits:+$commits; }$(git log -1 --format='`%h` %s' "$c")"
+      names="$(git rev-parse --verify -q "$c^2")" && names="$(sync_conflicts "$TASK" "$names")" || names=""
+      [ -z "$names" ] || conflicts="${conflicts:+$conflicts$'\n'}$names"
+    done < <(git rev-list --first-parent --reverse "$pushed..$tip")
+    [ "$total" -eq "$listed" ] || more=" The merges bring in $((total - listed)) commit(s) from elsewhere."
+    [ -z "$conflicts" ] || more="$more These files had conflicts, resolved by hand, so check them: $(sort -u <<<"$conflicts" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')."
+    _stop sync "$fp" "Commits on $branch that aren't on its MR yet, verified and ready to push: $commits.$more Approving confirms the push. To change something first, reply with it." \
+      "approve the push of the commits not on the MR yet"
+    return 1
+  fi
+  _run shipper "Push $TASK. The user confirmed the push at the sync stop."; return 1
 }
 
 # _field <file> <Key>: the value after the last "Key:" line, first word only.
