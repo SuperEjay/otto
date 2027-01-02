@@ -58,11 +58,13 @@ check "a stop no approval passes waits too, with no fingerprint" '[ $rc -eq 0 ] 
 # ---------- approvals ----------
 fresh; rec "$STOP"; rec 'run_save_approval plan plan fp1 abc1234'
 check "an approval: its line, the last decision kept, and logged" 'grep -qx "Approved plan: fp1" "$F" && grep -qx "Last decision: stop plan Review it." "$F" && tail -n1 "$LOG" | grep -q " approve plan round=0/2 head=abc1234$"'
-check "an approved stop still waits until the router runs again (#240)" 'grep -qx "Pending stop: plan fp1" "$F"'
+check "an approved stop: its Pending stop line stays, empty (#240)" 'grep -qx "Pending stop: " "$F"'
+rec 'run_waiting T1';                      check "an approved stop no longer waits (#240)"  '[ $rc -eq 1 ] && [ -z "$out" ]'
 rec 'run_approved plan fp1';               check "approved at its fingerprint"              '[ $rc -eq 0 ]'
 rec 'run_approved plan fp2';               check "not at another one"                       '[ $rc -eq 1 ]'
 rec 'run_approved pla fp1';                check "not for another stop"                     '[ $rc -eq 1 ]'
 rec 'run_approved plan ""';                check "never at an empty fingerprint"            '[ $rc -eq 1 ]'
+rec "$STOP"; rec 'run_waiting T1';         check "shown again at the approved fingerprint, it waits again" '[ $rc -eq 0 ] && [ "$out" = "plan fp1" ]'
 rec "$RUN"; rec 'run_approved plan fp1';   check "an approval outlives later decisions"     '[ $rc -eq 0 ]'
 rec 'run_save_approval ship pre-ship fp9 abc1234'; rec 'run_save_approval plan plan fp2 abc1234'
 check "approving again replaces that stop's line only" '[ "$(grep "^Approved " "$F")" = "Approved pre-ship: fp9

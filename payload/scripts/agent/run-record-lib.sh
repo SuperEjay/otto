@@ -20,8 +20,8 @@
 #   run_waiting <task>            the stop waiting for the user, "<stop> <fp>";
 #                                 nothing and status 1 when there's none. It
 #                                 reads the file, so it needs no run_load. An
-#                                 approved stop stays here until the router
-#                                 runs again (#240).
+#                                 approved stop no longer waits (#240), until
+#                                 the router shows it again.
 #   run_load <task>               read the record; no file yet is an empty one
 #   run_approved <stop> <fp>      status 0 when the user approved this stop at
 #                                 this fingerprint; never for an empty one
@@ -41,8 +41,8 @@
 #                                 empty), a stop's fingerprint, the line itself
 #                                 and the short HEAD for the run log
 #   run_save_approval <stage> <stop> <fp> <head>
-#                                 write that the user approved this stop; the
-#                                 last decision stays
+#                                 write that the user approved this stop, so
+#                                 none is waiting; the last decision stays
 #
 # status.md is "Key: value" lines, read as data, never sourced; the last line
 # for a key wins. A run log line is "<UTC time> <verb or approve> <agent or stop
@@ -155,6 +155,6 @@ run_save_decision() {
 run_save_approval() {
   _run_drop_approval "$2"
   _RUN_APPROVALS="${_RUN_APPROVALS:+$_RUN_APPROVALS$'\n'}$2: $3"
-  _run_write "$1" "$2 $3"
+  _run_write "$1" ""
   _run_log approve "$2" "$4"
 }

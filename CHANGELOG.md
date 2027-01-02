@@ -5,6 +5,7 @@
 ### Changes
 
 - **A review after merging the base branch covers only your branch's changes** (part 1 of #247). When the base branch was merged in after a review, the next review ran from the last reviewed commit, so it also covered everything your teammates had changed in the meantime. An MR review did the same when the author merged the target branch, and its focus stop counted those files. Such a review now covers the whole branch or MR again, without what the merge brought in. The reviewer keeps its earlier findings, their numbers and your decisions on such a pass, also after a force-push.
+- **An approved stop no longer counts as waiting** (#240). After `next-stage.sh <id> approve`, `status.md` kept the stop on its `Pending stop:` line until the router ran again, so `add-user-finding.sh` still accepted a code change at a pre-ship stop you had already approved. The approval now empties that line, and the change is refused. The file's format is the same, and tasks in progress carry on.
 
 ## v2.10.1
 
