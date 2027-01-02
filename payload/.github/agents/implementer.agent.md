@@ -46,6 +46,7 @@ Follow this section only when the prompt starts with `AUTO RUN`. The orchestrato
 - **A reply from a stop:** if the prompt carries the user's reply from a stop, handle it as you would that reply in manual use.
 - **Can't finish** (stuck, the plan is wrong, a script refuses): commit nothing, leave the `.work/` files the router reads as they are, and return `**Result:** blocked: <why>`. The run then stops for the user.
 - **End with one `**Result:**` line** in place of the `**Next:**` line: one sentence on what you did and which file you wrote.
+- **A reply at the `sync` stop** (the MR is open, no slice or finding is waiting): make just the change the user asks for, as in **Review fixes** steps 2–4, without a finding to update.
 - **A quick fix bigger than its estimate:** set that finding's Route to `re-plan`, leave its Status `open`, and commit nothing for it. Fix the other quick findings as usual. The review stop then shows it to the user.
 
 ## Next step

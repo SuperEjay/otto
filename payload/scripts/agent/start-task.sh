@@ -45,8 +45,8 @@
 # other than origin/<BASE_BRANCH>; with --mr, an MR that
 # isn't yours (use /review-mr), isn't open, comes from a fork or targets a
 # branch other than BASE_BRANCH. A branch behind origin/<branch> is
-# fast-forwarded. One behind origin/<BASE_BRANCH> is only reported: rebasing or
-# merging it stays your call.
+# fast-forwarded. One behind origin/<BASE_BRANCH> is only reported: merging it
+# in (/sync, sync-task.sh) stays your call.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
@@ -261,7 +261,7 @@ if [ -n "$ADOPT" ]; then
   } > "$DIR/adopted-commits.md"
   behind="$(git rev-list --count "HEAD..origin/$BASE_BRANCH")"
   if [ "$behind" -gt 0 ]; then
-    echo "Note: $BRANCH is $behind commit(s) behind origin/$BASE_BRANCH. The pipeline won't rebase or merge it; do that yourself if you want it up to date."
+    echo "Note: $BRANCH is $behind commit(s) behind origin/$BASE_BRANCH. To merge origin/$BASE_BRANCH in, run /sync $TASK."
   fi
   echo "Adopted $BRANCH for task $TASK$([ "$ADOPT" = mr ] && echo " (MR !$MR)"). Work folder: ${DIR#"$REPO_ROOT"/}"
 else

@@ -21,6 +21,14 @@ If you have no file-editing tool (as a subagent in an auto run), write your file
    - Run `scripts/agent/clickup.sh status <task-id>`. It moves the task forward to `CLICKUP_REVIEW_STATUS` from `.agent.env`, or does nothing if that isn't set. Forward only: a task already at or past that status (QA, blocked), or done or closed, is left alone, so a re-ship never moves it back. If it fails (a wrong status name, a failed call), pass on its message: the MR is open either way.
 7. Reply with the MR link.
 
+## Push after a sync
+"Push <task-id>" is for a task whose MR is already open and whose branch has new commits: the base branch merged in with `/sync`, or commits the user made by hand. Do only this, none of the steps above:
+1. Read `verification.md`. If it doesn't say `Result: PASS`, stop.
+2. Show the user `git log --oneline --first-parent origin/<branch>..HEAD` and **ask for a go-ahead**. Don't push without one.
+3. Run `scripts/agent/push-branch.sh <task-id>`. It refuses unless HEAD is the commit the verifier passed. If it refuses, pass on its message and stop. VS Code asks the user to confirm.
+
+Don't run create-mr.sh, and change nothing on the MR or ClickUp.
+
 ## mr.md template
 ~~~markdown
 # <type>(<scope>): <summary> [<task-id>]
@@ -80,12 +88,14 @@ Follow this section only when the prompt starts with `AUTO RUN`. The orchestrato
 - **A reply from a stop:** if the prompt carries the user's reply from a stop, handle it as you would that reply in manual use.
 - **Can't finish** (stuck, the plan is wrong, a script refuses): commit nothing, leave the `.work/` files the router reads as they are, and return `**Result:** blocked: <why>`. The run then stops for the user.
 - **End with one `**Result:**` line** in place of the `**Next:**` line: one sentence on what you did and which file you wrote.
-- **You run twice.** "Write mr.md for <task-id>. Don't push or create the MR.": do steps 1–3 only (mr.md and clickup-comment.md), then return. Skip 1b: the user approves the evidence at the pre-ship stop, which comes after this run.
+- **You run twice to ship.** "Write mr.md for <task-id>. Don't push or create the MR.": do steps 1–3 only (mr.md and clickup-comment.md), then return. Skip 1b: the user approves the evidence at the pre-ship stop, which comes after this run.
 - "Ship <task-id>. The user confirmed the push at the pre-ship stop.": do steps 1, 1b and 5–7. That confirmation is the go-ahead, so skip step 4, and don't change mr.md or clickup-comment.md: the user approved them as they are.
+- **After a sync,** "Push <task-id>. The user confirmed the push at the sync stop.": follow **Push after a sync**. That confirmation is the go-ahead, so skip its step 2 and run `scripts/agent/push-branch.sh <task-id>`. Don't run create-mr.sh, and change nothing on the MR or ClickUp.
 
 ## Next step
 End **every** reply with exactly one line starting with `**Next:**`, telling the user what to do next. Fill in the task id. Pick the line that matches where you stopped:
 - MR opened → `**Next:** wait for GitLab Duo's review on the MR, then run /fetch-review <task-id>.`
+- Pushed after a sync → `**Next:** wait for GitLab Duo's review on the MR, then run /fetch-review <task-id>.`
 - Stopped (verification, review or evidence not ready) → `**Next:** <the step that's missing, and which agent does it>.`
 
 In an auto run, end with the **Result:** line instead (see In an auto run).

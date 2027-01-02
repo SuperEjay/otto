@@ -55,8 +55,8 @@ Before adding validation, normalisation, conversion, parsing, fallbacks or helpe
 - Don't add docs nobody asked for, and no comments that repeat the code.
 
 ## Merging the base branch
-- When both sides add to the same file, keep both and make each function complete.
-- If a lockfile changed, run a clean install (`npm ci`, `composer install`), then `scripts/agent/run-checks.sh <task-id> all` before committing.
+- Only the user merges it, with `/sync <task-id>`. Never merge, rebase or resolve a conflict yourself, and never run the finishing `/sync` for them.
+- If the merge changed a lockfile, run a clean install (`npm ci`, `composer install`) before `scripts/agent/run-checks.sh <task-id> all`.
 - If file paths moved, update the Changes section of `mr.md` to match the final diff.
 
 ## Temporary dependencies

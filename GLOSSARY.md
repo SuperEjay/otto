@@ -88,6 +88,10 @@ _Avoid_: review cycle, iteration
 The review-responder's verdict on each thread of a Duo round, FIX, PUSH BACK or ASK, written to `review-triage.md` from the template in its instructions. The router reads the round, whether replies were posted, and the ASK threads from it.
 _Avoid_: classification, sorting
 
+**Sync**:
+Merging `origin/<BASE_BRANCH>` into a task's branch with `/sync <id>`, then having the result verified again (ADR 0013). Never a rebase, and never a push of its own. With conflicts, the merge stays in progress until the user resolves them and runs `/sync <id>` again. Only `sync-lib.sh` knows its record, `.work/<id>/sync.md`. With the MR open, the **sync stop** is where the user approves pushing the commits that aren't on it yet, from a sync or made by hand.
+_Avoid_: update (that's the installer's), rebase, catch-up
+
 **Forge**:
 The code host the pipeline asks about merge requests and their threads: GitLab, through `glab`. Only `forge-lib.sh` talks to it; scripts get plain facts from it (an MR's state, author, branches; whether it can be reviewed or adopted) and word their own refusals. ADR 0002 names this seam and builds no second forge.
 _Avoid_: GitLab client, glab wrapper

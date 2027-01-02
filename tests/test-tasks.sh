@@ -126,6 +126,14 @@ tasks
 check "B1's plan unreadable: stopped at plan, and a file needs fixing (not 'approve the plan')" 'line B1 | grep -q "stopped at plan · waiting on you: a file needs fixing: say continue to the pipeline agent to see which$"'
 cp "$T/plan.keep" .work/B1/plan.md
 
+# ---------- the sync stop (#247) ----------
+git switch -q feature/F1-done; echo f1 > f1.txt; git add f1.txt; git commit -qm "feat: f1"; git push -q origin HEAD
+echo more >> f1.txt; git commit -qam "fix: by hand"; git switch -q main; tasks
+check "F1, a commit not on its open MR: verified next" 'line F1 | grep -q "F1 · sync · feature/F1-done · MR !31 · next: verifier"'
+H="$(git rev-parse feature/F1-done)"; printf '# Verification: F1\nResult: PASS\nCommit: %s\n' "$H" > .work/F1/verification.md; echo "$H" > .work/F1/verified-head
+tasks
+check "... once verified: stopped at sync, the push waits on you" 'line F1 | grep -q "stopped at sync · waiting on you: approve the push of the commits not on the MR yet"'
+
 # ---------- a task the router can't read ----------
 mv .github/agents/planner.agent.md "$T/planner.keep"
 tasks
