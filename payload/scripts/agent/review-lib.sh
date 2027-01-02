@@ -11,9 +11,11 @@
 #   review_base <task> [--full]
 #       "<sha> <delta|full>": where the range starts; it ends at HEAD.
 #         delta  the reviewed head (state REVIEWED_SHA), while it's still in
-#                HEAD's history and --full isn't given. A reviewed HEAD is an
-#                empty delta.
+#                HEAD's history, --full isn't given and the target wasn't
+#                merged in since. A reviewed HEAD is an empty delta.
 #         full   where HEAD left refs/remotes/origin/<target> (the merge-base).
+#                After the target was merged in, a delta would hold everyone
+#                else's changes too; this holds only the branch's own.
 #       Returns 1, printing nothing, when the target branch can't be read.
 #   review_files <task> [--full]
 #       the files the range changes, without MR_REVIEW_SKIP_PATTERN ones
@@ -24,14 +26,19 @@ review_target() {
   printf '%s\n' "${target:-$BASE_BRANCH}"
 }
 
+# _review_fork <target> <commit>: where <commit> left origin/<target>, or nothing.
+_review_fork() { git merge-base "refs/remotes/origin/$1" "$2" 2>/dev/null; }
+
 review_base() {
   local reviewed target base
   reviewed="$(state_reviewed_sha "$1")" || return 1
-  if [ "${2:-}" != --full ] && [ -n "$reviewed" ] && git merge-base --is-ancestor "$reviewed" HEAD 2>/dev/null; then
+  target="$(review_target "$1")" || return 1
+  base="$(_review_fork "$target" HEAD)"
+  if [ "${2:-}" != --full ] && [ -n "$reviewed" ] && git merge-base --is-ancestor "$reviewed" HEAD 2>/dev/null &&
+     [ "$(_review_fork "$target" "$reviewed")" = "$base" ]; then
     printf '%s delta\n' "$(git rev-parse "$reviewed")"; return 0
   fi
-  target="$(review_target "$1")" || return 1
-  base="$(git merge-base "refs/remotes/origin/$target" HEAD 2>/dev/null)" && [ -n "$base" ] || return 1
+  [ -n "$base" ] || return 1
   printf '%s full\n' "$base"
 }
 
