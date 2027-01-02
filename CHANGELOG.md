@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## v2.10.2
+
+**A review after merging the base branch covers only your branch's changes, and an approved stop no longer accepts a late code change.** Two fixes. Update if you merge the base branch into a task's branch, or review MRs whose authors do.
+
+**Not yet tried for real** (only checked with the tests, on macOS; not run on Linux):
+- The reviewer's new instructions for a second pass over the whole branch, in a VS Code session.
+- From v2.10.1, still: the guard's new confirmations and its speed in a VS Code session.
+- From v2.10.0, still: the unpinned stages and the model overrides (#151).
+
+### Upgrading to v2.10.2
+
+1. From v2.10.1 (or earlier, see the earlier upgrade notes first), run `install.sh --update` from v2.10.2: `curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.2/install.sh | bash -s -- --update`.
+2. Only `.github/agents/reviewer.agent.md`, `scripts/agent/review-lib.sh`, `scripts/agent/review-signals.sh`, `scripts/agent/run-record-lib.sh` and `docs/agent-pipeline.md` changed. If you'd changed one of them, merge its `.new` file. Merge `reviewer.agent.md.new` together with the scripts: without it, a second pass over a whole MR could renumber findings you've already posted.
+3. No new `.agent.env` settings.
+4. Commit the updated pipeline files (with `--local`, there's nothing to commit), fully quit and reopen VS Code.
+
+Tasks already started carry on as before. The first review after a merge takes longer, because it covers the whole branch again.
 
 ### Changes
 

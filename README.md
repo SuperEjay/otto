@@ -233,11 +233,11 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
 
    ```bash
    # Option A: clone, read, run (recommended)
-   git clone -c core.autocrlf=false --branch v2.10.1 https://github.com/SuperEjay/otto.git /tmp/otto
+   git clone -c core.autocrlf=false --branch v2.10.2 https://github.com/SuperEjay/otto.git /tmp/otto
    /tmp/otto/install.sh .
 
    # Option B: one line, pinned to a release
-   curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.1/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.2/install.sh | bash
    ```
 
 3. Read the installer's output. It ends by running `scripts/agent/doctor.sh`,
@@ -328,11 +328,11 @@ self-managed GitLab, add `--hostname gitlab.example.com`.
 
    ```bash
    # Option A: from a clone (clone it again as in First-time install if /tmp/otto is gone)
-   git -C /tmp/otto fetch --tags && git -C /tmp/otto checkout v2.10.1
+   git -C /tmp/otto fetch --tags && git -C /tmp/otto checkout v2.10.2
    /tmp/otto/install.sh --update .
 
    # Option B: one line
-   curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.1/install.sh | bash -s -- --update
+   curl -fsSL https://raw.githubusercontent.com/SuperEjay/otto/v2.10.2/install.sh | bash -s -- --update
    ```
 
 4. Merge each `.new` file. When you'd changed a pipeline file, the installer
